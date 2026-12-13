@@ -14,7 +14,7 @@ Early. Step 1 of the [plan](SPEC.md#7-build-order) works today:
 - Every frame in the project shows on an infinite canvas, live. Edit the code and the frame updates.
 - Pan, zoom, select, and drag frames around. Frames snap into line with each other as you drag. The layout is saved to the project.
 
-Not built yet: editing a design visually, design tokens, the MCP server, multiplayer, and share links. The [spec](SPEC.md) covers all of it.
+Not built yet: editing a design visually, design tokens, the MCP server, multiplayer, and share links. The [spec](SPEC.md) covers all of it, and the [plan](PLAN.md) lists what is left.
 
 ## Try it
 
