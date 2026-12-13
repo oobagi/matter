@@ -1,5 +1,16 @@
 node_modules/
 dist/
+out/
+release/
+coverage/
 .DS_Store
-.env*
 *.log
+*.tsbuildinfo
+
+# Secrets never belong in this repo.
+.env
+.env.*
+!.env.example
+
+# Local test output
+test-results/

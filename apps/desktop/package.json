@@ -1,0 +1,39 @@
+{
+  "name": "@matter/desktop",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Matter desktop app",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json && tsc -p tsconfig.e2e.json",
+    "test:e2e": "vitest run --config e2e/vitest.config.ts"
+  },
+  "dependencies": {
+    "oxc-parser": "catalog:"
+  },
+  "devDependencies": {
+    "@matter/host": "workspace:*",
+    "@matter/protocol": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "electron": "45.7.0",
+    "electron-vite": "6.0.0",
+    "lucide-react": "1.91.0",
+    "playwright-core": "1.66.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}
