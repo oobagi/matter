@@ -1,6 +1,6 @@
 # Matter: product and technical spec
 
-Draft 1, 2026-12-12. Status: proposal, nothing built. Open decisions are in section 12.
+Draft 1, 2026-12-12. Status: step 1 of the build order (a desktop app with a canvas) is built. The rest is a proposal. Open decisions are in section 12.
 
 ## 1. One line
 
@@ -45,8 +45,9 @@ A project is a git repo. Matter adds one folder:
 my-app/
   src/                      the real app
   matter/
-    canvas.json             pages, frame positions, sections, sticky notes
+    canvas.json             frame positions today; pages, sections and notes later
     frames/*.frames.tsx     frames: a component or route + props + mock data + viewport + mode
+    setup.ts                imported by every frame first: global CSS and providers
     tokens/*.tokens.json    design tokens (DTCG format)
     fixtures/               mock data and mock network handlers
     matter.config.ts        adapter, entry points, library registries
@@ -126,7 +127,9 @@ Something has to own the files and run the dev server. Call it the **host**. One
 
 Edits made outside Matter (Claude Code or Codex editing files directly, or you in your editor) reach the canvas through the host's file watcher. So every coding agent works with Matter on day one, with no integration.
 
-**Recommended order: local host first, cloud host second.** Local is the vision, costs nothing to run, and proves the hard part. Multiplayer still works on a local host through a relay while the host is online. See open question 1.
+**Decided 2026-12-13: the first product is a desktop app, and the app is the local host.** Open a project folder and it runs the frame server, watches files, applies ops to disk and serves the local MCP. The `npx matter` CLI comes later for headless and server use. Cloud hosts come after that. Multiplayer on a local host works through a relay while the app is open.
+
+**Shell: Electron, not Tauri.** Frames must render in the same engine on every machine, and Electron ships Chromium. Tauri uses the system webview (the Safari engine on a Mac), so designs would look different per platform. The host also needs Node to run Vite, which Electron includes and Tauri would need bundled as a side process. The cost is a bigger download.
 
 ### 4.7 Realtime and multiplayer
 
@@ -204,24 +207,42 @@ Agent behavior on the canvas:
 - **Agents** are principals too: either "acting as a user" (OAuth) or a project service token for CI. Every change is attributed in history.
 - Teams and folders inside an org can wait.
 
-### 4.12 Versions and branches
+### 4.12 Versions, history and review
 
-Git underneath, friendly words on top.
+Edits rewrite real source files, so history has to be excellent. It should feel like a design tool's history, with git doing the work underneath.
 
-- Autosave checkpoints are commits on a working branch.
-- A named version is a tag.
-- An exploration or an agent changeset is a branch.
-- GitHub sync both ways. A changeset can open a pull request.
+| What the person sees | What happens underneath |
+| --- | --- |
+| Every edit saves instantly | The file on disk is rewritten |
+| Undo and redo | The inverse op is applied |
+| Automatic checkpoints | Commits on a working branch that Matter owns. It never commits to the default branch. |
+| "Save version" with a name | A tag |
+| "Exploration" | A branch, with its own copy of the files |
+| "Send for review" | Push the branch and open a pull request |
+
+- **Visual diff.** A change is shown as before and after pictures of each frame it touched, side by side. The code diff is one click away. The same pictures go on the pull request.
+- **Leave other work alone.** If the folder already has uncommitted changes that Matter did not make, Matter never commits them.
+- **Agent work is a proposal.** It lands as a changeset that a person accepts or rejects per frame, unless that agent is trusted to write directly.
+- GitHub sync runs both ways.
+
+In multiplayer:
+
+- One host holds the files for a session. Everyone's edits go to it, get one order, and are applied there. Nobody merges while designing.
+- Undo is per person. If someone else has since changed the same thing, the undo is skipped and Matter says so.
+- A checkpoint records everyone who contributed to it.
+- Each exploration is its own room with its own copy of the files.
+- Two people who each open their own copy of a repo are not in live multiplayer. That is ordinary git: separate branches, merged through a pull request. The app must make the difference obvious.
+- An edit from outside (an agent or a code editor changing a file mid-session) can collide with a live edit. Matter re-applies the edit against the new file. If it cannot, the edit visibly reverts.
 
 ## 5. Architecture at a glance
 
 | Piece | Tech | Runs |
 | --- | --- | --- |
-| Editor | Vite + React single-page app, canvas overlay | Static hosting, later a Tauri desktop shell |
+| Editor | Vite + React single-page app, canvas overlay | Electron desktop app first, the same code as a web app for hosted multiplayer later |
 | Frame runtime | Small vanilla TS script | Inside each frame iframe |
 | Adapter | Vite plugin (source IDs, frame server) | In the host |
 | Op engine | TypeScript over oxc/swc and Lightning CSS | In the host |
-| Host | Node CLI (`matter`) | User's machine, or a cloud sandbox |
+| Host | Node process | Inside the desktop app first, then a CLI (`matter`), then a cloud sandbox |
 | Room server | Cloudflare Durable Objects, WebSockets | Cloudflare |
 | Control plane | Convex | Convex |
 | Blobs | R2 | Cloudflare |
@@ -242,12 +263,14 @@ Git underneath, friendly words on top.
 
 Each step is usable on its own. No dates until the spike is done.
 
-1. **Spike: the edit loop.** A spike is a small throwaway prototype that answers one risky question before real building starts. Here: Vite plugin, frame runtime and five ops (`setClass`, `setText`, `insertNode`, `moveNode`, `deleteNode`) round-tripping to clean source, single player. If a visual edit cannot produce a clean diff in under 100 ms, stop and rethink before building anything else. The test app is a real app we build inside Matter as Matter grows, so we are our own first user.
-2. **Canvas.** Frame files, pan and zoom, virtualization, snapshots, layers and design panels, tokens and modes.
-3. **MCP, local.** Command registry, generated tools, screenshots, checks.
-4. **Multiplayer.** Accounts, orgs, room server, presence, relay to a local host.
-5. **Previews and comments.** Share links, guest comments, tasks.
-6. **Cloud hosts, GitHub sync, libraries, Next.js adapter.**
+1. **Desktop app with a canvas.** Electron shell. Open a project folder, see its frames on a canvas, pan and zoom. Tested on a small sample app kept in this repo.
+2. **The edit loop.** Click an element, change it, and the source file is rewritten with a clean diff: source IDs, frame runtime and five ops (`setClass`, `setText`, `insertNode`, `moveNode`, `deleteNode`). This is the riskiest part of the whole product. If an edit cannot produce a clean diff in under 100 ms, stop and rethink before building more.
+3. **Design tools.** Layers and design panels, tokens and modes, virtualization and snapshots.
+4. **Port Sunup in.** Sunup's web app (Vite + React + Tailwind 4, private repo) becomes the first real project designed in Matter. From here we are our own first user.
+5. **MCP, local.** Command registry, generated tools, screenshots, checks.
+6. **Multiplayer.** Accounts, orgs, room server, presence, relay to a local host.
+7. **Previews and comments.** Share links, guest comments, tasks.
+8. **CLI, cloud hosts, GitHub sync, libraries, Next.js adapter.**
 
 ## 8. Risks
 
@@ -285,8 +308,8 @@ Not verified: pen.dev pricing (sources conflict), Chrome's HTML-in-Canvas stable
 
 ## 12. Open questions
 
-1. **Local first or cloud first?** Recommendation: local host first (4.6).
+1. ~~Local first or cloud first?~~ Decided: local first, as a desktop app (4.6).
 2. ~~Open source?~~ Decided: yes, see section 9.
 3. **Built-in agent or bring your own?** Recommendation: bring your own over MCP in v1. A hosted agent adds inference cost and support load.
-4. **Desktop app timing.** A Tauri shell gives the native feel and easy local folder access. Recommendation: after the canvas step, not before.
+4. ~~Desktop app timing.~~ Decided: the desktop app is the first product (4.6).
 5. **People with no repo.** Designers who start from nothing need a one-click starter project. Recommendation: one starter template on a cloud host, after local works.
