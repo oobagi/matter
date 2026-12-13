@@ -14,6 +14,7 @@ import {
   contains,
   fitRect,
   formatZoom,
+  intersects,
   nextZoomStop,
   panBy,
   visibleRect,
@@ -23,14 +24,19 @@ import {
   type Point,
   type Size,
 } from "../lib/camera.ts";
+import { drawDotGrid } from "../lib/dot-grid.ts";
 import { selectLiveFrames } from "../lib/live-frames.ts";
+import { snapMove, type Guide } from "../lib/snapping.ts";
 import { FrameView } from "./FrameView.tsx";
+import { Toolbar, toolForKey, type Tool } from "./Toolbar.tsx";
 import { ZoomMenu, type ZoomActions } from "./ZoomMenu.tsx";
 
 /** How long the camera must rest before the canvas decides which frames to run. */
 const SETTLE_DELAY_MS = 120;
 /** Wheel events that report lines instead of pixels are scaled by this. */
 const PIXELS_PER_LINE = 16;
+/** How close, in screen pixels, a dragged frame must come to another before it snaps into line. */
+const SNAP_DISTANCE = 6;
 
 export interface CanvasHandle {
   /** Bring a frame into view if any part of it is off screen. */
@@ -61,9 +67,16 @@ interface PendingMove extends Point {
   token: number;
 }
 
+/** A frame being dragged: where it sits right now and what it is lined up with. */
+interface ActiveDrag extends Point {
+  id: string;
+  guides: Guide[];
+}
+
 export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLCanvasElement>(null);
   const zoomLabel = useRef<HTMLSpanElement>(null);
 
   // The camera lives in a ref and is painted straight to the DOM. Panning and
@@ -73,17 +86,25 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
   const paintRequest = useRef(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const fitted = useRef(false);
-  const spaceHeld = useRef(false);
+  /** The dot color, read from CSS once and again whenever the color scheme changes. */
+  const dotColor = useRef<string | null>(null);
   const pan = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const moveToken = useRef(0);
 
   /** The camera once it has come to rest. Drives which frames are live. */
   const [view, setView] = useState<View | null>(null);
   const [pending, setPending] = useState<Record<string, PendingMove>>({});
-  const [cursor, setCursor] = useState<"default" | "grab" | "grabbing">("default");
+  const [drag, setDrag] = useState<ActiveDrag | null>(null);
+  // Also kept in a ref: the pointer can be released before React has rendered
+  // the last move, and the drop must use the true position.
+  const dragRef = useRef<ActiveDrag | null>(null);
+  const [tool, setTool] = useState<Tool>("move");
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [panning, setPanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const frames = useMemo(
+  /** Frames where they rest: saved positions, plus drops the host has not confirmed yet. */
+  const placed = useMemo(
     () =>
       snapshot.frames.map((frame) => {
         const move = pending[frame.id];
@@ -91,11 +112,18 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
       }),
     [snapshot.frames, pending],
   );
+  /** Frames as drawn: the one being dragged follows the pointer. */
+  const frames = useMemo(
+    () => (drag ? placed.map((frame) => (frame.id === drag.id ? { ...frame, x: drag.x, y: drag.y } : frame)) : placed),
+    [placed, drag],
+  );
   // Callbacks read the latest frames from here without being rebuilt on every change.
+  const placedRef = useRef(placed);
   const framesRef = useRef(frames);
   useEffect(() => {
+    placedRef.current = placed;
     framesRef.current = frames;
-  }, [frames]);
+  }, [placed, frames]);
 
   /** Record where the camera came to rest and pick the frames to run there. */
   const settle = useCallback(() => {
@@ -120,6 +148,21 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
     }
     container.current?.style.setProperty("--zoom", String(zoom));
     if (zoomLabel.current) zoomLabel.current.textContent = formatZoom(zoom);
+
+    const canvas = grid.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context || !container.current) return;
+    // Sized in device pixels so dots are sharp on high density screens. Checked
+    // on every paint, which also covers the window moving to another screen.
+    const pixelRatio = window.devicePixelRatio || 1;
+    const width = Math.round(size.current.width * pixelRatio);
+    const height = Math.round(size.current.height * pixelRatio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    dotColor.current ??= getComputedStyle(container.current).getPropertyValue("--dot").trim();
+    drawDotGrid(context, camera.current, size.current, pixelRatio, dotColor.current);
   }, []);
 
   const applyCamera = useCallback(
@@ -186,13 +229,25 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
         fitted.current = true;
         const bounds = boundsOf(framesRef.current);
         if (bounds) camera.current = fitRect(bounds, size.current);
-        paint();
       }
+      // Right away, not on the next animation frame: resizing clears the dot grid.
+      paint();
       settle();
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, [paint, settle]);
+
+  // The dot grid is drawn by hand, so it has to be told when light and dark switch.
+  useEffect(() => {
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      dotColor.current = null;
+      paint();
+    };
+    scheme.addEventListener("change", onChange);
+    return () => scheme.removeEventListener("change", onChange);
+  }, [paint]);
 
   // Wheel and pinch. Registered by hand because React's wheel listener is
   // passive and could not stop the page from scrolling or zooming itself.
@@ -228,10 +283,7 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
       if (isTyping(event.target)) return;
       if (event.code === "Space") {
         event.preventDefault();
-        if (!spaceHeld.current) {
-          spaceHeld.current = true;
-          setCursor("grab");
-        }
+        setSpaceHeld(true);
         return;
       }
       if (event.key === "Escape") {
@@ -244,12 +296,14 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
         else if (event.code === "Digit0") actionsRef.current.zoomTo100();
         else return;
         event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const next = toolForKey(event.key);
+        if (next) setTool(next);
       }
     };
-    const releaseSpace = () => {
-      spaceHeld.current = false;
-      if (!pan.current) setCursor("default");
-    };
+    const releaseSpace = () => setSpaceHeld(false);
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code === "Space") releaseSpace();
     };
@@ -295,16 +349,19 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
     return () => clearTimeout(timer);
   }, [error]);
 
-  // Panning: hold Space and drag, or drag with the middle mouse button.
-  // Handled in the capture phase so it wins over selecting or dragging a frame.
+  // Panning: drag with the hand tool, hold Space and drag, or drag with the
+  // middle mouse button. Handled in the capture phase so it wins over selecting
+  // or dragging a frame.
+  const handActive = tool === "hand" || spaceHeld;
   const onPointerDownCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const wantsPan = event.button === 1 || (event.button === 0 && spaceHeld.current);
-    if (!wantsPan) return;
+    const wantsPan = event.button === 1 || (event.button === 0 && handActive);
+    // Presses on the controls floating over the canvas are theirs, not a pan.
+    if (!wantsPan || (event.target as Element).closest("[data-canvas-control]")) return;
     event.stopPropagation();
     event.preventDefault();
     pan.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     event.currentTarget.setPointerCapture(event.pointerId);
-    setCursor("grabbing");
+    setPanning(true);
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -318,8 +375,12 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
   const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (pan.current?.pointerId !== event.pointerId) return;
     pan.current = null;
-    setCursor(spaceHeld.current ? "grab" : "default");
+    setPanning(false);
   };
+
+  let cursor = "default";
+  if (panning) cursor = "grabbing";
+  else if (handActive) cursor = "grab";
 
   const getZoom = useCallback(() => camera.current.zoom, []);
 
@@ -336,6 +397,35 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
       setError(result.ok ? null : result.message);
     });
   }, []);
+
+  const dragFrame = useCallback((id: string, x: number, y: number) => {
+    const frame = placedRef.current.find((item) => item.id === id);
+    if (!frame) return;
+    // Line up with what the person can see, not with frames far off screen.
+    const visible = visibleRect(camera.current, size.current);
+    const others = placedRef.current.filter((item) => item.id !== id && intersects(item, visible));
+    const snapped = snapMove(
+      { x, y, width: frame.width, height: frame.height },
+      others,
+      SNAP_DISTANCE / camera.current.zoom,
+    );
+    const next = { id, ...snapped };
+    dragRef.current = next;
+    setDrag(next);
+  }, []);
+
+  const endDrag = useCallback(
+    (id: string, commit: boolean) => {
+      const current = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (!commit || current?.id !== id) return;
+      const frame = placedRef.current.find((item) => item.id === id);
+      // Dropping a frame back where it started is not a move. Nothing to save.
+      if (frame && (frame.x !== current.x || frame.y !== current.y)) moveFrame(id, current.x, current.y);
+    },
+    [moveFrame],
+  );
 
   return (
     <div
@@ -355,6 +445,8 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
         if (event.button === 1) event.preventDefault();
       }}
     >
+      <canvas ref={grid} className="pointer-events-none absolute inset-0 size-full" aria-hidden="true" />
+
       <div ref={world} className="canvas-world">
         {frames.map((frame) => (
           <FrameView
@@ -365,7 +457,20 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
             selected={frame.id === selectedId}
             getZoom={getZoom}
             onSelect={onSelect}
-            onMove={moveFrame}
+            onDrag={dragFrame}
+            onDragEnd={endDrag}
+          />
+        ))}
+        {drag?.guides.map((guide) => (
+          <div
+            key={`${guide.axis}:${guide.position}`}
+            className="guide"
+            data-axis={guide.axis}
+            style={
+              guide.axis === "x"
+                ? { left: guide.position, top: guide.start, height: guide.end - guide.start }
+                : { top: guide.position, left: guide.start, width: guide.end - guide.start }
+            }
           />
         ))}
       </div>
@@ -373,11 +478,12 @@ export function Canvas({ ref, snapshot, selectedId, onSelect }: CanvasProps) {
       {frames.length === 0 && <EmptyProject />}
 
       <ZoomMenu labelRef={zoomLabel} actions={actions} hasSelection={selectedId !== null} />
+      <Toolbar tool={tool} onChange={setTool} />
 
       {error && (
         <div
           role="alert"
-          className="absolute bottom-4 left-1/2 max-w-md -translate-x-1/2 select-text rounded-md border border-line bg-panel px-3 py-2 shadow-lg"
+          className="absolute bottom-16 left-1/2 max-w-md -translate-x-1/2 select-text rounded-md border border-line bg-panel px-3 py-2 shadow-lg"
         >
           {error}
         </div>

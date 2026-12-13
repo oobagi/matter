@@ -47,7 +47,8 @@ export function ZoomMenu({ labelRef, actions, hasSelection }: ZoomMenuProps) {
   return (
     <div
       ref={container}
-      className="absolute right-3 top-3"
+      className="absolute right-3 top-3 cursor-default"
+      data-canvas-control
       // Keep presses here from reaching the canvas, where they would clear the selection.
       onPointerDown={(event) => event.stopPropagation()}
     >

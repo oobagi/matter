@@ -12,7 +12,7 @@ Early. Step 1 of the [plan](SPEC.md#7-build-order) works today:
 
 - A desktop app that opens a Vite + React project folder.
 - Every frame in the project shows on an infinite canvas, live. Edit the code and the frame updates.
-- Pan, zoom, select, and drag frames around. The layout is saved to the project.
+- Pan, zoom, select, and drag frames around. Frames snap into line with each other as you drag. The layout is saved to the project.
 
 Not built yet: editing a design visually, design tokens, the MCP server, multiplayer, and share links. The [spec](SPEC.md) covers all of it.
 
@@ -30,11 +30,13 @@ Or run `pnpm dev` and pick a folder with **Open folder…**.
 | To do this | Do this |
 | --- | --- |
 | Pan | Scroll, or hold Space and drag, or drag with the middle mouse button |
+| Switch to the hand tool, which pans on a plain drag | H |
+| Switch back to the move tool | V |
 | Zoom | Pinch, or hold Cmd (Ctrl on Windows and Linux) and scroll |
 | Zoom to fit | Shift+1 |
 | Zoom to the selected frame | Shift+2 |
 | Zoom to 100% | Cmd+0 |
-| Move a frame | Drag it |
+| Move a frame | Drag it. Guides show what it lines up with |
 
 ## Put your own project on the canvas
 

@@ -8,6 +8,7 @@
 :root {
   color-scheme: light dark;
   --canvas: #f5f5f5;
+  --dot: #cdcdcd;
   --panel: #ffffff;
   --line: #e6e6e6;
   --fg: #1e1e1e;
@@ -17,11 +18,13 @@
   --accent-soft: #e5f4ff;
   --danger: #dc3412;
   --frame-edge: rgba(0, 0, 0, 0.1);
+  --guide: #f24822;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: #1e1e1e;
+    --dot: #3f3f3f;
     --panel: #2c2c2c;
     --line: #444444;
     --fg: #f5f5f5;
@@ -31,6 +34,7 @@
     --accent-soft: #394360;
     --danger: #fca397;
     --frame-edge: rgba(255, 255, 255, 0.12);
+    --guide: #ff6a4d;
   }
 }
 
@@ -122,4 +126,21 @@ body {
 .frame:hover .frame-label,
 .frame[data-selected="true"] .frame-label {
   color: var(--accent);
+}
+
+/* Alignment guides shown while a frame is dragged. One screen pixel thick at any zoom. */
+.guide {
+  position: absolute;
+  background: var(--guide);
+  pointer-events: none;
+}
+
+.guide[data-axis="x"] {
+  width: calc(1px / var(--zoom, 1));
+  transform: translateX(-50%);
+}
+
+.guide[data-axis="y"] {
+  height: calc(1px / var(--zoom, 1));
+  transform: translateY(-50%);
 }

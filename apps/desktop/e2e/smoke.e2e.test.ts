@@ -100,6 +100,59 @@ describe("desktop app", () => {
     await expect.poll(() => zoom.textContent()).toBe(before);
   });
 
+  it("draws a dot grid behind the frames", async () => {
+    const paintedPixels = () =>
+      page.locator('[data-testid="canvas"] > canvas').evaluate((element) => {
+        const canvas = element as HTMLCanvasElement;
+        const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+        let painted = 0;
+        for (let index = 3; index < (pixels?.length ?? 0); index += 4) if (pixels?.[index]) painted++;
+        return painted;
+      });
+    expect(await paintedPixels()).toBeGreaterThan(500);
+
+    // Still there after the camera moves.
+    await page.keyboard.press("Shift+Digit0");
+    await expect.poll(() => page.getByRole("button", { name: "Zoom" }).textContent()).toBe("100%");
+    expect(await paintedPixels()).toBeGreaterThan(500);
+    await page.keyboard.press("Shift+Digit1");
+    await expect.poll(() => page.getByRole("button", { name: "Zoom" }).textContent()).not.toBe("100%");
+  });
+
+  it("pans with the hand tool and leaves frames where they are", async () => {
+    const tools = page.getByRole("toolbar", { name: "Tools" });
+    const move = tools.getByRole("button", { name: "Move" });
+    const hand = tools.getByRole("button", { name: "Hand" });
+    expect(await move.getAttribute("aria-pressed")).toBe("true");
+
+    await hand.click();
+    expect(await hand.getAttribute("aria-pressed")).toBe("true");
+
+    const frame = page.locator('.frame[data-frame-id="button#Primary"]');
+    const before = await frame.boundingBox();
+    if (!before) throw new Error("Frame is not on screen.");
+    const startX = before.x + before.width / 2;
+    const startY = before.y + before.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 40, startY + 30, { steps: 5 });
+    await page.mouse.up();
+
+    // The whole canvas moved with the pointer, and the press did not select the frame.
+    await expect.poll(async () => Math.round(((await frame.boundingBox())?.x ?? 0) - before.x)).toBe(40);
+    expect(Math.round(((await frame.boundingBox())?.y ?? 0) - before.y)).toBe(30);
+    expect(await frame.getAttribute("data-selected")).toBe("false");
+    expect(await readFile(path.join(projectDir, "matter/canvas.json"), "utf8").catch(() => "")).toBe("");
+
+    await page.keyboard.press("h");
+    await page.keyboard.press("v");
+    expect(await move.getAttribute("aria-pressed")).toBe("true");
+
+    // Put the view back, and wait for it, so the next test presses where frames really are.
+    await page.keyboard.press("Shift+Digit1");
+    await expect.poll(async () => Math.round(((await frame.boundingBox())?.x ?? 0) - before.x)).toBe(0);
+  });
+
   it("moves a frame by dragging and saves the layout to the project", async () => {
     const frame = page.locator('.frame[data-frame-id="button#Primary"]');
     const box = await frame.boundingBox();
@@ -132,5 +185,34 @@ describe("desktop app", () => {
     expect(await readFile(canvasFile, "utf8")).toBe(before);
 
     await page.screenshot({ path: path.join(screenshotDir, "canvas-after-move.png") });
+  });
+
+  it("snaps a dragged frame into line and shows guides", async () => {
+    const canvasFile = path.join(projectDir, "matter/canvas.json");
+    const savedY = async () => {
+      const saved = JSON.parse(await readFile(canvasFile, "utf8")) as { frames: Record<string, { x: number; y: number }> };
+      return saved.frames["sign-in#Desktop"];
+    };
+    const original = await savedY();
+    if (!original) throw new Error("Frame has no saved position.");
+
+    // Sign in / Desktop shares a top edge with the frame beside it. Dragging it
+    // sideways and a little down should pull it back onto that line.
+    const frame = page.locator('.frame[data-frame-id="sign-in#Desktop"]');
+    const box = await frame.boundingBox();
+    if (!box) throw new Error("Frame is not on screen.");
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX - 12, startY + 3, { steps: 5 });
+
+    await expect.poll(() => page.locator('.guide[data-axis="y"]').count()).toBeGreaterThan(0);
+    await page.screenshot({ path: path.join(screenshotDir, "canvas-guides.png") });
+    await page.mouse.up();
+
+    expect(await page.locator(".guide").count()).toBe(0);
+    await expect.poll(async () => (await savedY())?.x).toBeLessThan(original.x);
+    expect((await savedY())?.y).toBe(original.y);
   });
 });
