@@ -1,0 +1,25 @@
+{
+  "name": "matter",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @matter/desktop dev",
+    "build": "pnpm --filter @matter/desktop build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:e2e": "pnpm build && pnpm --filter @matter/desktop test:e2e",
+    "check": "pnpm typecheck && pnpm lint && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "oxlint": "1.97.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
