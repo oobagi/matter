@@ -30,6 +30,7 @@ Click an element, change it, the code is rewritten. Nothing else starts until th
 - [ ] An agent can read what is selected: the frame, the element, the file and line
 - [ ] An agent can take a screenshot of any frame
 - [ ] MCP server built from the same commands the UI uses, working with the window closed
+- [ ] Agent cursors: each agent shows on the canvas with a name, a cursor on the element it is working on, and a status line
 - [ ] Agent changes show as before and after per frame, to accept or reject
 
 ### 3. Port Sunup in
