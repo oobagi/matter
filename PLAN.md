@@ -2,6 +2,28 @@
 
 A checklist of every screen and feature still to build, in build order. The [spec](SPEC.md) explains the why and the how; this file only tracks the what. Tick a box when it ships.
 
+## The rule
+
+No half-built features. A feature ships when it works on a real project (Sunup, not just the sample app), is tested, and has no dead ends. Until then it stays off the screen. Breadth waits until the loop below is strong.
+
+## The loop comes first
+
+Everything else in this file is ordered behind making this loop fast and reliable:
+
+1. **See.** Every screen and state of the real app, live. Never stale, never silently broken.
+2. **Point.** Click any element and Matter knows the exact file and line. An agent can be told "this one".
+3. **Change.** Simple things by hand (text, spacing, color). Anything else by an agent, from the same selection.
+4. **Check.** The result shows in under 100 ms, in every frame the change touched.
+5. **Keep.** Undo it, or keep it as a clean diff a careful engineer would have written.
+
+What that means for the order:
+
+- Step 2 (the edit loop) is next, and nothing else starts until it is solid on real code.
+- A thin slice of step 5 moves up right behind it: an agent can read what is selected and take a screenshot. Agents are half of the loop.
+- Undo and checkpoints from "Versions and history" are part of the loop, not an extra.
+- Parked until the loop is proven: pages, sections, notes, rulers, library browser, multiplayer, previews.
+- Not planned: an animation timeline editor. Animations are real, so they play. Revisit only if real use asks for it.
+
 ## Built so far
 
 - [x] Desktop app (Electron) that opens a Vite + React project folder
