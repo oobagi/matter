@@ -79,11 +79,16 @@ Git does the work underneath. The person never has to touch it.
 
 ### Multiplayer (the paid part)
 
+Everyone has the project on their own machine and draws it themselves. Only the edits travel, so nothing is streamed and nothing lags.
+
 - [ ] Sign in, organizations, members and roles
-- [ ] Home screen listing your projects
-- [ ] Others join a project running on your machine
+- [ ] Home screen like Figma's file browser: your projects, shared with you, recents, search
+- [ ] Share a project by invite or link
+- [ ] Open a shared project in one click: Matter clones it, installs it and joins
+- [ ] Live sync: every edit reaches everyone's copy in the same order, and late joiners catch up
+- [ ] A copy that drifts resets itself to the shared version
 - [ ] Live cursors and selections
-- [ ] The editor in a browser, for people without the desktop app
+- [ ] Open a project in a browser with nothing installed (it runs on a cloud machine)
 - [ ] Billing
 
 ### Sharing with clients

@@ -127,7 +127,7 @@ Something has to own the files and run the dev server. Call it the **host**. One
 
 Edits made outside Matter (Claude Code or Codex editing files directly, or you in your editor) reach the canvas through the host's file watcher. So every coding agent works with Matter on day one, with no integration.
 
-**Decided 2026-12-13: the first product is a desktop app, and the app is the local host.** Open a project folder and it runs the frame server, watches files, applies ops to disk and serves the local MCP. The `npx matter` CLI comes later for headless and server use. Cloud hosts come after that. Multiplayer on a local host works through a relay while the app is open.
+**Decided 2026-12-13: the first product is a desktop app, and the app is the local host.** Open a project folder and it runs the frame server, watches files, applies ops to disk and serves the local MCP. The `npx matter` CLI comes later for headless and server use. Cloud hosts come after that. In multiplayer every person in the desktop app runs their own host on their own copy of the repo, and the room keeps the copies identical (4.7).
 
 **Shell: Electron, not Tauri.** Frames must render in the same engine on every machine, and Electron ships Chromium. Tauri uses the system webview (the Safari engine on a Mac), so designs would look different per platform. The host also needs Node to run Vite, which Electron includes and Tauri would need bundled as a side process. The cost is a bigger download.
 
@@ -138,12 +138,19 @@ Split the system by what the data needs:
 | Data | Needs | Where |
 | --- | --- | --- |
 | Cursors, selections, viewports, follow mode, agent status | Fast, throwaway | Room server (WebSocket) |
-| Ops and canvas changes | Ordered, fanned out, applied once | Room server orders them, host applies them |
-| Files | Durable, mergeable | Host disk + git |
+| Ops and canvas changes | Ordered, fanned out, applied once | Room server orders them, every participant's host applies them |
+| Files | Durable, mergeable, identical for everyone in a room | Each participant's disk + git. The room holds the changes since the last commit. |
 | Users, orgs, projects, roles, comments, tasks, share links, audit log | Transactional, reactive, queryable | Convex |
 | Assets, snapshots, preview builds | Blob storage | Object storage (R2) |
 
-- **Room server:** one Cloudflare Durable Object per project branch. It holds the sockets, orders ops and relays presence.
+- **Sync the edits, not the pixels (decided direction, 2026-12-13).** Nobody streams frames from someone else's machine; that is laggy and dies when that person closes their laptop. This is the same shape as Figma: the server holds the truth and every client draws it for itself.
+  - Each person in the desktop app has the repo on their own disk and runs the frames on their own machine. Rendering is always local, so it is never laggy.
+  - An edit is a small message. The room gives it a place in line and sends it to everyone. Each host applies it to its own files, and its own hot reload shows the result.
+  - The room keeps every change made since the last commit, so someone who joins late catches up, and the project does not depend on any one person staying online.
+  - Edits from outside Matter (an agent or a code editor changing a file) are picked up by that person's file watcher and sent through the room as a file patch, in the same line as everything else.
+  - If a copy drifts (a patch does not apply, or a file differs from the room's), that host resets the file to the room's version. The room always wins.
+  - People with nothing installed (a browser, a client, a guest) are served by a **cloud host**: the same host process on a server, joined to the room like anyone else. That costs compute, so it is part of the paid plan.
+- **Room server:** one Cloudflare Durable Object per project branch. It holds the sockets, orders ops, keeps the changes since the last commit and relays presence.
 - **Convex is the control plane, not the cursor pipe.** It is a great fit for accounts, permissions, comments and anything list-shaped that should update live. Pointer-rate streams and op ordering are a poor fit for a transactional database on cost and latency. This is a judgment call, not benchmarked yet.
 - **No CRDT in v1.** Design edits are ops, not keystrokes. The room gives them one order and the last write wins per property, which is how Figma works. Text editing on canvas takes a short soft lock per element ("Sam is editing"). Add a CRDT only when we ship a shared code editor.
 
@@ -203,6 +210,7 @@ Agent behavior on the canvas:
 - **User** belongs to one or more **Organizations**.
 - **Organization** owns billing, members, shared libraries and **Projects**.
 - **Project** is one repo plus its host, branches, pages, share links, comments and tasks.
+- **Home** is a project browser like Figma's file browser: your projects, ones shared with you, recents, search. A shared project is a linked git remote. Opening one in the desktop app clones it, installs its dependencies and joins its room, with no terminal. Sharing is an invite or a link.
 - **Roles:** owner, admin, editor, commenter, viewer. **Guests** (an agency's client) are scoped to single projects and are free.
 - **Agents** are principals too: either "acting as a user" (OAuth) or a project service token for CI. Every change is attributed in history.
 - Teams and folders inside an org can wait.
@@ -227,11 +235,12 @@ Edits rewrite real source files, so history has to be excellent. It should feel 
 
 In multiplayer:
 
-- One host holds the files for a session. Everyone's edits go to it, get one order, and are applied there. Nobody merges while designing.
+- Everyone in a room has the same files. Edits get one order from the room and are applied on every copy (4.7). Nobody merges while designing.
 - Undo is per person. If someone else has since changed the same thing, the undo is skipped and Matter says so.
 - A checkpoint records everyone who contributed to it.
-- Each exploration is its own room with its own copy of the files.
-- Two people who each open their own copy of a repo are not in live multiplayer. That is ordinary git: separate branches, merged through a pull request. The app must make the difference obvious.
+- Each exploration is its own room on its own branch.
+- A checkpoint is a commit pushed to the project's remote, so the remote is the durable copy and the room only ever holds a small tail of changes.
+- A folder opened straight from disk, not through a shared project, is solo. That is ordinary git: separate branches, merged through a pull request. The app must make the difference obvious.
 - An edit from outside (an agent or a code editor changing a file mid-session) can collide with a live edit. Matter re-applies the edit against the new file. If it cannot, the edit visibly reverts.
 
 ## 5. Architecture at a glance
@@ -268,7 +277,7 @@ Each step is usable on its own. No dates until the spike is done.
 3. **Design tools.** Layers and design panels, tokens and modes, virtualization and snapshots.
 4. **Port Sunup in.** Sunup's web app (Vite + React + Tailwind 4, private repo) becomes the first real project designed in Matter. From here we are our own first user.
 5. **MCP, local.** Command registry, generated tools, screenshots, checks.
-6. **Multiplayer.** Accounts, orgs, room server, presence, relay to a local host.
+6. **Multiplayer.** Accounts, orgs, a project browser, room server, presence, and file sync between everyone's copies.
 7. **Previews and comments.** Share links, guest comments, tasks.
 8. **CLI, cloud hosts, GitHub sync, libraries, Next.js adapter.**
 
@@ -278,6 +287,7 @@ Each step is usable on its own. No dates until the spike is done.
 - **Untrusted code.** Frames run user code. Separate sandboxed origins, strict message contracts, and care with exposing local dev servers through a relay.
 - **Iframe weight.** Many live frames cost memory. Virtualization, the live cap and bitmaps handle it; measure early.
 - **Cloud cost.** Sandboxes are the one piece that scales with usage. Local-first keeps it optional.
+- **Keeping copies identical.** Multiplayer depends on every person's files matching the room's. Different installed dependencies, a failed patch or a stray local edit can make copies drift. The room's version always wins and the lockfile is synced like any file, but this needs heavy testing before it ships.
 - **Market.** Crowded and funded. Hold the line on "the repo is the file."
 
 ## 9. Open source and business model (decided 2026-12-13)
