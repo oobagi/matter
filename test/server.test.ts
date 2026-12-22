@@ -103,6 +103,19 @@ describe("BoardStore", () => {
     expect(store.assetFile("notes.txt")).toBeUndefined();
   });
 
+  it("renames a board's file along with the board", async () => {
+    await store.create("Untitled");
+    await store.write("untitled", `{ "name": "Untitled", "items": [{ "id": "n", "type": "note", "text": "Keep me" }] }`);
+    expect(await store.rename("untitled", "Inbox AI draft")).toEqual({ id: "inbox-ai-draft", name: "Inbox AI draft" });
+    expect(await store.read("untitled")).toBeUndefined();
+    expect(JSON.parse((await store.read("inbox-ai-draft")) ?? "")).toMatchObject({ name: "Inbox AI draft", items: [{ id: "n", text: "Keep me" }] });
+    // A name whose file is taken gets a number, and a board keeps its file when only the spelling changes.
+    await store.create("Notes");
+    expect(await store.rename("inbox-ai-draft", "Notes")).toEqual({ id: "notes-2", name: "Notes" });
+    expect(await store.rename("notes-2", "NOTES 2")).toEqual({ id: "notes-2", name: "NOTES 2" });
+    expect((await store.list()).map((board) => board.id)).toEqual(["notes", "notes-2"]);
+  });
+
   it("moves a deleted board to the trash folder", async () => {
     await store.create("Gone");
     await store.remove("gone");

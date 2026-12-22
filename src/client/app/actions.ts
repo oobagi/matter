@@ -2,7 +2,7 @@
 import { DEFAULTS, isBox, newId, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, toWorld, zoomAt, type Point } from "../../shared/geometry.ts";
-import { api, imageUrl } from "./api.ts";
+import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { boundsOf, boundsOfAll, cloneItems, copyable, removeItems, reorder } from "./items.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
@@ -158,33 +158,59 @@ export function pasteText(text: string, at?: Point): void {
   set({ selection: copies.filter(isBox).map((item) => item.id), editing: null });
 }
 
-function naturalSize(url: string): Promise<{ w: number; h: number }> {
-  return new Promise((resolve) => {
+const WEB_PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"]);
+
+/**
+ * A picture this browser can show: its size, and its bytes in a format every browser reads.
+ * A photo in another format (HEIC from a phone, say) is kept as PNG where the browser can open it at all.
+ */
+async function readPicture(picture: Blob): Promise<{ w: number; h: number; bytes: Blob; converted: boolean } | undefined> {
+  const url = URL.createObjectURL(picture);
+  try {
     const image = new Image();
-    image.onload = () => resolve({ w: image.naturalWidth || 320, h: image.naturalHeight || 240 });
-    image.onerror = () => resolve({ w: 320, h: 240 });
     image.src = url;
-  });
+    await image.decode();
+    const w = image.naturalWidth || 320;
+    const h = image.naturalHeight || 240;
+    if (WEB_PICTURES.has(picture.type)) return { w, h, bytes: picture, converted: false };
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(image, 0, 0);
+    const bytes = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return bytes ? { w, h, bytes, converted: true } : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Save pictures into the project and put them on the board, side by side from `at`. */
 export async function addImages(files: readonly Blob[], at?: Point): Promise<void> {
   const pictures = files.filter((file) => file.type.startsWith("image/"));
-  if (pictures.length === 0) return;
+  if (pictures.length === 0) {
+    if (files.length > 0) toast("Only pictures can go on a board.");
+    return;
+  }
   const start = at ?? viewCenter();
   const added: BoxItem[] = [];
   let x = start.x;
   for (const picture of pictures) {
+    const given = picture instanceof File && picture.name ? picture.name : `pasted.${picture.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png"}`;
     try {
-      const name = picture instanceof File && picture.name ? picture.name : `pasted.${picture.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png"}`;
-      const src = await api.upload(picture, name);
-      const natural = await naturalSize(imageUrl(src));
-      const w = Math.min(natural.w, 480);
-      const h = Math.round((natural.h / natural.w) * w);
+      const read = await readPicture(picture);
+      if (!read) {
+        toast(`This browser cannot open ${given}.`);
+        continue;
+      }
+      const src = await api.upload(read.bytes, read.converted ? `${given.replace(/\.[^.]*$/, "")}.png` : given);
+      const w = Math.min(read.w, 480);
+      const h = Math.round((read.h / read.w) * w);
       added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", x: Math.round(at ? x : x - w / 2), y: Math.round(at ? start.y : start.y - h / 2), w, h, src });
       x += w + 24;
     } catch (error) {
-      toast(`Could not add the picture: ${error instanceof Error ? error.message : String(error)}`);
+      toast(`Could not add ${given}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   addItems(added);

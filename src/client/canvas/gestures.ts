@@ -7,7 +7,7 @@
 import { isBox, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, toWorld, zoomAt, type Handle, type Point } from "../../shared/geometry.ts";
 import { addArrow, addImages, createAt, select, startEditing, stopEditing } from "../app/actions.ts";
-import { beginGesture, change, endGesture, rememberCamera } from "../app/board.ts";
+import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { boundsOf, itemAt, moveBy, resizeItems, withCarried, type Measure } from "../app/items.ts";
 import { get, measure, set } from "../app/store.ts";
 
@@ -41,9 +41,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const worldPoint = (event: { clientX: number; clientY: number }): Point => toWorld(get().camera, screenPoint(event));
 
   /** What of Matter's a press landed on. Elements of the project's own are looked through. */
-  const hit = (event: Event): Hit => {
+  const hitIn = (nodes: Iterable<EventTarget>): Hit => {
     let part: string | undefined;
-    for (const node of event.composedPath()) {
+    for (const node of nodes) {
       if (node === canvas) break;
       if (!(node instanceof Element) || node.getRootNode() !== root) continue;
       const data = (node as HTMLElement).dataset;
@@ -52,6 +52,16 @@ export function attachGestures(canvas: HTMLElement): () => void {
       if (data.item) return { id: data.item, part: part ?? "body" };
     }
     return {};
+  };
+  const hit = (event: Event): Hit => hitIn(event.composedPath());
+  /**
+   * What is under a point. A press on an item captures the pointer, and the click and double click
+   * that follow are then sent to the canvas itself, so their own path no longer names the item.
+   */
+  const hitAt = (x: number, y: number): Hit => {
+    const path: Element[] = [];
+    for (let node = root.elementFromPoint(x, y); node; node = node.parentElement) path.push(node);
+    return hitIn(path);
   };
 
   /** Leave whatever was being typed, in Matter or in a component. */
@@ -216,13 +226,19 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
   };
 
-  const onPointerUp = (event: PointerEvent) => finish(event, false);
+  const onPointerUp = (event: PointerEvent) => {
+    // A plain click, on an item or inside a live component, may have picked something the properties panel now covers.
+    const clicked = gesture === undefined || (gesture.kind === "move" && !gesture.moved);
+    finish(event, false);
+    // Wait a frame, so the click itself still lands where it was aimed.
+    if (clicked && event.button === 0) requestAnimationFrame(revealSelection);
+  };
   const onPointerCancel = (event: PointerEvent) => finish(event, true);
 
   const onDoubleClick = (event: MouseEvent) => {
     const state = get();
     if (state.tool !== "select") return;
-    const target = hit(event);
+    const target = hitAt(event.clientX, event.clientY);
     const item = state.items.find((candidate) => candidate.id === target.id);
     if (!item || state.editing === item.id) return;
     if (item.type === "note" || item.type === "text" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);

@@ -593,6 +593,11 @@
     gap: 4px;
     justify-content: flex-end;
   }
+  /* Two fields in one row share it evenly. */
+  .m-property-control > :is(.m-field, .m-select) {
+    flex: 1 1 0;
+    width: auto;
+  }
   .m-about {
     display: block;
     padding: 0 8px 8px;

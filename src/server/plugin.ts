@@ -45,11 +45,17 @@ function pageHtml(project: string): string {
     <title>${title} · Matter</title>
     <link rel="icon" type="image/svg+xml" href="${PATHS.client}favicon.svg" />
   </head>
-  <body>
-    <script type="module" src="${PATHS.client}matter.js"></script>
-  </body>
+  <body></body>
 </html>
 `;
+}
+
+/**
+ * Matter's own script goes in after Vite has been through the page. It is a built file served as is,
+ * and Vite would otherwise try to transform it ahead of time and log that it cannot load it.
+ */
+function withClient(html: string): string {
+  return html.replace("</body>", `  <script type="module" src="${PATHS.client}matter.js"></script>\n  </body>`);
 }
 
 function send(response: ServerResponse, status: number, body: unknown): void {
@@ -169,6 +175,10 @@ export function matterPlugin(options: MatterOptions): Plugin {
         await store.write(id, (await readBody(request, MAX_UPLOAD)).toString("utf8"));
         return send(response, 200, { ok: true });
       }
+      if (method === "PATCH") {
+        const body = JSON.parse((await readBody(request, 10_000)).toString("utf8") || "{}") as { name?: unknown };
+        return send(response, 200, await store.rename(id, typeof body.name === "string" ? body.name : ""));
+      }
       if (method === "DELETE") {
         await store.remove(id);
         return send(response, 200, { ok: true });
@@ -191,7 +201,8 @@ export function matterPlugin(options: MatterOptions): Plugin {
     if (request.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       server
         .transformIndexHtml("/", pageHtml(options.project))
-        .then((html) => {
+        .then((transformed) => {
+          const html = withClient(transformed);
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");

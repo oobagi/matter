@@ -16,6 +16,8 @@ export const api = {
   },
   write: (id: string, text: string, keepalive = false) => request(`boards/${encodeURIComponent(id)}`, { method: "PUT", body: text, keepalive }),
   create: async (name: string): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
+  /** Rename a board. Its file is renamed with it, so the answer carries the board's new id. */
+  rename: async (id: string, name: string): Promise<BoardInfo> => (await request(`boards/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
   remove: (id: string) => request(`boards/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** Save a picture in the project and get back the `src` a board uses for it. */
   async upload(file: Blob, name: string): Promise<string> {

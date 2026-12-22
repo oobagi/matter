@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { BOARD_VERSION, isBoardId, serializeBoard, slugify } from "../shared/board.ts";
+import { BOARD_VERSION, isBoardId, parseBoard, serializeBoard, slugify } from "../shared/board.ts";
 import type { BoardInfo } from "../shared/bridge.ts";
 
 const IMAGE_TYPES: Readonly<Record<string, string>> = {
@@ -104,6 +104,26 @@ export class BoardStore {
     for (let count = 2; existsSync(this.boardFile(id)); count += 1) id = `${base}-${count}`;
     await this.write(id, serializeBoard({ version: BOARD_VERSION, name: clean, items: [] }));
     return { id, name: clean };
+  }
+
+  /**
+   * Give a board a new name. Its file takes the name too when that file name is free,
+   * so `matter/boards/` reads like the list in the app.
+   */
+  async rename(id: string, name: string): Promise<BoardInfo> {
+    const clean = name.trim() || "Untitled";
+    const text = await this.read(id);
+    if (text === undefined) return this.create(clean);
+    const { board } = parseBoard(text, clean);
+    const base = slugify(clean);
+    let next = base;
+    for (let count = 2; next !== id && existsSync(this.boardFile(next)); count += 1) next = `${base}-${count}`;
+    await this.write(next, serializeBoard({ ...board, name: clean }));
+    if (next !== id) {
+      this.written.delete(id);
+      await rm(this.boardFile(id), { force: true });
+    }
+    return { id: next, name: clean };
   }
 
   /** A deleted board is moved to `matter/.trash/`, so one wrong click loses nothing. */

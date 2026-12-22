@@ -141,6 +141,21 @@ export function freeArea(): Rect {
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
 
+/** Slide the board just far enough that the selection is not under the properties panel. */
+export function revealSelection(): void {
+  const { items, selection, camera, panels } = get();
+  if (!panels.right || selection.length === 0) return;
+  const bounds = boundsOfAll(items.filter((item) => selection.includes(item.id)), measure);
+  if (!bounds) return;
+  const area = freeArea();
+  const right = (bounds.x + bounds.w) * camera.z + camera.x;
+  const over = Math.round(right - (area.x + area.w - 16));
+  // Nothing to do when it is clear of the panel, and no use when it is wider than the room there is.
+  if (over <= 0 || bounds.w * camera.z > area.w - 32) return;
+  set({ camera: { ...camera, x: camera.x - over } });
+  rememberCamera();
+}
+
 /** Show `bounds`, or the whole board, in the free part of the canvas. */
 export function zoomToFit(bounds?: Rect): void {
   const target = bounds ?? boundsOfAll(get().items, measure);
@@ -206,20 +221,30 @@ export async function createBoard(): Promise<void> {
 export async function renameBoard(id: string, name: string): Promise<void> {
   const clean = name.trim();
   if (!clean) return;
-  set({ boards: get().boards.map((board) => (board.id === id ? { ...board, name: clean } : board)) });
-  if (id === get().boardId) {
+  const open = id === get().boardId;
+  if (open) {
+    // Save first, so the file that gets renamed holds everything on screen.
     set({ name: clean });
-    document.title = `${clean} · Matter`;
     await saveNow();
+  }
+  let renamed: BoardInfo;
+  try {
+    renamed = await api.rename(id, clean);
+  } catch (error) {
+    toast(`Could not rename the board: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
-  const text = await api.read(id);
-  if (text === undefined) return;
-  try {
-    await api.write(id, serializeBoard({ ...parseBoard(text, clean).board, name: clean }));
-  } catch {
-    toast(`${id}.json is not valid JSON, so it was not renamed.`);
+  if (open && get().boardId === id) {
+    // The file moved with the name. Carry on with the same board under its new id.
+    savedText = currentText();
+    set({ boardId: renamed.id });
+    const url = new URL(location.href);
+    url.searchParams.set("board", renamed.id);
+    window.history.replaceState(null, "", url);
+    document.title = `${clean} · Matter`;
+    rememberCamera();
   }
+  set({ boards: await api.boards() });
 }
 
 export async function deleteBoard(id: string): Promise<void> {
