@@ -1,0 +1,1080 @@
+/*
+ * Matter's own styles. They live inside a shadow root, so none of them can
+ * reach the project's components, and none of the project's CSS can reach
+ * Matter. Two things still cross a shadow boundary: inherited properties and
+ * custom properties. So every part of Matter's UI starts from `.m-ui`, which
+ * resets what it would inherit, and every custom property is named `--m-*`.
+ * Sizes are in px, never rem, because the project owns the root font size.
+ */
+@layer reset, ui, canvas;
+
+:host {
+  position: fixed !important;
+  inset: 0 !important;
+  display: block !important;
+  z-index: 0;
+
+  --m-bg: #f4f4f1;
+  --m-dot: rgba(20, 20, 15, 0.13);
+  --m-surface: #ffffff;
+  --m-line: rgba(20, 20, 15, 0.09);
+  --m-line-strong: rgba(20, 20, 15, 0.16);
+  --m-text: #1d1d1b;
+  --m-text-2: #6e6e68;
+  --m-text-3: #a2a29b;
+  --m-fill: rgba(20, 20, 15, 0.05);
+  --m-hover: rgba(20, 20, 15, 0.06);
+  --m-active: rgba(20, 20, 15, 0.1);
+  --m-ink: #1d1d1b;
+  --m-accent: #3a5bd9;
+  --m-accent-soft: rgba(58, 91, 217, 0.12);
+  --m-danger: #c93a3a;
+  --m-radius-panel: 14px;
+  --m-radius-control: 8px;
+  --m-radius-inner: 6px;
+  --m-shadow: 0 0 0 1px rgba(20, 20, 15, 0.07), 0 2px 6px rgba(20, 20, 15, 0.05), 0 10px 28px -8px rgba(20, 20, 15, 0.16);
+  --m-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --m-note-yellow: #ffe680;
+  --m-note-pink: #ffc4d6;
+  --m-note-blue: #bcdcff;
+  --m-note-green: #c2ecc9;
+  --m-note-purple: #dccdff;
+  --m-note-gray: #e8e8e4;
+}
+
+@layer reset {
+  .m-ui {
+    all: initial;
+    box-sizing: border-box;
+    font: 400 13px/18px var(--m-font);
+    color: var(--m-text);
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .m-ui *,
+  .m-ui *::before,
+  .m-ui *::after {
+    box-sizing: border-box;
+  }
+  .m-ui :is(button, input, textarea) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    outline: none;
+    appearance: none;
+  }
+  .m-ui button {
+    cursor: default;
+  }
+  .m-ui :is(h1, h2, h3, p, dl, dt, dd, kbd) {
+    margin: 0;
+    font: inherit;
+  }
+  .m-ui svg {
+    display: block;
+    flex: none;
+  }
+}
+
+@layer ui {
+  .m-app {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  /* Everything that floats over the canvas: panels, the toolbar, menus, tooltips. */
+  .m-chrome {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .m-chrome > * {
+    pointer-events: auto;
+  }
+  .m-layer {
+    position: fixed;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .m-layer > * {
+    pointer-events: auto;
+  }
+
+  .m-surface {
+    background: var(--m-surface);
+    box-shadow: var(--m-shadow);
+  }
+
+  /* Button */
+  .m-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--m-radius-control);
+    white-space: nowrap;
+    transition: background-color 120ms var(--m-ease);
+  }
+  .m-button[data-variant="primary"] {
+    background: var(--m-ink);
+    color: #fff;
+    font-weight: 500;
+  }
+  .m-button[data-variant="primary"]:hover {
+    background: #34342f;
+  }
+  .m-button[data-variant="secondary"] {
+    background: var(--m-fill);
+  }
+  .m-button[data-variant="secondary"]:hover,
+  .m-button[data-variant="ghost"]:hover {
+    background: var(--m-hover);
+  }
+  .m-button:active {
+    background: var(--m-active);
+  }
+  .m-button:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  :is(.m-button, .m-icon-button, .m-select, .m-switch, .m-menu-item, .m-segment, .m-swatch):focus-visible {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+
+  /* IconButton */
+  .m-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: var(--m-radius-control);
+    color: var(--m-text-2);
+    transition:
+      background-color 120ms var(--m-ease),
+      color 120ms var(--m-ease);
+  }
+  .m-icon-button[data-size="large"] {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: var(--m-text);
+  }
+  .m-icon-button:hover {
+    background: var(--m-hover);
+    color: var(--m-text);
+  }
+  .m-icon-button:active {
+    background: var(--m-active);
+  }
+  .m-icon-button[aria-pressed="true"] {
+    background: var(--m-ink);
+    color: #fff;
+  }
+  .m-icon-button[aria-expanded="true"] {
+    background: var(--m-active);
+    color: var(--m-text);
+  }
+  .m-icon-button:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  /* Tooltip */
+  .m-tooltip {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--m-radius-inner);
+    background: var(--m-ink);
+    color: #fff;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none !important;
+    animation: m-fade 100ms var(--m-ease);
+  }
+  .m-kbd {
+    display: inline-block;
+    font: inherit;
+    color: var(--m-text-3);
+    letter-spacing: 0.02em;
+  }
+  .m-tooltip .m-kbd {
+    color: rgba(255, 255, 255, 0.6);
+  }
+  @keyframes m-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Menu */
+  .m-menu {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    min-width: 168px;
+    max-height: min(420px, calc(100vh - 16px));
+    overflow-y: auto;
+    padding: 4px;
+    border-radius: 10px;
+    animation: m-pop 120ms var(--m-ease);
+  }
+  @keyframes m-pop {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  .m-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-inner);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .m-menu-item:hover,
+  .m-menu-item:focus-visible {
+    background: var(--m-hover);
+    box-shadow: none;
+  }
+  .m-menu-item[data-danger="true"] {
+    color: var(--m-danger);
+  }
+  .m-menu-item .m-menu-label {
+    flex: 1;
+    min-width: 0;
+  }
+  .m-menu-item .m-menu-check {
+    width: 14px;
+    color: var(--m-text-2);
+  }
+  .m-separator {
+    display: block;
+    flex: none;
+    background: var(--m-line);
+  }
+  .m-separator[data-direction="horizontal"] {
+    height: 1px;
+    margin: 4px 0;
+  }
+  .m-separator[data-direction="vertical"] {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+  }
+
+  /* TextField, NumberField, Select */
+  .m-field,
+  .m-select {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+    transition: box-shadow 120ms var(--m-ease);
+  }
+  .m-field:hover,
+  .m-select:hover {
+    background: var(--m-hover);
+  }
+  .m-field:focus-within {
+    background: var(--m-surface);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  .m-field input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-field input::placeholder {
+    color: var(--m-text-3);
+  }
+  .m-field-lead {
+    flex: none;
+    color: var(--m-text-3);
+  }
+  .m-field input[type="number"]::-webkit-inner-spin-button {
+    display: none;
+  }
+  .m-select {
+    text-align: left;
+  }
+  .m-select-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-select svg {
+    color: var(--m-text-3);
+  }
+
+  /* Switch */
+  .m-switch {
+    position: relative;
+    display: inline-block;
+    width: 30px;
+    height: 18px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--m-line-strong);
+    transition: background-color 140ms var(--m-ease);
+  }
+  .m-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: translate 140ms var(--m-ease);
+  }
+  .m-switch[aria-checked="true"] {
+    background: var(--m-ink);
+  }
+  .m-switch[aria-checked="true"]::after {
+    translate: 12px 0;
+  }
+
+  /* SegmentedControl */
+  .m-segmented {
+    display: flex;
+    width: 100%;
+    padding: 2px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+  }
+  .m-segment {
+    flex: 1;
+    height: 24px;
+    border-radius: var(--m-radius-inner);
+    color: var(--m-text-2);
+    text-align: center;
+  }
+  .m-segment:hover {
+    color: var(--m-text);
+  }
+  .m-segment[aria-checked="true"] {
+    background: var(--m-surface);
+    color: var(--m-text);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 1px 2px rgba(20, 20, 15, 0.08);
+  }
+
+  /* Swatches */
+  .m-swatches {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 4px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+  }
+  .m-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.1);
+    transition: scale 120ms var(--m-ease);
+  }
+  .m-swatch:hover {
+    scale: 1.1;
+  }
+  .m-swatch[aria-checked="true"] {
+    box-shadow:
+      inset 0 0 0 1px rgba(20, 20, 15, 0.1),
+      0 0 0 2px var(--m-surface),
+      0 0 0 3.5px var(--m-ink);
+  }
+
+  /* Panel */
+  .m-panel {
+    position: absolute;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    width: 248px;
+    max-height: calc(100% - 24px);
+    border-radius: var(--m-radius-panel);
+    overflow: hidden;
+  }
+  .m-panel[data-side="left"] {
+    left: 12px;
+    bottom: 12px;
+  }
+  .m-panel[data-side="right"] {
+    right: 12px;
+  }
+  .m-panel-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    height: 44px;
+    padding: 0 8px 0 14px;
+  }
+  .m-panel-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-panel-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 6px 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+  .m-panel-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 10px;
+  }
+  .m-panel-section {
+    flex: none;
+  }
+  .m-panel-section-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 28px;
+    padding: 0 0 0 8px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .m-panel-section-header > span {
+    flex: 1;
+  }
+  .m-panel-section + .m-panel-section {
+    border-top: 1px solid var(--m-line);
+    padding-top: 6px;
+  }
+  .m-collapsed {
+    position: absolute;
+    top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 6px;
+    border-radius: 12px;
+  }
+  .m-collapsed[data-side="left"] {
+    left: 12px;
+  }
+  .m-collapsed[data-side="right"] {
+    right: 12px;
+  }
+  .m-collapsed-title {
+    padding: 0 8px 0 4px;
+    font-weight: 600;
+  }
+
+  /* ListRow */
+  .m-row {
+    display: flex;
+    align-items: center;
+    flex: none;
+    width: 100%;
+    min-height: 28px;
+    padding-right: 2px;
+    border-radius: var(--m-radius-control);
+  }
+  .m-row:hover,
+  .m-row:has([aria-expanded="true"]) {
+    background: var(--m-hover);
+  }
+  .m-row[data-selected="true"] {
+    background: var(--m-active);
+    font-weight: 500;
+  }
+  .m-row-label {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-control);
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-row-label:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  .m-row-end {
+    display: flex;
+    flex: none;
+    opacity: 0;
+  }
+  .m-row:hover .m-row-end,
+  .m-row:focus-within .m-row-end,
+  .m-row-end:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  .m-row[data-grab="true"] .m-row-label {
+    cursor: grab;
+  }
+  .m-group-label {
+    display: block;
+    padding: 10px 8px 4px;
+    color: var(--m-text-3);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 500;
+  }
+
+  /* Field: a label and its control on one line */
+  .m-property {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    padding: 0 2px 0 8px;
+  }
+  .m-property-label {
+    flex: none;
+    width: 76px;
+    overflow: hidden;
+    color: var(--m-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-property-control {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  .m-about {
+    display: block;
+    padding: 0 8px 8px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 17px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-props {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px 8px 4px;
+    font-size: 12px;
+    line-height: 17px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-props dt {
+    font-weight: 500;
+  }
+  .m-props dd {
+    color: var(--m-text-2);
+    overflow-wrap: anywhere;
+  }
+
+  .m-empty {
+    display: block;
+    padding: 12px 8px;
+    color: var(--m-text-3);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  /* Toolbar */
+  .m-toolbar {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 48px;
+    padding: 0 6px;
+    border-radius: 16px;
+    translate: -50% 0;
+  }
+  .m-zoom-value {
+    min-width: 52px;
+    padding: 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Toast */
+  .m-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 80px;
+    display: block;
+    max-width: min(560px, calc(100% - 48px));
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--m-ink);
+    color: #fff;
+    translate: -50% 0;
+    animation: m-rise 200ms var(--m-ease);
+  }
+  @keyframes m-rise {
+    from {
+      opacity: 0;
+      translate: -50% 8px;
+    }
+  }
+
+  /* A component on its way from the panel to the canvas */
+  .m-drag-ghost {
+    position: fixed;
+    display: block;
+    padding: 5px 10px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-ink);
+    color: #fff;
+    font-weight: 500;
+    pointer-events: none !important;
+    translate: 12px 12px;
+    box-shadow: 0 6px 20px -6px rgba(20, 20, 15, 0.4);
+  }
+}
+
+/*
+ * The canvas. The elements between the shadow root and a project component
+ * (.m-app, .m-canvas, .m-world, .m-component, .m-live) set no inherited
+ * property, so a component inherits from the page's <body> exactly as it does
+ * in the app. Matter's own items reset with .m-ui.
+ */
+@layer canvas {
+  .m-canvas {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--m-bg);
+    background-image: radial-gradient(circle at 1px 1px, var(--m-dot) 1px, transparent 1.2px);
+    background-size: var(--m-grid, 24px) var(--m-grid, 24px);
+    background-position: var(--m-grid-x, 0) var(--m-grid-y, 0);
+    touch-action: none;
+    outline: none;
+  }
+  .m-canvas[data-dots="false"] {
+    background-image: none;
+  }
+  .m-world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+  }
+  .m-item {
+    position: absolute;
+    display: block;
+  }
+  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image):hover {
+    outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
+  }
+
+  /* What is typed into: a note's or a text's words. The hidden copy gives the box its size. */
+  .m-words,
+  .m-edit::after,
+  .m-edit textarea {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .m-words {
+    display: block;
+    width: 100%;
+  }
+  .m-edit {
+    display: grid;
+    width: 100%;
+  }
+  .m-edit::after {
+    content: attr(data-value) " ";
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .m-edit textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    resize: none;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-edit textarea::placeholder {
+    color: rgba(20, 20, 15, 0.35);
+  }
+
+  /* Note */
+  .m-note {
+    display: flex;
+    padding: 14px 16px;
+    border-radius: 6px;
+    background: var(--m-note-yellow);
+    box-shadow:
+      0 1px 1px rgba(20, 20, 15, 0.06),
+      0 10px 20px -12px rgba(20, 20, 15, 0.32);
+    font-size: 15px;
+    line-height: 21px;
+  }
+  :is(.m-note, .m-section)[data-color="pink"] {
+    --m-tint: var(--m-note-pink);
+  }
+  :is(.m-note, .m-section)[data-color="blue"] {
+    --m-tint: var(--m-note-blue);
+  }
+  :is(.m-note, .m-section)[data-color="green"] {
+    --m-tint: var(--m-note-green);
+  }
+  :is(.m-note, .m-section)[data-color="purple"] {
+    --m-tint: var(--m-note-purple);
+  }
+  :is(.m-note, .m-section)[data-color="gray"] {
+    --m-tint: var(--m-note-gray);
+  }
+  :is(.m-note, .m-section)[data-color="yellow"] {
+    --m-tint: var(--m-note-yellow);
+  }
+  .m-note {
+    background: var(--m-tint);
+  }
+
+  /* Text */
+  .m-text {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 500;
+  }
+  .m-text[data-size="small"] {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+  }
+  .m-text[data-size="large"] {
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .m-text[data-size="huge"] {
+    font-size: 56px;
+    line-height: 64px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .m-text[data-fixed="false"] :is(.m-words, .m-edit::after, .m-edit textarea) {
+    white-space: pre;
+  }
+  .m-text[data-fixed="false"] .m-edit {
+    min-width: 2ch;
+  }
+
+  /* Image */
+  .m-image {
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--m-fill);
+  }
+  .m-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  .m-image::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.12);
+    pointer-events: none;
+  }
+
+  /* Section and frame: only the title and the edges take the pointer, so a drag inside starts a selection. */
+  .m-section,
+  .m-frame {
+    pointer-events: none;
+  }
+  .m-section {
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--m-tint) 38%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-tint) 60%, rgba(20, 20, 15, 0.18));
+  }
+  .m-section[data-color="gray"] {
+    background: rgba(20, 20, 15, 0.035);
+    box-shadow: inset 0 0 0 1px var(--m-line);
+  }
+  .m-title {
+    position: absolute;
+    display: block;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+  .m-title:hover {
+    background: var(--m-hover);
+  }
+  .m-title input {
+    width: 100%;
+    min-width: 6ch;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    field-sizing: content;
+  }
+  .m-section > .m-title {
+    left: 10px;
+    top: 10px;
+    max-width: calc(100% - 20px);
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  .m-frame {
+    border-radius: 2px;
+    background: var(--m-page, #fff);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 4px 14px -6px rgba(20, 20, 15, 0.14);
+  }
+  /* A label above an item keeps its size on screen however far the board is zoomed. */
+  .m-frame > .m-title,
+  .m-component-label {
+    left: -4px;
+    bottom: 100%;
+    transform-origin: left bottom;
+    scale: calc(1 / var(--m-zoom, 1));
+    padding: 2px 4px 4px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .m-frame > .m-title {
+    max-width: calc(100% * var(--m-zoom, 1));
+    border-radius: 4px;
+  }
+  .m-item[data-selected="true"] > .m-title {
+    color: var(--m-accent);
+  }
+  .m-edge {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+  }
+  .m-edge[data-edge="n"],
+  .m-edge[data-edge="s"] {
+    left: 0;
+    right: 0;
+    height: 10px;
+  }
+  .m-edge[data-edge="w"],
+  .m-edge[data-edge="e"] {
+    top: 0;
+    bottom: 0;
+    width: 10px;
+  }
+  .m-edge[data-edge="n"] {
+    top: -5px;
+  }
+  .m-edge[data-edge="s"] {
+    bottom: -5px;
+  }
+  .m-edge[data-edge="w"] {
+    left: -5px;
+  }
+  .m-edge[data-edge="e"] {
+    right: -5px;
+  }
+
+  /* Component: the project's own, drawn in the page and slotted in here. */
+  .m-live {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .m-component-label {
+    position: absolute;
+    display: block;
+    color: var(--m-accent);
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    cursor: grab;
+  }
+  .m-canvas[data-tool="select"] .m-component:hover > .m-component-label,
+  .m-component[data-selected="true"] > .m-component-label {
+    opacity: 1;
+  }
+  .m-canvas[data-tool="select"] .m-component:hover > .m-live {
+    outline: calc(1px / var(--m-zoom, 1)) solid var(--m-accent);
+  }
+  .m-problem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: 320px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--m-surface);
+    box-shadow: inset 0 0 0 1px var(--m-line-strong);
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  /* Arrows */
+  .m-arrows {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .m-arrow-line {
+    fill: none;
+    stroke: #55554f;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .m-arrow[data-selected="true"] .m-arrow-line,
+  .m-arrow-line[data-draft="true"] {
+    stroke: var(--m-accent);
+  }
+  .m-arrow-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+    pointer-events: stroke;
+  }
+
+  /* Selection, drawn in screen space so its lines stay thin at any zoom. */
+  .m-overlay {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .m-outline {
+    position: absolute;
+    display: block;
+    box-shadow: 0 0 0 1.5px var(--m-accent);
+    border-radius: 1px;
+  }
+  .m-outline[data-quiet="true"] {
+    box-shadow: 0 0 0 1px var(--m-accent);
+    opacity: 0.6;
+  }
+  .m-handle {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+  }
+  .m-handle[data-shape="dot"] {
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 2.5px;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px var(--m-accent);
+  }
+  .m-handle:is([data-handle="nw"], [data-handle="se"]) {
+    cursor: nwse-resize;
+  }
+  .m-handle:is([data-handle="ne"], [data-handle="sw"]) {
+    cursor: nesw-resize;
+  }
+  .m-handle:is([data-handle="n"], [data-handle="s"]) {
+    cursor: ns-resize;
+  }
+  .m-handle:is([data-handle="e"], [data-handle="w"]) {
+    cursor: ew-resize;
+  }
+  .m-marquee {
+    position: absolute;
+    display: block;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--m-accent);
+  }
+  .m-draft {
+    position: absolute;
+    display: block;
+    border-radius: 8px;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  .m-capture {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+  .m-capture[data-cursor="grab"] {
+    cursor: grab;
+  }
+  .m-capture[data-cursor="grabbing"] {
+    cursor: grabbing;
+  }
+  .m-capture[data-cursor="text"] {
+    cursor: text;
+  }
+}

@@ -1,0 +1,190 @@
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
+import type { LucideIcon } from "lucide-react";
+import type { Side } from "./floating.ts";
+import { Floating } from "./layer.tsx";
+
+export function cx(...parts: (string | false | null | undefined)[]): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** Write a shortcut the way this computer shows it: `mod+shift+z` is ⇧⌘Z on a Mac and Ctrl+Shift+Z elsewhere. */
+export function shortcutLabel(shortcut: string): string {
+  const keys = shortcut.split("+");
+  const key = keys.at(-1) ?? "";
+  const name = key.length === 1 ? key.toUpperCase() : key === "delete" ? (IS_MAC ? "⌫" : "Del") : key[0]?.toUpperCase() + key.slice(1);
+  if (IS_MAC) return `${keys.includes("shift") ? "⇧" : ""}${keys.includes("mod") ? "⌘" : ""}${name}`;
+  return [keys.includes("mod") ? "Ctrl" : "", keys.includes("shift") ? "Shift" : "", name].filter(Boolean).join("+");
+}
+
+export function Kbd({ shortcut }: { shortcut: string }) {
+  return <kbd className="m-kbd">{shortcutLabel(shortcut)}</kbd>;
+}
+
+/** How long the pointer rests on something before its tooltip shows. */
+const SHOW_DELAY_MS = 450;
+/** After one tooltip closes, the next opens at once for this long, so scanning a toolbar is quick. */
+const WARM_MS = 400;
+let lastHiddenAt = 0;
+
+interface TooltipProps {
+  label: string;
+  shortcut?: string;
+  side?: Side;
+  /** One element: the control the tooltip names. */
+  children: ReactNode;
+}
+
+/** A control's name and shortcut, shown when the pointer rests on it. It adds no box of its own. */
+export function Tooltip({ label, shortcut, side = "top", children }: TooltipProps) {
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLSpanElement>(null);
+  const anchor = useRef<Element | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const show = (delay: number) => {
+    clearTimeout(timer.current);
+    anchor.current = wrapper.current?.firstElementChild ?? null;
+    if (delay <= 0) setOpen(true);
+    else timer.current = setTimeout(() => setOpen(true), delay);
+  };
+  const hide = () => {
+    clearTimeout(timer.current);
+    setOpen((wasOpen) => {
+      if (wasOpen) lastHiddenAt = Date.now();
+      return false;
+    });
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  return (
+    <span
+      ref={wrapper}
+      style={{ display: "contents" }}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") show(Date.now() - lastHiddenAt < WARM_MS ? 0 : SHOW_DELAY_MS);
+      }}
+      onPointerLeave={hide}
+      onPointerDown={hide}
+      onFocus={(event) => {
+        if ((event.target as Element).matches(":focus-visible")) show(0);
+      }}
+      onBlur={hide}
+    >
+      {children}
+      {open && (
+        <Floating anchor={anchor} side={side} align="center" gap={8} className="m-ui m-tooltip" role="tooltip">
+          {label}
+          {shortcut && <Kbd shortcut={shortcut} />}
+        </Floating>
+      )}
+    </span>
+  );
+}
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** `primary` is the one main action, in solid ink. `secondary` is a quiet fill. `ghost` has no fill until hovered. */
+  variant?: "primary" | "secondary" | "ghost";
+  icon?: LucideIcon;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/** A button with words on it. For an icon alone, use IconButton. */
+export function Button({ variant = "secondary", icon: Icon, className, children, type = "button", ref, ...rest }: ButtonProps) {
+  return (
+    <button ref={ref} type={type} className={cx("m-button", className)} data-variant={variant} {...rest}>
+      {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" />}
+      {children}
+    </button>
+  );
+}
+
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
+  icon: LucideIcon;
+  /** Names the button for the tooltip and for screen readers. */
+  label: string;
+  shortcut?: string;
+  /** Large is the toolbar's size, 36 px. The default is 28 px. */
+  size?: "medium" | "large";
+  /** A tool that is on. */
+  pressed?: boolean;
+  tooltipSide?: Side;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/** A button that is one icon. Its label shows as a tooltip. */
+export function IconButton({ icon: Icon, label, shortcut, size = "medium", pressed, tooltipSide = "top", className, type = "button", ref, ...rest }: IconButtonProps) {
+  return (
+    <Tooltip label={label} side={tooltipSide} {...(shortcut ? { shortcut } : {})}>
+      <button ref={ref} type={type} className={cx("m-icon-button", className)} data-size={size} aria-label={label} aria-pressed={pressed} {...rest}>
+        <Icon size={size === "large" ? 18 : 16} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
+}
+
+export function Separator({ direction = "horizontal" }: { direction?: "horizontal" | "vertical" }) {
+  return <span role="separator" className="m-separator" data-direction={direction} />;
+}
+
+/** A switch between on and off. */
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+  return <button type="button" role="switch" className="m-switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
+}
+
+interface SegmentedProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}
+
+/** A few choices side by side, one of them on. */
+export function SegmentedControl<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+  return (
+    <div role="radiogroup" aria-label={label} className="m-segmented">
+      {options.map((option) => (
+        <button key={option.value} type="button" role="radio" className="m-segment" aria-checked={option.value === value} onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface SwatchesProps<T extends string> {
+  label: string;
+  value: T | undefined;
+  options: readonly { value: T; label: string; color: string }[];
+  onChange: (value: T) => void;
+}
+
+/** A row of colors to pick one from. */
+export function Swatches<T extends string>({ label, value, options, onChange }: SwatchesProps<T>) {
+  return (
+    <div role="radiogroup" aria-label={label} className="m-swatches">
+      {options.map((option) => (
+        <Tooltip key={option.value} label={option.label}>
+          <button type="button" role="radio" className="m-swatch" aria-checked={option.value === value} aria-label={option.label} style={{ background: option.color }} onClick={() => onChange(option.value)} />
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+export function EmptyState({ children }: { children: ReactNode }) {
+  return <p className="m-empty">{children}</p>;
+}
+
+/** A label and its control on one line, for the properties panel. */
+export function Property({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="m-property">
+      <span className="m-property-label" title={label}>
+        {label}
+      </span>
+      <div className="m-property-control">{children}</div>
+    </div>
+  );
+}
