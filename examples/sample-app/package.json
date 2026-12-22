@@ -1,0 +1,20 @@
+{
+  "name": "sample-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "matter": "node ../../bin/matter.js"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.5"
+  }
+}
