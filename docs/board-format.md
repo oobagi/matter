@@ -1,0 +1,122 @@
+# The board format
+
+A board is one JSON file. Matter writes it, people can read it, and anything that can write a file can make or change one. This page is the whole format.
+
+## Where boards live
+
+```
+your-project/
+  matter/
+    boards/
+      inbox-ideas.json     one file per board
+    assets/
+      screenshot.png       pictures used by any board
+    .trash/                boards deleted in the app, kept in case
+```
+
+The file name is the board's id: lowercase letters, digits and dashes. The app shows the `name` inside the file. Renaming a board in the app renames its file to match.
+
+The folder is `matter/` next to your `matter.config.ts`, or in the folder you started Matter on. The config's `dir` option moves it.
+
+## A board
+
+```json
+{
+  "version": 1,
+  "name": "Inbox ideas",
+  "items": [
+    { "id": "area", "type": "section", "x": -40, "y": -60, "w": 820, "h": 420, "color": "gray", "title": "First pass" },
+    { "id": "idea", "type": "note", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Show the draft as a message" },
+    { "id": "shot", "type": "image", "x": 260, "y": 0, "w": 480, "h": 300, "src": "assets/screenshot.png" },
+    { "id": "link", "type": "arrow", "from": "idea", "to": "shot" }
+  ]
+}
+```
+
+| Field | |
+|---|---|
+| `version` | Always `1` for now. |
+| `name` | The board's name in the app. |
+| `items` | Everything on the board, back to front. |
+
+Matter writes one item per line with the keys in a fixed order, so changes show up as small diffs. You do not have to match that when you write a file yourself: any valid JSON works, and Matter tidies it on the next save.
+
+## Items
+
+Every item has an `id` and a `type`. The id must be unique on its board and should stay the same for the life of the item, because arrows point at ids. Any string works; Matter makes ids like `note-k3f9x2`.
+
+Every item but an arrow has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
+
+| `type` | Fields | Notes |
+|---|---|---|
+| `note` | `x`, `y`, `w`, `h`, `color`, `text` | Grows taller than `h` when the words need it. Default 220 x 220, yellow. |
+| `text` | `x`, `y`, `size`, `text`, and `w` if you want it to wrap | Without `w` it is as wide as its longest line. |
+| `image` | `x`, `y`, `src`, and `w`, `h` | Without a size it is 360 wide and keeps its shape. |
+| `section` | `x`, `y`, `w`, `h`, `color`, `title` | A labeled area. Default 640 x 420, gray. |
+| `frame` | `x`, `y`, `w`, `h`, `title` | A screen. Default 1440 x 900. |
+| `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h` | One of the project's components. See below. |
+| `arrow` | `from`, `to` | The ids of the two items it joins. It has no position of its own. |
+
+**Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
+
+**Text sizes:** `small`, `medium`, `large`, `huge`.
+
+**Frame sizes** offered in the app: Desktop 1440 x 900, Tablet 834 x 1194, Phone 390 x 844. Any size is allowed.
+
+**`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
+
+Text in a note or a text item is plain. A line break is `\n`.
+
+### Components
+
+```json
+{ "id": "send", "type": "component", "x": 300, "y": 400, "component": "button", "values": { "kind": "primary", "label": "Send" } }
+```
+
+| Field | |
+|---|---|
+| `component` | The id of a definition. It is the definition's `id`, or its name in lowercase with dashes: "Split Button" is `split-button`. |
+| `values` | The controls that differ from where the definition starts them. Leave it out for the defaults. |
+| `state` | The label of one of the definition's named states. Leave it out for the live component. |
+| `w`, `h` | Leave them out and the component takes the size it wants. Set `w` to give it a column to fill. |
+
+If no definition has that id, the board shows a small placeholder in its place and keeps the item as it is.
+
+## What contains what
+
+Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame.
+
+## Paint order
+
+Sections are drawn first, then frames, then everything else in the order of the file, then arrows. Later items cover earlier ones.
+
+## Matter is forgiving
+
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow whose ends are not on the board is dropped. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+
+## Live changes
+
+Matter watches `matter/boards/`. Save a board file from an editor, a script or an agent, and every open browser shows it within a moment. A change that arrives this way is one undo step in the app.
+
+Matter saves about a third of a second after each change in the app, so do not write a board file while someone is also drawing on that same board in the browser: the later save wins.
+
+## Writing a board from a script
+
+```js
+import { writeFileSync } from "node:fs";
+
+const items = ["Research", "Sketch", "Build"].map((text, index) => ({
+  id: `step-${index + 1}`,
+  type: "note",
+  x: index * 260,
+  y: 0,
+  w: 220,
+  h: 220,
+  color: "yellow",
+  text,
+}));
+
+writeFileSync("matter/boards/plan.json", JSON.stringify({ version: 1, name: "Plan", items }, null, 2));
+```
+
+Open `http://127.0.0.1:5300/?board=plan` to go straight to it.

@@ -1,19 +1,144 @@
 # Matter
 
-A multiplayer canvas where people and agents design and build real apps.
+A small canvas for any codebase. Sticky notes, text, pictures, sections and screen frames, and next to them your project's own UI components, live and clickable.
 
-The canvas is a live view of a real code repo. There is no export step, because the repo is the design file.
+Use it for mood boards, inspiration, wireframes, notes, and for sketching a screen out of the components you already have. It runs on your machine, opens in your browser, and keeps every board as a plain JSON file inside your project.
 
-**Status:** early. There is a spec and no working code yet. Read [SPEC.md](SPEC.md) for the plan.
+**Status:** early. It works, it is not on npm yet, and the format may still change.
 
-## The idea
+## Start
 
-- **Code is the source of truth.** Frames on the canvas are your real components and pages, rendered by the browser.
-- **Multiplayer.** People and agents work on the same canvas at the same time.
-- **Design systems built in.** Tokens, light and dark modes, and component libraries are first-class.
-- **Agent-first.** An MCP server that can do everything a person can, with no browser tab open.
-- **Previews.** Share a link that anyone can click through and comment on.
+Matter needs Node 22 or newer. Until it is on npm, run it from a clone:
 
-## Open source
+```sh
+git clone https://github.com/oobagi/matter
+cd matter
+pnpm install
+pnpm build
+node bin/matter.js ../your-project
+```
 
-Matter is licensed under [AGPL-3.0](LICENSE). Everything is self-hostable, including multiplayer and the MCP. The hosted service sells multiplayer; its free tier has every feature for single-player use.
+It prints a link, `http://127.0.0.1:5300` by default. Open it.
+
+```
+matter [folder] [--port 5300] [--open]
+```
+
+To look around without a project of your own, `pnpm sample` opens the small app in `examples/sample-app`.
+
+## What is on a board
+
+| | |
+|---|---|
+| **Note** | A sticky note in one of six colors. It grows with what you type. |
+| **Text** | A line or a paragraph, in four sizes. |
+| **Picture** | Paste one, drop one, or pick a file. It is saved into the project. |
+| **Section** | A labeled area. Move it and everything inside comes along. |
+| **Frame** | A screen: Desktop 1440 x 900, Tablet or Phone. It carries what is inside, like a section. |
+| **Arrow** | From one item to another. It follows them when they move. |
+| **Component** | One of your project's own components, live. Click it, type in it, change its controls. |
+
+A project can have as many boards as you like. Changes save by themselves.
+
+## Your components
+
+Matter shows a project's components when the project tells it where they are. Add a `matter.config.ts` next to your `vite.config.ts`:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  setup: ["./src/index.css"],
+};
+```
+
+and export a list of plain objects from that file:
+
+```tsx
+import { Button } from "./ui/Button";
+
+export default [
+  {
+    name: "Button",
+    group: "Controls",
+    controls: {
+      kind: { type: "select", options: ["primary", "secondary"], value: "primary" },
+      label: { type: "text", value: "Send quote" },
+    },
+    render: ({ kind, label }) => <Button kind={kind}>{label}</Button>,
+    states: [{ label: "Disabled", node: <Button disabled>Label</Button> }],
+  },
+];
+```
+
+Each one shows up in the Components panel. Drag it onto the board. Select it to change its controls or switch to one of its named states.
+
+Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
+
+The whole format is in [docs/components.md](docs/components.md). There is nothing to install in your project: the config and the definitions are plain objects.
+
+## Boards are files
+
+```
+your-project/
+  matter/
+    boards/inbox-ideas.json
+    assets/screenshot.png
+```
+
+```json
+{
+  "version": 1,
+  "name": "Inbox ideas",
+  "items": [
+    { "id": "note-1", "type": "note", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Try the draft as a message" },
+    { "id": "shot", "type": "image", "x": 260, "y": 0, "w": 480, "h": 300, "src": "assets/screenshot.png" },
+    { "id": "send", "type": "component", "x": 260, "y": 340, "component": "button", "values": { "label": "Send" } }
+  ]
+}
+```
+
+One item per line, so a diff reads well. Commit the folder or ignore it, as you like.
+
+Matter watches these files. Edit one by hand, or have an agent write one, and the open browser shows the change at once. The format is in [docs/board-format.md](docs/board-format.md).
+
+## Shortcuts
+
+| | |
+|---|---|
+| Select, Hand | `V`, `H` |
+| Note, Text, Section, Frame, Arrow, Picture | `N`, `T`, `S`, `F`, `A`, `I` |
+| Pan | Scroll, or hold `Space` and drag |
+| Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
+| Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |
+| Undo, redo | `Cmd Z`, `Shift Cmd Z` |
+| Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
+| Select all, delete | `Cmd A`, `Delete` |
+| Edit the selected note or text | `Enter`, or double click |
+| Nudge | Arrow keys, with `Shift` for 10 |
+| Bring to front, send to back | `]`, `[` |
+| Hide the left panel | `Cmd \` |
+
+On Windows and Linux, `Ctrl` stands in for `Cmd`.
+
+## What it does not do
+
+Matter stays small on purpose.
+
+- It does not change your code. It only reads it.
+- No accounts, no cloud, no multiplayer. It is one person on one machine.
+- No app to install. It is a local server and a browser tab.
+- Components need a Vite project with React. Notes, pictures and frames work in any folder.
+
+How it is built, and why, is in [SPEC.md](SPEC.md).
+
+## Working on Matter
+
+```sh
+pnpm install
+pnpm check     # types, lint and tests
+pnpm sample    # build, then open the sample app
+```
+
+## License
+
+[AGPL-3.0](LICENSE).
