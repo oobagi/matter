@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Search } from "lucide-react";
 import type { InstanceHandle } from "../../shared/bridge.ts";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
@@ -13,6 +13,12 @@ import { EmptyState, GroupLabel, TextField, Tile, Tiles } from "../ui/index.ts";
 const DRAG_THRESHOLD = 4;
 /** Room kept clear around a component in its tile, in pixels. */
 const PICTURE_PADDING = 8;
+/** How far a component is shrunk to show all of it. Past this it is a smudge. */
+const SMALLEST_WHOLE = 0.34;
+/** One that would be a smudge is shown at this scale instead, from its top left. It is the larger of the two, so a picture never loses only a sliver. */
+const CROPPED_SCALE = 0.4;
+/** A component wider than this gets a whole row. */
+const WIDE_FROM = 200;
 /** How the project's side of a picture is laid out. The same as on the canvas, less the full size: here it takes the size it wants. */
 const PICTURE_STYLE = "display:flex;align-items:center;justify-content:center;box-sizing:border-box;position:relative;transform:translate(0)";
 
@@ -23,6 +29,34 @@ function firstLook(definition: DefinitionInfo): { state: string | undefined; wid
   return { state, width };
 }
 
+/**
+ * Whether a component gets a whole row. It goes by the widths written in the
+ * definition, which are known before anything is drawn, so no tile changes
+ * size once it is. With no width of its own, one whose every state is wide counts.
+ */
+function isWide(definition: DefinitionInfo): boolean {
+  const width = firstLook(definition).width ?? Math.min(...definition.states.map((state) => state.width ?? 0));
+  return Number.isFinite(width) && width > WIDE_FROM;
+}
+
+/** How a picture shows its component: how far it is shrunk, and which sides run out of the picture. */
+interface Fit {
+  scale: number;
+  cropX: boolean;
+  cropY: boolean;
+}
+
+/** Centered, or where it runs out of the picture, set against the left or the top. */
+function fitStyle({ scale, cropX, cropY }: Fit): CSSProperties {
+  return {
+    scale: String(scale),
+    left: cropX ? PICTURE_PADDING : "50%",
+    top: cropY ? PICTURE_PADDING : "50%",
+    translate: `${cropX ? "0" : "-50%"} ${cropY ? "0" : "-50%"}`,
+    transformOrigin: `${cropX ? "left" : "center"} ${cropY ? "top" : "center"}`,
+  };
+}
+
 interface PictureProps {
   definition: DefinitionInfo;
   host: HTMLElement;
@@ -30,14 +64,14 @@ interface PictureProps {
 }
 
 /**
- * The component itself, running, shrunk to fit its tile. It is drawn the way
+ * The component itself, running, shrunk to its tile. It is drawn the way
  * one on the canvas is: by the project's React, into an element in the page,
  * shown here through a slot. It is never in use, so it is always `inert`.
  */
 function Picture({ definition, host, page }: PictureProps) {
   const stage = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);
-  const [scale, setScale] = useState<number>();
+  const [fit, setFit] = useState<Fit>();
   const slot = `matter-tile-${definition.id}`;
   const { state, width } = firstLook(definition);
 
@@ -63,12 +97,16 @@ function Picture({ definition, host, page }: PictureProps) {
       handle = getRuntime()?.mount(element, { component: definition.id, ...(state === undefined ? {} : { state }) }, { onChange: () => {}, onStatus: () => {} });
     });
     // Its size is its own, whatever it is shrunk to, so reading it does not feed the shrinking.
-    const fit = () => {
+    const measure = () => {
       const size = { w: element.offsetWidth, h: element.offsetHeight };
       if (size.w === 0 || size.h === 0) return;
-      setScale(fitScale(size, { w: box.clientWidth - 2 * PICTURE_PADDING, h: box.clientHeight - 2 * PICTURE_PADDING }));
+      const room = { w: box.clientWidth - 2 * PICTURE_PADDING, h: box.clientHeight - 2 * PICTURE_PADDING };
+      const whole = fitScale(size, room);
+      const scale = whole >= SMALLEST_WHOLE ? whole : CROPPED_SCALE;
+      // Half a pixel over is rounding, not a component too big for its picture.
+      setFit({ scale, cropX: size.w * scale > room.w + 0.5, cropY: size.h * scale > room.h + 0.5 });
     };
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(box);
     return () => {
@@ -86,7 +124,7 @@ function Picture({ definition, host, page }: PictureProps) {
   }, [page]);
 
   return (
-    <span ref={stage} className="m-tile-stage" style={{ scale: String(scale ?? 1), opacity: scale === undefined ? 0 : 1 }}>
+    <span ref={stage} className="m-tile-stage" style={fit ? fitStyle(fit) : { opacity: 0 }}>
       <slot name={slot} />
     </span>
   );
@@ -124,7 +162,7 @@ function ComponentTile({ definition, host, page }: PictureProps) {
   };
 
   return (
-    <Tile label={definition.name} grab onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => ((press.current = undefined), set({ dragging: null }))}>
+    <Tile label={definition.name} grab wide={isWide(definition)} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => ((press.current = undefined), set({ dragging: null }))}>
       <Picture definition={definition} host={host} page={page} />
     </Tile>
   );
@@ -143,7 +181,8 @@ export function Components({ host }: { host: HTMLElement }) {
     const found = runtime.definitions.filter((definition) => definition.name.toLowerCase().includes(wanted));
     const byGroup = new Map<string, DefinitionInfo[]>();
     for (const definition of found) byGroup.set(definition.group, [...(byGroup.get(definition.group) ?? []), definition]);
-    return [...byGroup];
+    // Wide ones go after the rest of their group, so a row is never left half empty in the middle of it.
+    return [...byGroup].map(([group, definitions]) => [group, definitions.toSorted((a, b) => Number(isWide(a)) - Number(isWide(b)))] as const);
   }, [runtime.definitions, query]);
 
   if (info?.configError) return <EmptyState>{info.configError}</EmptyState>;

@@ -143,19 +143,30 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 interface SegmentedProps<T extends string> {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  /** With an icon, a choice shows that alone, and its label and shortcut become its tooltip. */
+  options: readonly { value: T; label: string; icon?: LucideIcon; shortcut?: string }[];
   onChange: (value: T) => void;
+  /** Large is the toolbar's size, 36 px. The default is 28 px, as wide as what holds it. */
+  size?: "medium" | "large";
 }
 
 /** A few choices side by side, one of them on. */
-export function SegmentedControl<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+export function SegmentedControl<T extends string>({ label, value, options, onChange, size = "medium" }: SegmentedProps<T>) {
   return (
-    <div role="radiogroup" aria-label={label} className="m-segmented">
-      {options.map((option) => (
-        <button key={option.value} type="button" role="radio" className="m-segment" aria-checked={option.value === value} onClick={() => onChange(option.value)}>
-          {option.label}
-        </button>
-      ))}
+    <div role="radiogroup" aria-label={label} className="m-segmented" data-size={size}>
+      {options.map(({ value: choice, label: name, icon: Icon, shortcut }) => {
+        const segment = (
+          <button key={choice} type="button" role="radio" className="m-segment" aria-checked={choice === value} aria-label={Icon && name} onClick={() => onChange(choice)}>
+            {Icon ? <Icon size={size === "large" ? 18 : 16} strokeWidth={1.75} aria-hidden="true" /> : name}
+          </button>
+        );
+        if (!Icon) return segment;
+        return (
+          <Tooltip key={choice} label={name} {...(shortcut ? { shortcut } : {})}>
+            {segment}
+          </Tooltip>
+        );
+      })}
     </div>
   );
 }

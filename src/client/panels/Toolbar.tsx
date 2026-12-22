@@ -1,11 +1,11 @@
 import { useCallback, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Plus, Pointer, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { pickImages } from "../app/shortcuts.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
-import { Button, IconButton, Kbd, Menu, MenuItem, Popover, Separator } from "../ui/index.ts";
+import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
 
 const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: string }[] = [
   { tool: "note", icon: StickyNote, label: "Note", shortcut: "n" },
@@ -14,6 +14,12 @@ const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: s
   { tool: "frame", icon: Monitor, label: "Frame", shortcut: "f" },
   { tool: "arrow", icon: MoveUpRight, label: "Arrow", shortcut: "a" },
 ];
+
+/** What the board is for right now: arranging it, or using the components on it. */
+const MODES = [
+  { value: "edit", icon: Pencil, label: "Edit", shortcut: "v" },
+  { value: "interact", icon: Play, label: "Interact", shortcut: "p" },
+] as const;
 
 /** The question mark at the end of the toolbar, and the sheet of shortcuts it opens. The `?` key opens it too. */
 function Help() {
@@ -50,18 +56,27 @@ function Help() {
   );
 }
 
-/** The tools, undo and redo, the zoom and the shortcuts, along the bottom of the canvas. */
+/** Edit or Interact, the tools, undo and redo, the zoom and the shortcuts, along the bottom of the canvas. */
 export function Toolbar() {
   const tool = useStore((state) => state.tool);
+  const mode = tool === "interact" ? "interact" : "edit";
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
   const zoom = useStore((state) => state.camera.z);
 
   return (
     <div className="m-ui m-surface m-toolbar" role="toolbar" aria-label="Tools">
+      <SegmentedControl
+        size="large"
+        label="Mode"
+        value={mode}
+        options={MODES}
+        // Every tool but Interact is part of Edit, so pressing Edit again leaves the tool that is on alone.
+        onChange={(next) => next !== mode && setTool(next === "interact" ? "interact" : "select")}
+      />
+      <Separator direction="vertical" />
       <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
-      <IconButton size="large" icon={Pointer} label="Interact" shortcut="p" pressed={tool === "interact"} onClick={() => setTool("interact")} />
       <Separator direction="vertical" />
       {TOOLS.map((entry) => (
         <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />

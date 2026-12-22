@@ -28,6 +28,7 @@
   --m-ink: #1d1d1b;
   --m-accent: #3a5bd9;
   --m-accent-soft: rgba(58, 91, 217, 0.12);
+  --m-accent-ring: rgba(58, 91, 217, 0.3);
   --m-guide: #f0512e;
   --m-danger: #c93a3a;
   --m-radius-panel: 14px;
@@ -399,6 +400,22 @@
       0 1px 2px rgba(20, 20, 15, 0.08);
   }
 
+  /* In the toolbar the segments are icons, and the control takes only the room they need. */
+  .m-segmented[data-size="large"] {
+    width: auto;
+    flex: none;
+    border-radius: 10px;
+  }
+  .m-segmented[data-size="large"] .m-segment {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
   /* Swatches */
   .m-swatches {
     display: flex;
@@ -562,62 +579,79 @@
   .m-row[data-grab="true"] .m-row-label {
     cursor: grab;
   }
-  /* Tile: a picture with its name under it, two to a row */
+  /* Tile: a picture with its name under it, two to a row, or one where the picture is wide */
   .m-tiles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
+    gap: 10px 8px;
   }
   .m-tile {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    padding: 4px;
     border-radius: var(--m-radius-control);
     text-align: left;
   }
-  .m-tile:hover {
-    background: var(--m-hover);
-  }
-  .m-tile:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--m-accent);
+  .m-tile[data-wide="true"] {
+    grid-column: 1 / -1;
   }
   .m-tile[data-grab="true"] {
     cursor: grab;
   }
-  /* The picture is a window onto the component: whatever is larger than the window is shrunk to fit, and never spills. */
+  .m-tile[data-grab="true"]:active {
+    cursor: grabbing;
+  }
+  /* The picture is a window onto the component, on the page's own background. What runs out of the window is cut at its edge. */
   .m-tile-picture {
     position: relative;
     display: block;
     width: 100%;
     aspect-ratio: 3 / 2;
-    border-radius: 4px;
+    border-radius: var(--m-radius-control);
     background: var(--m-page, #fff);
-    box-shadow: inset 0 0 0 1px var(--m-line);
     overflow: hidden;
+  }
+  .m-tile[data-wide="true"] > .m-tile-picture {
+    aspect-ratio: 2 / 1;
+  }
+  /* The border is drawn over the component, so one that is cut off does not cover it. */
+  .m-tile-picture::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--m-line);
+    transition: box-shadow 120ms var(--m-ease);
+  }
+  .m-tile:hover > .m-tile-picture::after {
+    box-shadow: inset 0 0 0 1px var(--m-text-3);
+  }
+  .m-tile:focus-visible > .m-tile-picture::after {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
   }
   .m-tile-stage {
     position: absolute;
-    left: 50%;
-    top: 50%;
     display: block;
     width: max-content;
-    translate: -50% -50%;
   }
   .m-tile-label {
     display: block;
-    padding: 0 2px;
+    padding: 0 8px;
     overflow: hidden;
     color: var(--m-text-2);
     font-size: 12px;
     line-height: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: color 120ms var(--m-ease);
+  }
+  .m-tile:hover > .m-tile-label {
+    color: var(--m-text);
   }
   .m-group-label {
     display: block;
-    padding: 10px 8px 4px;
+    padding: 16px 8px 6px;
     color: var(--m-text-3);
     font-size: 11px;
     line-height: 14px;
@@ -1108,10 +1142,9 @@
   .m-canvas[data-tool="select"] .m-component:hover > .m-live {
     outline: calc(1px / var(--m-zoom, 1)) solid var(--m-accent);
   }
-  /* Opened for use: a second line outside the selection's, so it reads as open and not just chosen. */
-  .m-canvas .m-component[data-open="true"] > .m-live {
-    outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
-    outline-offset: calc(3px / var(--m-zoom, 1));
+  /* Opened for use: a soft ring around the selection's line, as around a text box that has the keyboard. It ends where the tag begins. */
+  .m-canvas[data-tool="select"] .m-component[data-open="true"] > .m-live {
+    outline: calc(4px / var(--m-zoom, 1)) solid var(--m-accent-ring);
   }
   .m-problem {
     display: flex;

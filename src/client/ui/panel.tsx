@@ -80,22 +80,24 @@ interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "child
   label: string;
   /** True for a tile that can be dragged somewhere. */
   grab?: boolean;
+  /** True for a picture that needs the whole row. */
+  wide?: boolean;
   /** The picture. */
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** One tile of a grid: a picture with its name under it. The tile is a button. */
-export function Tile({ label, grab = false, className, children, ref, ...rest }: TileProps) {
+export function Tile({ label, grab = false, wide = false, className, children, ref, ...rest }: TileProps) {
   return (
-    <button ref={ref} type="button" className={cx("m-tile", className)} data-grab={grab} {...rest}>
+    <button ref={ref} type="button" className={cx("m-tile", className)} data-grab={grab} data-wide={wide} {...rest}>
       <span className="m-tile-picture">{children}</span>
       <span className="m-tile-label">{label}</span>
     </button>
   );
 }
 
-/** Tiles side by side, two to a row. */
+/** Tiles side by side, two to a row, or one where a tile is wide. */
 export function Tiles({ children }: { children: ReactNode }) {
   return <div className="m-tiles">{children}</div>;
 }

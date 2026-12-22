@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowEnds, arrowLine, contains, edgePoint, fitCamera, intersects, lineTouches, resizeRect, scaleInto, toScreen, toWorld, union, zoomAt } from "../src/shared/geometry.ts";
+import { arrowEnds, arrowLine, contains, edgePoint, fitCamera, fitScale, intersects, lineTouches, resizeRect, scaleInto, toScreen, toWorld, union, zoomAt } from "../src/shared/geometry.ts";
 
 describe("camera", () => {
   it("goes from screen to world and back", () => {
@@ -118,5 +118,21 @@ describe("lineTouches", () => {
   it("is false for a line that passes by", () => {
     expect(lineTouches(area, { x: -50, y: -10 }, { x: 150, y: -10 })).toBe(false);
     expect(lineTouches(area, { x: 120, y: 0 }, { x: 200, y: 300 })).toBe(false);
+  });
+});
+
+describe("fitScale", () => {
+  it("shrinks by the side that needs it most", () => {
+    expect(fitScale({ w: 400, h: 100 }, { w: 100, h: 60 })).toBe(0.25);
+    expect(fitScale({ w: 100, h: 300 }, { w: 100, h: 60 })).toBe(0.2);
+  });
+
+  it("never enlarges what already fits", () => {
+    expect(fitScale({ w: 40, h: 20 }, { w: 100, h: 60 })).toBe(1);
+  });
+
+  it("leaves a thing with no size alone, and gives nothing a box with no room", () => {
+    expect(fitScale({ w: 0, h: 20 }, { w: 100, h: 60 })).toBe(1);
+    expect(fitScale({ w: 40, h: 20 }, { w: -16, h: 60 })).toBe(0);
   });
 });
