@@ -8,8 +8,8 @@ interface ButtonProps {
 }
 
 const KINDS = {
-  primary: "bg-brand text-white hover:brightness-110",
-  secondary: "bg-white text-ink ring-1 ring-ink/15 hover:bg-ink/5",
+  primary: "bg-brand text-on-brand hover:brightness-110",
+  secondary: "bg-card text-ink ring-1 ring-line hover:bg-ink/5",
   quiet: "text-ink hover:bg-ink/8",
 };
 

@@ -1,0 +1,34 @@
+/* The sample app's design tokens, light and dark. Matter's Tokens panel reads and writes this file. */
+@theme {
+  /* Surfaces */
+  --color-page: #f6f4ee;
+  --color-card: #ffffff;
+
+  /* Text and line */
+  --color-ink: #17233b;
+  --color-line: #17233b26; /* the ink at 15% */
+
+  /* Brand */
+  --color-brand: #0f766e;
+  --color-on-brand: #ffffff;
+
+  /* Shape and type */
+  --radius-card: 1rem;
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+
+/* The browser's own colors (scrollbars, form controls) follow the theme too. */
+:root {
+  color-scheme: light;
+}
+
+/* Dark: the same names, the dark values. The class works on any element, so light and dark can share a page. */
+.dark {
+  color-scheme: dark;
+  --color-page: #12161c;
+  --color-card: #1c222b;
+  --color-ink: #eef1f5;
+  --color-line: #eef1f533; /* 20% here: 15% is lost against the dark card */
+  --color-brand: #2dd4bf;
+  --color-on-brand: #06201d;
+}

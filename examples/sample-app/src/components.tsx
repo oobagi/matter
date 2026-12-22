@@ -3,6 +3,7 @@
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
+import { Composer } from "@/ui/Composer";
 import { Field } from "@/ui/Field";
 import { Switch } from "@/ui/Switch";
 import { TopBar } from "@/ui/TopBar";
@@ -54,6 +55,8 @@ export default [
     name: "Field",
     group: "Forms",
     about: "One line of text with its label above.",
+    // This app's own field, read by src/matter-wrapper.tsx: show it on the page's color.
+    surface: "page",
     width: 320,
     controls: { label: { type: "text", value: "Email" }, placeholder: { type: "text", value: "you@example.com" } },
     render: ({ label, placeholder }: { label: string; placeholder: string }) => <Field label={label} placeholder={placeholder} />,
@@ -61,9 +64,20 @@ export default [
     props: { label: "string", placeholder: "string", value: "string", onChange: "(value) => void" },
   },
   {
+    name: "Composer",
+    group: "Forms",
+    about: "Where a reply is written. It fills the box it is put in, so drag its edges to see it reflow.",
+    surface: "page",
+    // No width: Matter sees that it takes the room it is given, and starts it at 480.
+    controls: { placeholder: { type: "text", value: "Write a reply" } },
+    render: ({ placeholder }: { placeholder: string }) => <Composer placeholder={placeholder} />,
+    props: { placeholder: "string" },
+  },
+  {
     name: "Card",
     group: "Layout",
-    about: "Groups a few related things on a white surface.",
+    about: "Groups a few related things on a surface of its own.",
+    surface: "page",
     width: 360,
     controls: { title: { type: "text", value: "Maple removal" }, body: { type: "text", value: "Quote sent Tuesday. No reply yet." }, action: { type: "toggle", value: true } },
     render: ({ title, body, action }: { title: string; body: string; action: boolean }) => (
