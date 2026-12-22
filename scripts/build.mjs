@@ -8,7 +8,8 @@ import react from "@vitejs/plugin-react";
 import { build } from "vite";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const dist = path.join(root, "dist");
+// `MATTER_DIST` builds somewhere else, so a server running from `dist/` is left alone.
+const dist = path.resolve(root, process.env.MATTER_DIST ?? "dist");
 const shared = { root, configFile: false, logLevel: "warn", publicDir: false };
 
 await rm(dist, { recursive: true, force: true });
@@ -53,4 +54,4 @@ await build({
   },
 });
 
-console.log("Built dist/");
+console.log(`Built ${path.relative(root, dist) || "."}/`);
