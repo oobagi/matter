@@ -129,9 +129,9 @@ export function resizeRect(rect: Rect, handle: Handle, dx: number, dy: number, o
       else w = h * ratio;
     } else if (horizontal) h = w / ratio;
     else w = h * ratio;
-    const scale = Math.max(minW / w, minH / h, 1);
-    w *= scale;
-    h *= scale;
+    // Both sides are tied by the ratio, so one floor on the width covers both, even past zero.
+    w = Math.max(w, minW, minH * ratio);
+    h = w / ratio;
   } else {
     w = Math.max(minW, w);
     h = Math.max(minH, h);

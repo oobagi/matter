@@ -58,12 +58,9 @@ export class BoardStore {
     } catch {
       return [];
     }
+    const ids = names.map((name) => this.boardIdOf(path.join(this.boardsDir, name))).filter((id) => id !== undefined);
     const boards: BoardInfo[] = [];
-    for (const name of names.toSorted((a, b) => a.localeCompare(b))) {
-      const id = this.boardIdOf(path.join(this.boardsDir, name));
-      if (!id) continue;
-      boards.push({ id, name: (await this.nameOf(id)) ?? id });
-    }
+    for (const id of ids.toSorted((a, b) => a.localeCompare(b))) boards.push({ id, name: (await this.nameOf(id)) ?? id });
     return boards;
   }
 
