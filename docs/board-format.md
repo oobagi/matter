@@ -38,6 +38,7 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
 |---|---|
 | `version` | Always `1` for now. |
 | `name` | The board's name in the app. |
+| `theme` | The name of the project theme the board is shown in. Leave it out for the project's first theme. |
 | `items` | Everything on the board, back to front. |
 
 Matter writes one item per line with the keys in a fixed order, so changes show up as small diffs. You do not have to match that when you write a file yourself: any valid JSON works, and Matter tidies it on the next save.
@@ -53,8 +54,8 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 | `note` | `x`, `y`, `w`, `h`, `color`, `text` | Grows taller than `h` when the words need it. Default 220 x 220, yellow. |
 | `text` | `x`, `y`, `size`, `text`, and `w` if you want it to wrap | Without `w` it is as wide as its longest line. |
 | `image` | `x`, `y`, `src`, and `w`, `h` | Without a size it is 360 wide and keeps its shape. |
-| `section` | `x`, `y`, `w`, `h`, `color`, `title` | A labeled area. Default 640 x 420, gray. |
-| `frame` | `x`, `y`, `w`, `h`, `title` | A screen. Default 1440 x 900. |
+| `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
+| `frame` | `x`, `y`, `w`, `h`, `title`, and `theme` | A screen. Default 1440 x 900. |
 | `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h` | One of the project's components. See below. |
 | `arrow` | `from`, `to` | Each end is the id of an item it is attached to, or a point `{ "x", "y" }` on the board. |
 
@@ -67,6 +68,8 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 **Arrow ends.** An end given as an id is attached: the arrow runs to the edge of that item and follows it when it moves. An end given as a point stays where it is. The two can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` points from a note at a spot on the board. An arrow needs no `x` and `y` of its own.
 
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
+
+**`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything wholly inside it in that theme; without one it follows the board. A name the config does not have counts as none.
 
 Text in a note or a text item is plain. A line break is `\n`.
 
@@ -81,7 +84,7 @@ Text in a note or a text item is plain. A line break is `\n`.
 | `component` | The id of a definition. It is the definition's `id`, or its name in lowercase with dashes: "Split Button" is `split-button`. |
 | `values` | The controls that differ from where the definition starts them. Leave it out for the defaults. |
 | `state` | The label of one of the definition's named states. Leave it out for the live component. |
-| `w`, `h` | Leave them out and the component takes the size it wants. Set `w` to give it a column to fill. |
+| `w`, `h` | The size of the component's box. Leave `w` out and the box fits the component, or is 480 wide for a component that fills its container; Matter writes that width into the file once it has measured. Leave `h` out and the box is as tall as the component draws. The component reflows inside its box and is never scaled. |
 
 If no definition has that id, the board shows a small placeholder in its place and keeps the item as it is.
 

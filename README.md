@@ -36,7 +36,7 @@ To look around without a project of your own, `pnpm sample` opens the small app 
 | **Section** | A labeled area. Move it and everything inside comes along. |
 | **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. |
 | **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
-| **Component** | One of your project's own components, running. Move it like anything else, change its controls, and use it when you want to. |
+| **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
 A project can have as many boards as you like. Changes save by themselves.
 
@@ -77,6 +77,28 @@ export default [
 Each one shows up in the Components panel as a tile with the component itself in it. Click the tile or drag it onto the board. Select the component to change its controls or switch to one of its named states.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
+
+A component on the board sits in a box you can resize from its edges and corners. A component that fills its container follows the box, and one with its own size keeps it. Resizing reflows it and never scales it.
+
+### Themes and tokens
+
+Two more lines in the config bring in your themes and your design tokens:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  setup: ["./src/index.css"],
+  themes: [
+    { name: "Light", class: "" },
+    { name: "Dark", class: "dark" },
+  ],
+  tokens: "./src/styles/tokens.css",
+};
+```
+
+With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side.
+
+With **tokens**, the toolbar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
 The whole format is in [docs/components.md](docs/components.md). There is nothing to install in your project: the config and the definitions are plain objects.
 
@@ -134,7 +156,7 @@ On Windows and Linux, `Ctrl` stands in for `Cmd`.
 
 Matter stays small on purpose.
 
-- It does not change your code. It only reads it.
+- It does not change your code. The one exception is the one you ask for: Save in the Tokens panel writes the values you changed into the token stylesheets your config names.
 - No accounts, no cloud, no multiplayer. It is one person on one machine.
 - No app to install. It is a local server and a browser tab.
 - Components need a Vite project with React. Notes, pictures and frames work in any folder.

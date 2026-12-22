@@ -10,7 +10,7 @@ A canvas that runs on your machine against one project. Boards hold notes, text,
 
 An earlier, much larger Matter tried to be a design tool that edits code, with multiplayer and a desktop app. This one drops all of that on purpose.
 
-- It never writes to your source code.
+- It never writes to your source code, with one exception: Save in the Tokens panel writes changed values into the token stylesheets the config names.
 - One person, one machine. No accounts, no server to host, no multiplayer.
 - No desktop app. A local server and a browser tab.
 - No design-tool features: no vector drawing, no layers panel, no export.
@@ -42,17 +42,19 @@ The plugin:
 - serves Matter's built interface at `/__matter/client/` and the board pictures at `/__matter/assets/`;
 - provides two virtual modules: `/@matter/runtime.js`, and `/@matter/entry.js`, which imports the project's `setup` modules, then its definitions, and hands them to the runtime;
 - answers a small API under `/__matter/api/`;
-- watches the board folder and the config file.
+- watches the board folder, the config file and the token stylesheets.
 
 ### The API
 
 | | |
 |---|---|
-| `GET info` | The project's name and whether it has components. |
-| `GET events` | A stream of changes: a board's new text, the list of boards, or "reload". |
+| `GET info` | The project's name, whether it has components, its themes and its token stylesheets. |
+| `GET events` | A stream of changes: a board's new text, the list of boards, "tokens" when a token stylesheet changed, or "reload". |
 | `GET boards`, `POST boards` | List boards. Make one. |
 | `GET`, `PUT`, `PATCH`, `DELETE boards/:id` | Read, save, rename, delete. Delete moves the file to `matter/.trash/`. |
 | `POST assets?name=` | Save a picture. The same picture saved twice is kept once. |
+| `GET tokens` | The text of each token stylesheet the config names. |
+| `PUT tokens` | Write changed values into one of those stylesheets, each in the place of the old one. |
 
 Writes are refused unless they come from Matter's own page, so another site open in the same browser cannot change your boards.
 
@@ -110,7 +112,7 @@ interface MatterRuntime {
 }
 ```
 
-The interface asks it to mount a definition into a slotted element and to update it when a control changes. The runtime reports back the instance's status and any value the component set itself. Each instance has its own React root and its own error boundary, so one broken component shows its error in place and nothing else stops.
+The interface asks it to mount a definition into a slotted element and to update it when a control or the theme changes. The runtime reports back the instance's status and any value the component set itself. Each instance has its own React root and its own error boundary, so one broken component shows its error in place and nothing else stops.
 
 ### Pointer events
 
@@ -126,11 +128,33 @@ Nothing on the canvas can be selected as text, except in a text box.
 
 A tile in the Components panel shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
 
+### A component's box
+
+The element a component is drawn into is a grid of one cell, as large as the item's box on the board. The runtime puts the component in a flex box that fills the cell and centers its content, and the project's wrapper goes around that. So a component that fills its container follows the box, one with its own size sits in the middle, and a wrapper's surface covers the whole box. Resizing only ever changes the box, so the component reflows and is never scaled.
+
+A component that takes whatever room it is given has no width of its own: on a board nothing gives it room, and it would collapse. Matter tells the two kinds apart by giving the drawn component 480 px of room for a moment and seeing whether it takes it (`app/sizing.ts`). One that does starts 480 wide, and that width is written to the board file. What is found is remembered for each component and state, so the next one starts at the right width at once.
+
+### Themes
+
+A theme is a name and a class. Matter puts the class on the element each component is drawn into, so two themes can share a page. The theme of an item is its own if it is a frame or a section that names one, or that of the smallest themed frame or section that wholly holds it, or else the board's (`app/themes.ts`). It is worked out from geometry, like what a frame carries.
+
+A class on an element does not reach what the element inherits from above it. Text inherits its color from `<body>`, so Matter reads the `color` and `background` that `<body>` and `<html>` declare and, when they come from a custom property, works them out again inside each theme: a rule in the page's first cascade layer gives a themed element the page's text color in that theme, and a frame is filled with the page's background in its theme (`app/page-theme.ts`).
+
+A toast or a menu that a component adds to `<body>` is outside every themed element. The board's theme class is put on each element directly under `<body>`, and never on `<html>` or `<body>`: a class there would reach every frame, and a frame in the theme with no class could not undo it.
+
+### Tokens
+
+The Tokens panel reads the stylesheets the config names with a small parser of its own (`shared/tokens.ts`). It finds every custom property and where its value sits in the text, the blocks around it, and the comment that heads its group. The same parser runs in the browser, to show the table, and on the server, to write.
+
+An unsaved change is shown by a style element at the end of `<head>` that gives the new value in the same blocks as the old one, marked important. Nothing is written until Save. Saving reads the file again, finds each token by its place in the file (its column, its name, and which it is of several alike) and replaces only the characters of its value, from the end of the file back, so nothing else moves. A value that could end its declaration early is refused, on the page and again on the server. Only a `.css` file named in the config is ever written.
+
+Colors are read by the browser, not by Matter: each value is set on a hidden element inside its theme and the computed color is read back, so `oklch()`, `color-mix()` and values that refer to other tokens all work. The picker's answer is written back in the format the file used (`shared/color.ts`).
+
 ## The canvas
 
 Items are absolutely placed inside one element that is moved and scaled by a CSS transform. Items that size themselves (text, pictures without a size, components) report their size through a `ResizeObserver`, and selection, arrows and zoom-to-fit use those sizes.
 
-State is a small store read with `useSyncExternalStore`. Undo keeps whole lists of items: a board is small, and whole snapshots are simple and always right. Typing and nudging merge into one step; a drag is one step.
+State is a small store read with `useSyncExternalStore`. Undo keeps whole lists of items, and the board's theme with them: a board is small, and whole snapshots are simple and always right. Typing and nudging merge into one step; a drag is one step.
 
 A section or a frame carries what lies wholly inside it. That is worked out from geometry when a drag starts, so there is no hierarchy to keep in sync, in the file or in memory.
 
@@ -161,5 +185,5 @@ Light, quiet, built from a small set of its own components (`src/client/ui`): bu
 
 - Publish to npm, so `npx matter-canvas` is the one command.
 - A real viewport for a frame, as an option.
-- A dark theme.
+- A dark theme for Matter's own interface.
 - Frameworks other than React. The runtime is the only part that knows React.

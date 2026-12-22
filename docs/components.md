@@ -24,7 +24,9 @@ export default {
 | `components` | The file that exports your definitions. |
 | `export` | Which export of that file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
 | `setup` | Modules to load first, for their effect: your global stylesheet, a font package, anything your app's entry file imports that your components count on. |
-| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (theme, router, query client). It receives `children`. |
+| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client) and for the surface a component sits on. See [The wrapper](#the-wrapper). |
+| `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
+| `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
 | `dir` | Where boards and pictures are kept. Default `matter`. |
 
 Paths are relative to the config file. Package names work in `setup`.
@@ -72,7 +74,10 @@ export default [
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and their types in a few words, shown for reference. |
-| `width` | How wide the live component starts, in pixels. Leave it out and it takes the width it wants. Over 200, its tile in the panel gets a full row. |
+| `width` | How wide the live component starts, in pixels. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. |
+| `height` | How tall the live component starts, in pixels. Leave it out and it is as tall as it draws. |
+
+Matter ignores fields it does not know, and hands them to your [wrapper](#the-wrapper).
 
 A definition needs a `name` and at least a `render` or one state.
 
@@ -105,7 +110,8 @@ A state is a ready-made look: "Disabled", "With an icon", "Empty". Pick one in t
 | `node` | What to draw. |
 | `show` | `hover`, `active` or `focus`: hold on a look that only a pointer or the keyboard gives. See below. |
 | `width` | How wide it starts, in pixels. |
-| `wide` | Shorthand: `true` is 720, `"half"` is 384. |
+| `height` | How tall it starts, in pixels. |
+| `wide` | Shorthand for a width: `true` is 720, `"half"` is 384. |
 
 For `show`, Matter wraps the state in an element with the class `show-hover`, `show-active` or `show-focus`, and it is up to your CSS to honor it:
 
@@ -115,6 +121,166 @@ For `show`, Matter wraps the state in an element with the class `show-hover`, `s
   background: var(--button-hover);
 }
 ```
+
+## The box: size and resizing
+
+Every component on a board sits in a box. The box is what you move, and you can resize it from its edges and corners, like a frame. The component lives inside it.
+
+**How the box starts**
+
+- **Width.** The `width` of the state, or of the definition for the live component, when there is one. Without one, Matter measures the component. A component with a size of its own, such as a button, gets a box that fits it. A component that takes whatever room it is given has no size of its own and would collapse, so it starts 480 wide.
+- **Height.** The `height` of the state or the definition, when there is one. Without one, the box is as tall as the component draws, and stays that way as the width changes.
+
+**Resizing.** Dragging an edge or a corner sets the box's width, and its height once you drag the top, the bottom or a corner. Both are kept in the board file as `w` and `h`. Resizing reflows the component, the way a narrower window would. It never scales it.
+
+**What the component does inside the box.** That is up to the component:
+
+- One that fills its container follows the box.
+- One with its own size keeps it, and sits in the middle of a larger box.
+
+**To make a component fill**, write it the way you would to fill any container. Matter puts the component in a flex row that is as large as the box and centers what is in it, so the outermost element needs:
+
+- for the width: `width: 100%` or `flex: 1`. A `max-width` is fine: the component grows to it and is centered from there.
+- for the height: `height: 100%` or `align-self: stretch`.
+
+```tsx
+// Follows the box in both directions.
+<div style={{ width: "100%", height: "100%" }}>...</div>
+
+// Follows the width up to 720, and keeps its own height.
+<div style={{ width: "100%", maxWidth: 720 }}>...</div>
+```
+
+A component that only fills when its parent is a certain kind of container (a grid cell, a column with a set height) will not know it is in one here. Give the outermost element the sizes above, or put the container in the definition's `render`.
+
+## Themes
+
+If your project has more than one look, list them in the config:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  setup: ["./src/index.css"],
+  themes: [
+    { name: "Light", class: "" },
+    { name: "Dark", class: "dark" },
+  ],
+};
+```
+
+| Field | |
+|---|---|
+| `name` | What the theme is called in Matter and in board files. |
+| `class` | The class that turns it on. Empty for the look your page has with no class. Several classes, separated by spaces, work too. |
+
+The first theme is the one a board starts in. The toolbar's Theme button sets the theme of the whole board, and a frame or a section can name its own in its properties, so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
+
+Matter puts the theme's class on an element around each component, and gives a frame the page background of its theme. For that to work, your CSS has to answer to the class **on any element**, not only on `<html>`:
+
+```css
+:root {
+  --color-page: #f6f4ee;
+  --color-ink: #17233b;
+  color-scheme: light;
+}
+
+/* Works on any element, so two themes can share a page. */
+.dark {
+  --color-page: #12161c;
+  --color-ink: #eef1f5;
+  color-scheme: dark;
+}
+```
+
+- Tokens written under `html.dark` or `:root.dark` only change with the whole page, so a component in a dark frame would not see them.
+- Styles under `@media (prefers-color-scheme: dark)` follow the computer, not the board. With Tailwind, make `dark:` follow the class: `@custom-variant dark (&:where(.dark, .dark *));`.
+- Set `color-scheme` with the class, so scroll bars and form controls follow too.
+
+**Text color.** Text inherits its color from `<body>`, and `<body>` is outside every themed element. So when your `<body>` or `<html>` sets `color` or `background` from a token (`color: var(--color-ink)`), Matter works the same declaration out again inside each theme: text in a dark frame starts from the dark ink, and the frame is filled with the dark page color.
+
+**Menus, dialogs and toasts.** Anything a component adds straight to `<body>` (a portal) is outside the element that carries the class. So Matter also puts the **board's** theme class on every element directly under `<body>`. It leaves `<html>` and `<body>` themselves alone: a class up there would reach into every frame, and a frame in the theme with no class could not undo it. The limit: a portal opened from a component inside a frame with its own theme shows in the board's theme, not the frame's. A native `<dialog>` or `popover` element drawn in place follows the frame, because it is still inside it.
+
+## Tokens
+
+Name the stylesheet that holds your design tokens, or a list of them, and Matter shows them in a Tokens panel:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  setup: ["./src/index.css"],
+  themes: [
+    { name: "Light", class: "" },
+    { name: "Dark", class: "dark" },
+  ],
+  tokens: "./src/styles/tokens.css",
+};
+```
+
+The Tokens button in the toolbar opens the panel. It lists every custom property in those files (`--color-ink: #17233b`), one row for each name and one column for each place the file gives it a value.
+
+**Columns.** Values set in `:root`, `html`, `:host`, `*` or Tailwind's `@theme` block (any form, such as `@theme static`) are the page's own, and go in the first column. Values set under another selector get a column for that selector. A column is named after the theme it belongs to: `.dark`, `:root.dark`, `html.dark` and `:where(.dark)` all belong to the theme whose class is `dark`, and the first column belongs to the theme whose class is empty. Any other selector, such as `[data-density="compact"]` or `.dark` inside an `@media` block, gets a column under its own text. An `@layer` block around the rules changes nothing.
+
+**Groups.** The rows are grouped by the file's own comments. A comment on a line of its own, directly above a token, heads the tokens that follow, until the next such comment or the end of the block. The heading is the comment's words up to the first period or colon. A comment after a value on the same line is a note about that one token.
+
+```css
+@theme {
+  /* Surfaces: depth is tone, not shadow. */
+  --color-page: #f6f4ee;
+  --color-card: #ffffff;
+
+  /* Text and line */
+  --color-ink: #17233b;
+  --color-line: #17233b26; /* the ink at 15% */
+}
+```
+
+That file gives two groups, "Surfaces" and "Text and line".
+
+**Editing.** A value that is a color, in any form the browser reads, including one that refers to another token, gets a swatch that opens a color picker. Every value can also be typed. The picker keeps how see-through the color is, and writes it the way the file does: hex stays hex, and `rgb()`, `hsl()` and `oklch()` stay as they are. Other values are text.
+
+A change shows at once on every component on the board, and in every theme it applies to. **Nothing is written to your file until you press Save.** Until then the changed values are marked, the panel says how many there are, and the Tokens button in the toolbar carries a dot. Unsaved changes are kept in the browser, so they survive a reload. Revert drops them all.
+
+**Save** writes each changed value into the file in the place of the old one. Comments, the order of things and the spacing stay exactly as they were, so the diff is the values you changed and nothing else. A value that would break the stylesheet (a stray `;` or `}`, a bracket or a quote left open) is refused.
+
+Matter only ever writes to the stylesheets named in `tokens`, and only when you press Save. When one of those files changes on disk, the panel reads it again. An unsaved change to a token that is no longer in the file is dropped.
+
+## The wrapper
+
+`wrapper` names a file whose default export is a component. Matter draws it around every component instance, on the board and in the panel's tiles.
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  wrapper: "./src/matter-wrapper.tsx",
+};
+```
+
+It receives three props:
+
+| Prop | |
+|---|---|
+| `children` | The component, in Matter's own box. Draw it once. |
+| `definition` | The definition exactly as your file exported it, fields Matter does not know included. |
+| `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
+
+Use it for providers, and for the surface a component belongs on. Because `definition` carries your own fields, a definition can say what it sits on and the wrapper can draw it:
+
+```tsx
+// components.tsx
+{ name: "Reply Box", stage: "sheet", render: () => <ReplyBox /> }
+
+// matter-wrapper.tsx
+export default function Wrapper({ children, definition }) {
+  if (definition.stage !== "sheet") return children;
+  return <div className="bg-sheet p-6">{children}</div>;
+}
+```
+
+**How it is laid out.** From the outside in: the box on the board, then what your wrapper draws, then Matter's own box, then the component.
+
+- The outermost element your wrapper draws is stretched to fill the box on the board, so a surface covers all of it.
+- Matter's box takes `width: 100%` and `height: 100%` of whatever is around it, and centers the component.
+- So a wrapper with one element around `children`, padded or not, needs nothing more. If it nests more elements, each one has to pass the size down (`height: 100%`, or a flex or grid parent that stretches its child), or the component cannot follow the box's height.
 
 ## Types, if you want them
 
@@ -141,7 +307,7 @@ If your app already keeps a list of component examples for a gallery page, point
 Matter's own interface lives in a shadow root, so your CSS cannot reach it and its CSS cannot reach your components. Your components are drawn by your own copy of React into ordinary elements on the same page, and shown through the canvas. That keeps them fast and exactly as styled, with these limits:
 
 - **A frame is not a real screen.** A component inside a phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
-- **Menus and dialogs** that your components open in a portal appear in the right place but are not scaled by the board's zoom.
+- **Menus and dialogs** that your components open in a portal appear in the right place but are not scaled by the board's zoom, and they take the board's theme, not the theme of a frame they were opened from.
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
 - **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app, or double click one to use just that one. `Escape` goes back.
 - **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
@@ -152,3 +318,5 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **A component has no styles.** Add your global stylesheet to `setup`.
 - **A component throws.** The instance shows the error in its place. The rest of the board keeps working.
 - **A provider is missing.** Add a `wrapper`.
+- **A component is a sliver, or does not follow its box.** See [The box](#the-box-size-and-resizing): its outermost element needs `width: 100%`, and `height: 100%` to follow the height.
+- **A component in a dark frame is still light.** Your dark values are tied to `<html>` or to the computer's setting. See [Themes](#themes).
