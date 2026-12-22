@@ -1,6 +1,7 @@
 import { isBox, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
-import { arrowEnds, rectToScreen, toScreen, union, type Handle, type Point, type Rect } from "../../shared/geometry.ts";
-import { boundsOf, handlesFor } from "../app/items.ts";
+import { rectToScreen, toScreen, union, type Camera, type Handle, type Point, type Rect } from "../../shared/geometry.ts";
+import type { GapGuide, Guide } from "../../shared/snapping.ts";
+import { arrowPath, boundsOf, boxFinder, handlesFor } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 
 function boxStyle(rect: Rect) {
@@ -23,36 +24,45 @@ function handleStyle(handle: Handle, box: Rect, withCorners: boolean) {
   return { shape: "strip", style: { left: (handle === "w" ? box.x : right) - strip / 2, top: box.y + 6, width: strip, height: Math.max(0, box.h - 12) } };
 }
 
-function arrowHead(start: Point, end: Point, size: number): string {
+/** A line with its head, as an SVG path. */
+function arrowShape(start: Point, end: Point, size: number): string {
   const angle = Math.atan2(end.y - start.y, end.x - start.x);
   const wing = (turn: number) => `${end.x - size * Math.cos(angle + turn)},${end.y - size * Math.sin(angle + turn)}`;
-  return `M${wing(0.45)} L${end.x},${end.y} L${wing(-0.45)}`;
+  return `M${start.x},${start.y} L${end.x},${end.y} M${wing(0.45)} L${end.x},${end.y} L${wing(-0.45)}`;
 }
 
 /** The arrows, drawn in the world so they zoom with what they join. */
 export function Arrows({ items, selection }: { items: readonly Item[]; selection: ReadonlySet<string> }) {
   useStore((state) => state.measured);
-  const boxes = new Map(items.filter(isBox).map((item) => [item.id, item]));
   const arrows = items.filter((item): item is ArrowItem => item.type === "arrow");
   if (arrows.length === 0) return null;
+  const find = boxFinder(items);
   return (
     <svg className="m-arrows" aria-hidden="true">
       {arrows.map((arrow) => {
-        const from = boxes.get(arrow.from);
-        const to = boxes.get(arrow.to);
-        if (!from || !to) return null;
-        const ends = arrowEnds(boundsOf(from, measure), boundsOf(to, measure), 8);
-        if (!ends) return null;
-        const line = `M${ends.start.x},${ends.start.y} L${ends.end.x},${ends.end.y}`;
+        const line = arrowPath(arrow, find, measure);
+        if (!line) return null;
         return (
           <g key={arrow.id} className="m-arrow" data-item={arrow.id} data-part="arrow" data-selected={selection.has(arrow.id)}>
-            <path className="m-arrow-hit" d={line} />
-            <path className="m-arrow-line" d={`${line} ${arrowHead(ends.start, ends.end, 12)}`} />
+            <path className="m-arrow-hit" d={`M${line.start.x},${line.start.y} L${line.end.x},${line.end.y}`} />
+            <path className="m-arrow-line" d={arrowShape(line.start, line.end, 12)} />
           </g>
         );
       })}
     </svg>
   );
+}
+
+function guideStyle(camera: Camera, guide: Guide) {
+  const from = guide.start * camera.z + (guide.axis === "x" ? camera.y : camera.x);
+  const length = (guide.end - guide.start) * camera.z;
+  return guide.axis === "x" ? { left: guide.position * camera.z + camera.x, top: from, height: length } : { top: guide.position * camera.z + camera.y, left: from, width: length };
+}
+
+function gapStyle(camera: Camera, gap: GapGuide) {
+  const from = gap.start * camera.z + (gap.axis === "x" ? camera.x : camera.y);
+  const length = (gap.end - gap.start) * camera.z;
+  return gap.axis === "x" ? { left: from, width: length, top: gap.at * camera.z + camera.y } : { top: from, height: length, left: gap.at * camera.z + camera.x };
 }
 
 /** Everything drawn over the canvas in screen space: the selection, its grips, and whatever a drag is drawing. */
@@ -65,22 +75,25 @@ export function Overlay() {
   const tool = useStore((state) => state.tool);
   useStore((state) => state.measured);
 
+  const find = boxFinder(items);
+  const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
   const chosen = items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
-  const rects = chosen.map((item) => rectToScreen(camera, boundsOf(item, measure)));
+  const rects = chosen.map(screenBox);
   const group = union(rects);
-  const handles = editing || tool !== "select" ? [] : handlesFor(chosen);
+  const quiet = editing !== null || tool !== "select";
+  const handles = quiet ? [] : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
+  // A size is worth reading on things that are sized by hand: not on a note or a line of text.
+  const sized = !quiet && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text") ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
-  const arrowFrom = overlay.arrow ? items.find((item): item is BoxItem => isBox(item) && item.id === overlay.arrow?.from) : undefined;
-  const draftArrow =
-    overlay.arrow && arrowFrom
-      ? (() => {
-          const box = rectToScreen(camera, boundsOf(arrowFrom, measure));
-          const start = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-          const end = toScreen(camera, overlay.arrow.to);
-          return { start, end };
-        })()
-      : undefined;
+  // One arrow chosen on its own shows its two ends, to be dragged somewhere else.
+  const only = selection.length === 1 ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
+  const ends = only && !quiet ? arrowPath(only, find, measure) : undefined;
+  const targets = overlay.targets.flatMap((id) => {
+    const item = find(id);
+    return item ? [{ id, rect: screenBox(item) }] : [];
+  });
+  const draft = overlay.arrow ? arrowPath(overlay.arrow, find, measure) : undefined;
 
   return (
     <div className="m-ui m-overlay">
@@ -88,16 +101,35 @@ export function Overlay() {
         <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} style={boxStyle(rect)} />
       ))}
       {group && chosen.length > 1 && <span className="m-outline" style={boxStyle(group)} />}
+      {targets.map((target) => (
+        <span key={target.id} className="m-outline" data-target="true" style={boxStyle(target.rect)} />
+      ))}
+      {overlay.guides.map((guide) => (
+        <span key={`${guide.axis}:${guide.position}`} className="m-guide" data-axis={guide.axis} style={guideStyle(camera, guide)} />
+      ))}
+      {overlay.gaps.map((gap) => (
+        <span key={`${gap.axis}:${gap.start}:${gap.end}`} className="m-gap" data-axis={gap.axis} style={gapStyle(camera, gap)} />
+      ))}
       {group &&
         handles.map((handle) => {
           const { shape, style } = handleStyle(handle, group, withCorners);
           return <span key={handle} className="m-handle" data-handle={handle} data-shape={shape} style={style} />;
         })}
+      {group && sized && (
+        <span className="m-size" style={{ left: group.x + group.w / 2, top: group.y + group.h }}>
+          {Math.round(sized.w)} × {Math.round(sized.h)}
+        </span>
+      )}
+      {ends &&
+        (["from", "to"] as const).map((end) => {
+          const at = toScreen(camera, end === "from" ? ends.start : ends.end);
+          return <span key={end} className="m-end" data-end={end} data-attached={typeof only?.[end] === "string"} style={{ left: at.x, top: at.y }} />;
+        })}
       {overlay.marquee && <span className="m-marquee" style={boxStyle(overlay.marquee)} />}
       {overlay.draft && <span className="m-draft" style={boxStyle(rectToScreen(camera, overlay.draft))} />}
-      {draftArrow && (
+      {draft && (
         <svg className="m-arrows" aria-hidden="true">
-          <path className="m-arrow-line" data-draft="true" d={`M${draftArrow.start.x},${draftArrow.start.y} L${draftArrow.end.x},${draftArrow.end.y} ${arrowHead(draftArrow.start, draftArrow.end, 12)}`} />
+          <path className="m-arrow-line" data-draft="true" d={arrowShape(toScreen(camera, draft.start), toScreen(camera, draft.end), 12)} />
         </svg>
       )}
     </div>

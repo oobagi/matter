@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
-import type { Item } from "../../shared/board.ts";
+import type { ArrowEnd, Item } from "../../shared/board.ts";
 import type { BoardInfo, ProjectInfo, RuntimeSnapshot } from "../../shared/bridge.ts";
-import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
+import type { Camera, Rect, Size } from "../../shared/geometry.ts";
+import type { GapGuide, Guide } from "../../shared/snapping.ts";
 
 export type Tool = "select" | "hand" | "note" | "text" | "section" | "frame" | "arrow";
 
@@ -29,9 +30,28 @@ export interface State {
   /** A component on its way from the panel to the canvas. */
   dragging: { definition: string; name: string; x: number; y: number } | null;
   spaceHeld: boolean;
+  /** The list of shortcuts is open. */
+  help: boolean;
   /** What a drag in progress draws over the canvas. */
-  overlay: { marquee: Rect | null; draft: Rect | null; arrow: { from: string; to: Point } | null; panning: boolean };
+  overlay: Overlay;
 }
+
+export interface Overlay {
+  marquee: Rect | null;
+  /** A section being drawn. */
+  draft: Rect | null;
+  /** An arrow being drawn. */
+  arrow: { from: ArrowEnd; to: ArrowEnd } | null;
+  /** The items an arrow end would attach to if it were let go now. */
+  targets: readonly string[];
+  /** What the dragged box is lined up with, and the equal gaps beside it. */
+  guides: readonly Guide[];
+  gaps: readonly GapGuide[];
+  panning: boolean;
+}
+
+const NO_LIST: readonly never[] = [];
+export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
 let state: State = {
   info: null,
@@ -53,7 +73,8 @@ let state: State = {
   measured: 0,
   dragging: null,
   spaceHeld: false,
-  overlay: { marquee: null, draft: null, arrow: null, panning: false },
+  help: false,
+  overlay: NO_OVERLAY,
 };
 
 const listeners = new Set<() => void>();

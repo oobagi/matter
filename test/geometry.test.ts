@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowEnds, contains, edgePoint, fitCamera, intersects, resizeRect, scaleInto, toScreen, toWorld, union, zoomAt } from "../src/shared/geometry.ts";
+import { arrowEnds, arrowLine, contains, edgePoint, fitCamera, intersects, lineTouches, resizeRect, scaleInto, toScreen, toWorld, union, zoomAt } from "../src/shared/geometry.ts";
 
 describe("camera", () => {
   it("goes from screen to world and back", () => {
@@ -80,5 +80,43 @@ describe("arrows", () => {
     const ends = arrowEnds({ x: 0, y: 0, w: 100, h: 100 }, { x: 300, y: 0, w: 100, h: 100 }, 5);
     expect(ends).toEqual({ start: { x: 105, y: 50 }, end: { x: 295, y: 50 } });
     expect(arrowEnds({ x: 0, y: 0, w: 100, h: 100 }, { x: 50, y: 0, w: 100, h: 100 }, 5)).toBeUndefined();
+  });
+});
+
+describe("arrows with loose ends", () => {
+  const box = { x: 0, y: 0, w: 100, h: 100 };
+
+  it("joins two points as they are", () => {
+    expect(arrowLine({ x: 10, y: 20 }, { x: 300, y: 40 })).toEqual({ start: { x: 10, y: 20 }, end: { x: 300, y: 40 } });
+  });
+
+  it("stops at the edge of a box and reaches a point", () => {
+    expect(arrowLine(box, { x: 300, y: 50 }, 5)).toEqual({ start: { x: 105, y: 50 }, end: { x: 300, y: 50 } });
+    expect(arrowLine({ x: 300, y: 50 }, box, 5)).toEqual({ start: { x: 300, y: 50 }, end: { x: 105, y: 50 } });
+  });
+
+  it("joins two boxes edge to edge", () => {
+    expect(arrowLine(box, { x: 300, y: 0, w: 100, h: 100 }, 5)).toEqual({ start: { x: 105, y: 50 }, end: { x: 295, y: 50 } });
+  });
+
+  it("draws nothing for a point inside the box at the other end, or two points in one place", () => {
+    expect(arrowLine(box, { x: 50, y: 50 })).toBeUndefined();
+    expect(arrowLine({ x: 102, y: 50 }, box, 5)).toBeUndefined();
+    expect(arrowLine({ x: 7, y: 7 }, { x: 7, y: 7 })).toBeUndefined();
+  });
+});
+
+describe("lineTouches", () => {
+  const area = { x: 0, y: 0, w: 100, h: 100 };
+
+  it("is true for a line that starts, ends or passes inside", () => {
+    expect(lineTouches(area, { x: 50, y: 50 }, { x: 500, y: 500 })).toBe(true);
+    expect(lineTouches(area, { x: -50, y: 50 }, { x: 150, y: 50 })).toBe(true);
+    expect(lineTouches(area, { x: -20, y: 60 }, { x: 60, y: -20 })).toBe(true);
+  });
+
+  it("is false for a line that passes by", () => {
+    expect(lineTouches(area, { x: -50, y: -10 }, { x: 150, y: -10 })).toBe(false);
+    expect(lineTouches(area, { x: 120, y: 0 }, { x: 200, y: 300 })).toBe(false);
   });
 });

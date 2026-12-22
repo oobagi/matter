@@ -1,8 +1,11 @@
-import { addImages, bringTo, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { get, set, type Tool } from "./store.ts";
 
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", n: "note", t: "text", s: "section", f: "frame", a: "arrow" };
+/** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
+const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
 
 /** True when the key is going into a text box, in Matter or in one of the project's components. */
 function isTyping(event: Event): boolean {
@@ -40,7 +43,11 @@ export function attachShortcuts(): () => void {
       if (key === "\\") return handled(), togglePanel("left");
       return;
     }
-    if (event.altKey) return;
+    if (event.altKey) {
+      const to = ALIGN_KEYS[event.code];
+      if (!to) return;
+      return handled(), align(to);
+    }
 
     if (event.code === "Space") {
       handled();
@@ -49,6 +56,7 @@ export function attachShortcuts(): () => void {
     }
     if (event.shiftKey && event.code === "Digit1") return handled(), zoomToFit();
     if (event.shiftKey && event.code === "Digit2") return handled(), zoomToSelection();
+    if (event.key === "?") return handled(), set({ help: !state.help });
 
     switch (key) {
       case "backspace":

@@ -12,12 +12,14 @@ interface FloatingProps {
   gap?: number;
   className: string;
   role?: string;
+  /** Names it for screen readers, when it has no heading of its own. */
+  label?: string;
   children: ReactNode;
   ref?: RefObject<HTMLDivElement | null>;
 }
 
 /** A box placed next to an anchor and kept inside the window. */
-export function Floating({ anchor, side = "bottom", align = "start", gap = 6, className, role, children, ref }: FloatingProps) {
+export function Floating({ anchor, side = "bottom", align = "start", gap = 6, className, role, label, children, ref }: FloatingProps) {
   const layer = useContext(LayerContext);
   const own = useRef<HTMLDivElement>(null);
   const box = ref ?? own;
@@ -46,7 +48,7 @@ export function Floating({ anchor, side = "bottom", align = "start", gap = 6, cl
 
   if (!layer) return null;
   return createPortal(
-    <div ref={box} role={role} className={className} style={style}>
+    <div ref={box} role={role} aria-label={label} className={className} style={style}>
       {children}
     </div>,
     layer,

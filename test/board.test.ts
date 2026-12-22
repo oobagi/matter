@@ -37,6 +37,23 @@ describe("parseBoard", () => {
     expect(problems).toHaveLength(2);
   });
 
+  it("reads an arrow end left at a point, and writes it back the same", () => {
+    const text = `{ "items": [{ "id": "a", "type": "note" }, { "id": "loose", "type": "arrow", "from": { "x": 10.004, "y": -20 }, "to": "a" }, { "id": "free", "type": "arrow", "from": { "x": 0, "y": 0 }, "to": { "x": 300, "y": 40 } }] }`;
+    const { board, problems } = parseBoard(text, "x");
+    expect(problems).toEqual([]);
+    expect(board.items[1]).toEqual({ id: "loose", type: "arrow", from: { x: 10, y: -20 }, to: "a" });
+    expect(board.items[2]).toEqual({ id: "free", type: "arrow", from: { x: 0, y: 0 }, to: { x: 300, y: 40 } });
+    const written = serializeBoard(board);
+    expect(written).toContain('{ "id": "loose", "type": "arrow", "from": { "x": 10, "y": -20 }, "to": "a" }');
+    expect(parseBoard(written, "x").board).toEqual(board);
+  });
+
+  it("drops an arrow with an end that is neither an item nor a point, or with both ends in one place", () => {
+    const { board, problems } = parseBoard(`{ "items": [{ "id": "half", "type": "arrow", "from": { "x": 1 }, "to": { "x": 5, "y": 5 } }, { "id": "none", "type": "arrow", "from": 7, "to": { "x": 5, "y": 5 } }, { "id": "dot", "type": "arrow", "from": { "x": 5, "y": 5 }, "to": { "x": 5, "y": 5 } }] }`, "x");
+    expect(board.items).toEqual([]);
+    expect(problems).toHaveLength(3);
+  });
+
   it("falls back to a color and a size it knows", () => {
     const { board } = parseBoard(`{ "items": [{ "id": "a", "type": "note", "color": "teal", "w": -4 }, { "id": "t", "type": "text", "size": "giant" }] }`, "x");
     expect(board.items[0]).toMatchObject({ color: "yellow", w: 220 });

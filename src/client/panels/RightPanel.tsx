@@ -1,7 +1,8 @@
-import { PanelRight, PanelRightClose } from "lucide-react";
-import { FRAME_SIZES, isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type Item, type NoteColor, type TextSize } from "../../shared/board.ts";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, PanelRight, PanelRightClose } from "lucide-react";
+import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type Item, type NoteColor, type TextSize } from "../../shared/board.ts";
 import { controlValues, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
-import { patchItems, togglePanel } from "../app/actions.ts";
+import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
+import { align, distribute, patchItems, togglePanel } from "../app/actions.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";
@@ -149,8 +150,8 @@ function ItemProperties({ item }: { item: BoxItem }) {
         </PanelSection>
       );
     case "frame": {
-      const preset = FRAME_SIZES.find((size) => size.w === item.w && size.h === item.h);
-      const options = [...FRAME_SIZES.map((size) => ({ value: size.label, label: size.label })), ...(preset ? [] : [{ value: "Custom", label: "Custom" }])];
+      const preset = matchPreset(item);
+      const options = [...DEVICE_PRESETS.map((device) => ({ value: device.id, label: device.name })), ...(preset ? [] : [{ value: "custom", label: "Custom" }])];
       return (
         <PanelSection>
           <Property label="Name">
@@ -159,11 +160,12 @@ function ItemProperties({ item }: { item: BoxItem }) {
           <Property label="Screen">
             <Select
               label="Screen"
-              value={preset?.label ?? "Custom"}
+              value={preset?.id ?? "custom"}
               options={options}
-              onChange={(label) => {
-                const size = FRAME_SIZES.find((candidate) => candidate.label === label);
-                if (size) patch<typeof item>([item.id], (other) => ({ ...other, w: size.w, h: size.h, title: FRAME_SIZES.some((candidate) => candidate.label === other.title) ? size.label : other.title }));
+              onChange={(id) => {
+                const device = DEVICE_PRESETS.find((candidate) => candidate.id === id);
+                // A frame still named after its screen is renamed with it. A name the person gave stays.
+                if (device) patch<typeof item>([item.id], (other) => ({ ...other, ...presetSize(device, other), title: DEVICE_PRESETS.some((candidate) => candidate.name === other.title) ? device.name : other.title }));
               }}
             />
           </Property>
@@ -175,6 +177,28 @@ function ItemProperties({ item }: { item: BoxItem }) {
     case "image":
       return null;
   }
+}
+
+/** Lining several items up with each other, and spacing three or more evenly. */
+function Arrange({ count }: { count: number }) {
+  return (
+    <PanelSection title="Arrange">
+      <Property label="Align">
+        <IconButton icon={AlignStartVertical} label="Align left" shortcut="alt+a" onClick={() => align("left")} />
+        <IconButton icon={AlignCenterVertical} label="Align centers" shortcut="alt+h" onClick={() => align("center")} />
+        <IconButton icon={AlignEndVertical} label="Align right" shortcut="alt+d" onClick={() => align("right")} />
+        <IconButton icon={AlignStartHorizontal} label="Align top" shortcut="alt+w" onClick={() => align("top")} />
+        <IconButton icon={AlignCenterHorizontal} label="Align middles" shortcut="alt+v" onClick={() => align("middle")} />
+        <IconButton icon={AlignEndHorizontal} label="Align bottom" shortcut="alt+s" onClick={() => align("bottom")} />
+      </Property>
+      {count > 2 && (
+        <Property label="Space">
+          <IconButton icon={AlignHorizontalSpaceAround} label="Space evenly across" onClick={() => distribute("x")} />
+          <IconButton icon={AlignVerticalSpaceAround} label="Space evenly down" onClick={() => distribute("y")} />
+        </Property>
+      )}
+    </PanelSection>
+  );
 }
 
 /** What can be changed about the selection, down the right side. It shows only while something is selected. */
@@ -206,7 +230,9 @@ export function RightPanel() {
           <Layout item={only} />
         </>
       ) : (
-        allNotes && (
+        <>
+          <Arrange count={chosen.length} />
+          {allNotes && (
           <PanelSection>
             <Property label="Color">
               <Swatches
@@ -222,7 +248,8 @@ export function RightPanel() {
               />
             </Property>
           </PanelSection>
-        )
+          )}
+        </>
       )}
     </Panel>
   );

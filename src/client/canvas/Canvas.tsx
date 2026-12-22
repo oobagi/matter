@@ -1,11 +1,34 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { paintOrder } from "../app/items.ts";
 import { set, useStore } from "../app/store.ts";
+import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
 import { ItemView } from "./items.tsx";
 import { Arrows, Overlay } from "./overlay.tsx";
 
-const GRID = 24;
+/** The dots behind the board, painted again whenever the view moves. */
+function Grid() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const camera = useStore((state) => state.camera);
+  const viewport = useStore((state) => state.viewport);
+
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context || viewport.w === 0 || viewport.h === 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.round(viewport.w * ratio);
+    const height = Math.round(viewport.h * ratio);
+    // Setting the size clears the picture, so it is only set when it changes.
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    drawDotGrid(context, camera, viewport, ratio, getComputedStyle(canvas).getPropertyValue("--m-dot").trim() || "rgba(20, 20, 15, 0.2)");
+  }, [camera, viewport]);
+
+  return <canvas ref={ref} className="m-grid" aria-hidden="true" />;
+}
 
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
@@ -34,14 +57,12 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const chosen = useMemo(() => new Set(selection), [selection]);
   const ordered = useMemo(() => paintOrder(items), [items]);
 
-  // The dots thin out as the board zooms out, and go once they would be noise.
-  const step = GRID * camera.z * (camera.z < 0.5 ? 4 : 1);
-  const grid = { "--m-grid": `${step}px`, "--m-grid-x": `${camera.x}px`, "--m-grid-y": `${camera.y}px` } as CSSProperties;
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool} data-dots={camera.z >= 0.2} style={grid}>
+    <div ref={ref} className="m-canvas" data-tool={tool}>
+      <Grid />
       <div className="m-world" style={world}>
         {ordered.map((item) => (
           <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} host={host} />

@@ -178,8 +178,11 @@ function FrameView({ item, selected, editing }: ViewProps<FrameItem>) {
   );
 }
 
-/** How the project's side of a component is laid out: centered in the box, and a world of its own for `position: fixed`. */
-const INSTANCE_STYLE = "display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:100%;min-width:0;position:relative;transform:translate(0)";
+/**
+ * How the project's side of a component is laid out: centered in the box, and a world of its own for `position: fixed`.
+ * Its words cannot be selected, as nothing else on the board can. A text box in it still can be typed in.
+ */
+const INSTANCE_STYLE = "display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:100%;min-width:0;position:relative;transform:translate(0);-webkit-user-select:none;user-select:none";
 
 /**
  * A live component. The project's React draws it into an element in the page

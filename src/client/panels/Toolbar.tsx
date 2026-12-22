@@ -1,9 +1,11 @@
-import { Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
+import { useCallback, useRef } from "react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, undo, zoomToFit } from "../app/board.ts";
+import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { pickImages } from "../app/shortcuts.ts";
-import { useStore, type Tool } from "../app/store.ts";
-import { Button, IconButton, Menu, MenuItem, Separator } from "../ui/index.ts";
+import { set, useStore, type Tool } from "../app/store.ts";
+import { Button, IconButton, Kbd, Menu, MenuItem, Popover, Separator } from "../ui/index.ts";
 
 const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: string }[] = [
   { tool: "note", icon: StickyNote, label: "Note", shortcut: "n" },
@@ -13,7 +15,42 @@ const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: s
   { tool: "arrow", icon: MoveUpRight, label: "Arrow", shortcut: "a" },
 ];
 
-/** The tools, undo and redo, and the zoom, along the bottom of the canvas. */
+/** The question mark at the end of the toolbar, and the sheet of shortcuts it opens. The `?` key opens it too. */
+function Help() {
+  const open = useStore((state) => state.help);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => set({ help: false }), []);
+  return (
+    <>
+      <IconButton ref={button} size="large" icon={CircleQuestionMark} label="Shortcuts" shortcut="?" pressed={open} aria-haspopup="dialog" onClick={() => set({ help: !open })} />
+      <Popover open={open} onClose={close} anchor={button} label="Shortcuts" side="top" align="end" className="m-help">
+        {SHORTCUT_COLUMNS.map((groups) => (
+          <div key={groups.join()} className="m-help-column">
+            {groups.map((group) => (
+              <section key={group} aria-label={group}>
+                <h3 className="m-help-title">{group}</h3>
+                <dl>
+                  {shortcutsIn(group).map((shortcut) => (
+                    <div key={shortcut.label} className="m-help-row">
+                      <dt>{shortcut.label}</dt>
+                      <dd>
+                        {shortcut.keys.split(",").map((keys) => (
+                          <Kbd key={keys} shortcut={keys} />
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        ))}
+      </Popover>
+    </>
+  );
+}
+
+/** The tools, undo and redo, the zoom and the shortcuts, along the bottom of the canvas. */
 export function Toolbar() {
   const tool = useStore((state) => state.tool);
   const canUndo = useStore((state) => state.canUndo);
@@ -53,6 +90,8 @@ export function Toolbar() {
         <MenuItem onSelect={() => zoomTo(2)}>Zoom to 200%</MenuItem>
       </Menu>
       <IconButton size="large" icon={Plus} label="Zoom in" shortcut="mod+=" onClick={() => zoomStep(1)} />
+      <Separator direction="vertical" />
+      <Help />
     </div>
   );
 }

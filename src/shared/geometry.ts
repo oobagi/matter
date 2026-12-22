@@ -172,6 +172,36 @@ export function arrowEnds(from: Rect, to: Rect, gap = 6): { start: Point; end: P
   return pointsTheSameWay ? { start, end } : undefined;
 }
 
+/**
+ * The two ends of an arrow whose ends are each a box it is attached to or a
+ * point it was left at. A box end stops at the edge of the box, `gap` short of
+ * it. Nothing when there is no line to draw: a point inside the box at the
+ * other end, or two points in the same place.
+ */
+export function arrowLine(from: Rect | Point, to: Rect | Point, gap = 6): { start: Point; end: Point } | undefined {
+  const fromBox = "w" in from;
+  const toBox = "w" in to;
+  if (fromBox && toBox) return arrowEnds(from, to, gap);
+  const around = (rect: Rect): Rect => ({ x: rect.x - gap, y: rect.y - gap, w: rect.w + gap * 2, h: rect.h + gap * 2 });
+  if (fromBox) return hasPoint(around(from), to) ? undefined : { start: edgePoint(from, to, gap), end: to };
+  if (toBox) return hasPoint(around(to), from) ? undefined : { start: from, end: edgePoint(to, from, gap) };
+  return from.x === to.x && from.y === to.y ? undefined : { start: from, end: to };
+}
+
+/** True when the line from `a` to `b` touches `rect`. */
+export function lineTouches(rect: Rect, a: Point, b: Point): boolean {
+  if (hasPoint(rect, a) || hasPoint(rect, b)) return true;
+  const corners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const cross = (p: Point, q: Point) => side(a, b, p) !== side(a, b, q) && side(p, q, a) !== side(p, q, b);
+  return corners.some((corner, index) => cross(corner, corners[(index + 1) % 4] as Point));
+}
+
 export function round(rect: Rect): Rect {
   return { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };
 }

@@ -145,7 +145,7 @@ export function freeArea(): Rect {
 export function revealSelection(): void {
   const { items, selection, camera, panels } = get();
   if (!panels.right || selection.length === 0) return;
-  const bounds = boundsOfAll(items.filter((item) => selection.includes(item.id)), measure);
+  const bounds = boundsOfAll(items.filter((item) => selection.includes(item.id)), measure, items);
   if (!bounds) return;
   const area = freeArea();
   const right = (bounds.x + bounds.w) * camera.z + camera.x;

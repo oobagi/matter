@@ -1,10 +1,11 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, newId, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
-import { clampZoom, toWorld, zoomAt, type Point } from "../../shared/geometry.ts";
+import { clampZoom, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
+import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
-import { boundsOf, boundsOfAll, cloneItems, copyable, removeItems, reorder } from "./items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -76,13 +77,29 @@ function lastNoteColor() {
   return get().items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color;
 }
 
-export function addArrow(from: string, to: string): void {
-  if (from === to) return;
-  const exists = get().items.some((item) => item.type === "arrow" && item.from === from && item.to === to);
+/** Draw an arrow. Each end is an item it attaches to or a point it is left at. */
+export function addArrow(from: ArrowEnd, to: ArrowEnd): void {
+  const { items } = get();
+  // No line to draw: both ends on one item, or too close to tell apart.
+  if (sameEnd(from, to) || !arrowPath({ from, to }, boxFinder(items), measure)) return;
+  const exists = items.some((item) => item.type === "arrow" && sameEnd(item.from, from) && sameEnd(item.to, to));
   if (exists) return;
   const id = newId("arrow", ids());
   change((list) => [...list, { id, type: "arrow", from, to }]);
   set({ selection: [id], tool: "select" });
+}
+
+/**
+ * Where something new of `size` goes when nobody said where: the middle of
+ * the view, or beside what is already there when the middle is taken.
+ */
+export function freeSpot(size: Size, alsoTaken: readonly BoxItem[] = []): Point {
+  const { items } = get();
+  return placeNew(
+    size,
+    viewCenter(),
+    [...items.filter(isBox), ...alsoTaken].map((item) => boundsOf(item, measure)),
+  );
 }
 
 /** Put a component on the board. A state's own width, when it names one, is where it starts. */
@@ -109,13 +126,23 @@ export function duplicateSelection(): void {
   const copies = cloneItems(copyable(items, new Set(selection)), ids(), 24, 24);
   if (copies.length === 0) return;
   change((list) => [...list, ...copies]);
-  set({ selection: copies.filter(isBox).map((item) => item.id) });
+  set({ selection: copies.map((item) => item.id) });
 }
 
 export function nudge(dx: number, dy: number): void {
   const { selection } = get();
   if (selection.length === 0) return;
-  patchItems(selection, (item) => (isBox(item) ? { ...item, x: item.x + dx, y: item.y + dy } : item), "nudge");
+  change((list) => moveBy(list, list, new Set(selection), dx, dy), { merge: "nudge" });
+}
+
+export function align(to: AlignTo): void {
+  if (selectedBoxes().length < 2) return;
+  change((list) => alignItems(list, new Set(get().selection), to, measure));
+}
+
+export function distribute(axis: "x" | "y"): void {
+  if (selectedBoxes().length < 3) return;
+  change((list) => distributeItems(list, new Set(get().selection), axis, measure));
 }
 
 export function bringTo(where: "front" | "back"): void {
@@ -155,7 +182,7 @@ export function pasteText(text: string, at?: Point): void {
   const dy = bounds && (at || !stillThere) ? target.y - (bounds.y + bounds.h / 2) : 24;
   const copies = cloneItems(copied, ids(), dx, dy);
   change((list) => [...list, ...copies]);
-  set({ selection: copies.filter(isBox).map((item) => item.id), editing: null });
+  set({ selection: copies.map((item) => item.id), editing: null });
 }
 
 const WEB_PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"]);
@@ -207,7 +234,8 @@ export async function addImages(files: readonly Blob[], at?: Point): Promise<voi
       const src = await api.upload(read.bytes, read.converted ? `${given.replace(/\.[^.]*$/, "")}.png` : given);
       const w = Math.min(read.w, 480);
       const h = Math.round((read.h / read.w) * w);
-      added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", x: Math.round(at ? x : x - w / 2), y: Math.round(at ? start.y : start.y - h / 2), w, h, src });
+      const spot = at ? { x: Math.round(x), y: Math.round(start.y) } : freeSpot({ w, h }, added);
+      added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", ...spot, w, h, src });
       x += w + 24;
     } catch (error) {
       toast(`Could not add ${given}: ${error instanceof Error ? error.message : String(error)}`);
@@ -232,7 +260,7 @@ export function zoomStep(direction: 1 | -1): void {
 export function zoomToSelection(): void {
   const { items, selection } = get();
   const chosen = items.filter((item) => selection.includes(item.id));
-  const bounds = boundsOfAll(chosen, measure);
+  const bounds = boundsOfAll(chosen, measure, items);
   if (bounds) zoomToFit(bounds);
 }
 

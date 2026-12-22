@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, cloneItems, copyable, handlesFor, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, withCarried } from "../src/client/app/items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, handlesFor, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried } from "../src/client/app/items.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 
 const none = () => undefined;
@@ -93,5 +93,100 @@ describe("removing and copying", () => {
   it("brings to the front and sends to the back", () => {
     expect(reorder(items, new Set(["a"]), "front").at(-1)?.id).toBe("a");
     expect(reorder(items, new Set(["c"]), "back")[0]?.id).toBe("c");
+  });
+});
+
+describe("arrows with loose ends", () => {
+  const items: Item[] = [
+    section,
+    note("a", 50, 50),
+    note("far", 900, 900),
+    { id: "inside", type: "arrow", from: { x: 300, y: 300 }, to: { x: 400, y: 420 } },
+    { id: "tied", type: "arrow", from: "a", to: { x: 300, y: 100 } },
+    { id: "leaving", type: "arrow", from: { x: 300, y: 300 }, to: { x: 800, y: 800 } },
+    { id: "joined", type: "arrow", from: "a", to: "far" },
+  ];
+
+  it("draws from the edge of an item to a point", () => {
+    expect(arrowPath({ from: "a", to: { x: 300, y: 100 } }, boxFinder(items), none)).toEqual({ start: { x: 158, y: 100 }, end: { x: 300, y: 100 } });
+    expect(arrowPath({ from: "gone", to: { x: 300, y: 100 } }, boxFinder(items), none)).toBeUndefined();
+  });
+
+  it("go along with a section when every end does", () => {
+    expect([...withCarried(items, ["s"], none)].toSorted()).toEqual(["a", "inside", "s", "tied"]);
+    // Nothing is carried by something that holds nothing.
+    expect([...withCarried(items, ["a"], none)]).toEqual(["a"]);
+  });
+
+  it("move their loose ends, and leave an attached end to its item", () => {
+    const moved = moveBy(items, items, new Set(["inside", "tied"]), 10, -20);
+    expect(moved.find((item) => item.id === "inside")).toMatchObject({ from: { x: 310, y: 280 }, to: { x: 410, y: 400 } });
+    expect(moved.find((item) => item.id === "tied")).toMatchObject({ from: "a", to: { x: 310, y: 80 } });
+    expect(moved.find((item) => item.id === "leaving")).toBe(items[5]);
+  });
+
+  it("are copied with their points moved, and only with what they are attached to", () => {
+    const taken = new Set(items.map((item) => item.id));
+    const alone = cloneItems(copyable(items, new Set(["inside"])), taken, 24, 24);
+    expect(alone).toHaveLength(1);
+    expect(alone[0]).toMatchObject({ type: "arrow", from: { x: 324, y: 324 }, to: { x: 424, y: 444 } });
+    // Its item was not copied, so there is nothing for the copy to hold on to.
+    expect(cloneItems(copyable(items, new Set(["tied"])), taken, 24, 24)).toEqual([]);
+    const both = cloneItems(copyable(items, new Set(["a", "tied"])), taken, 24, 24);
+    expect(both[1]).toMatchObject({ type: "arrow", from: both[0]?.id, to: { x: 324, y: 124 } });
+  });
+
+  it("go when the item they are attached to goes, and stay when a loose end is all they have", () => {
+    expect(removeItems(items, new Set(["a"])).map((item) => item.id)).toEqual(["s", "far", "inside", "leaving"]);
+  });
+
+  it("count toward the box around a selection", () => {
+    expect(boundsOfAll([items[3] as Item], none, items)).toEqual({ x: 300, y: 300, w: 100, h: 120 });
+    expect(boundsOfAll([items[4] as Item], none, items)).toEqual({ x: 158, y: 100, w: 142, h: 0 });
+  });
+});
+
+describe("resizing starts", () => {
+  it("from one item's own box and limits, or a group's box with its shape kept", () => {
+    const items: Item[] = [note("a", 0, 0), note("b", 300, 0), { id: "i", type: "image", x: 0, y: 500, w: 200, h: 100, src: "a.png" }];
+    expect(resizeStart(items, ["a"], none)).toEqual({ from: { x: 0, y: 0, w: 100, h: 100 }, options: { minW: 80, minH: 48, keepAspect: false } });
+    expect(resizeStart(items, ["i"], none)?.options.keepAspect).toBe(true);
+    expect(resizeStart(items, ["a", "b"], none)).toEqual({ from: { x: 0, y: 0, w: 400, h: 100 }, options: { minW: 24, minH: 24, keepAspect: true } });
+    expect(resizeStart(items, ["gone"], none)).toBeUndefined();
+  });
+});
+
+describe("aligning and spacing", () => {
+  const items: Item[] = [note("a", 0, 0), note("b", 150, 40), note("c", 700, 300), note("other", 2000, 2000)];
+  const ids = new Set(["a", "b", "c"]);
+  const at = (list: Item[], id: string) => {
+    const item = list.find((candidate) => candidate.id === id) as BoxItem;
+    return [item.x, item.y];
+  };
+
+  it("lines the chosen up on an edge or the middle of the box around them", () => {
+    expect(alignItems(items, ids, "left", none).map((item) => (item as BoxItem).x)).toEqual([0, 0, 0, 2000]);
+    expect(alignItems(items, ids, "right", none).map((item) => (item as BoxItem).x)).toEqual([700, 700, 700, 2000]);
+    expect(alignItems(items, ids, "center", none).map((item) => (item as BoxItem).x)).toEqual([350, 350, 350, 2000]);
+    expect(alignItems(items, ids, "top", none).map((item) => (item as BoxItem).y)).toEqual([0, 0, 0, 2000]);
+    expect(alignItems(items, ids, "middle", none).map((item) => (item as BoxItem).y)).toEqual([150, 150, 150, 2000]);
+    expect(alignItems(items, ids, "bottom", none).map((item) => (item as BoxItem).y)).toEqual([300, 300, 300, 2000]);
+  });
+
+  it("spaces three or more evenly and keeps the outer two in place", () => {
+    const across = distributeItems(items, ids, "x", none);
+    expect([at(across, "a"), at(across, "b"), at(across, "c")]).toEqual([[0, 0], [350, 40], [700, 300]]);
+    const down = distributeItems(items, ids, "y", none);
+    expect([at(down, "a"), at(down, "b"), at(down, "c")]).toEqual([[0, 0], [150, 150], [700, 300]]);
+    // Two have nothing between them to space.
+    expect(distributeItems(items, new Set(["a", "b"]), "x", none)).toEqual(items);
+  });
+
+  it("brings along what a section holds", () => {
+    const board: Item[] = [{ ...section, x: 1000, w: 300, h: 300 } as Item, note("held", 1050, 50), note("lone", 0, 400)];
+    const aligned = alignItems(board, new Set(["s", "lone"]), "left", none);
+    expect(at(aligned, "s")).toEqual([0, 0]);
+    expect(at(aligned, "held")).toEqual([50, 50]);
+    expect(at(aligned, "lone")).toEqual([0, 400]);
   });
 });

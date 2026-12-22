@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { Ellipsis, PanelLeft, PanelLeftClose, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
 import { toWorld } from "../../shared/geometry.ts";
-import { addComponent, togglePanel, viewCenter } from "../app/actions.ts";
+import { addComponent, freeSpot, togglePanel } from "../app/actions.ts";
 import { createBoard, deleteBoard, openBoard, renameBoard } from "../app/board.ts";
 import { get, set, useStore } from "../app/store.ts";
 import { Collapsed, EmptyState, GroupLabel, IconButton, ListRow, Menu, MenuItem, Panel, PanelSection, TextField } from "../ui/index.ts";
@@ -71,10 +71,8 @@ function ComponentRow({ definition }: { definition: DefinitionInfo }) {
     if (!start) return;
     set({ dragging: null });
     if (!start.dragging) {
-      // A click puts it in the middle of the view, a step along from the last one so they do not stack.
-      const center = viewCenter();
-      const count = get().items.filter((item) => item.type === "component").length % 8;
-      return addComponent(definition, { x: center.x - 60 + count * 16, y: center.y - 20 + count * 16 });
+      // A click puts it in the middle of the view, or beside what is already there. Its real size is not known until it is drawn.
+      return addComponent(definition, freeSpot({ w: definition.width ?? 240, h: 80 }));
     }
     const root = event.currentTarget.getRootNode() as ShadowRoot;
     const under = root.elementFromPoint(event.clientX, event.clientY);

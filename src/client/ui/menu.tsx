@@ -71,6 +71,49 @@ export function Menu({ trigger, side = "bottom", align = "start", children }: Me
   );
 }
 
+interface PopoverProps {
+  open: boolean;
+  onClose: () => void;
+  /** The button it opens from. A press on it is left to the button. */
+  anchor: RefObject<HTMLElement | null>;
+  label: string;
+  side?: Side;
+  align?: Align;
+  className?: string;
+  children: ReactNode;
+}
+
+/** A box of anything that opens from a button, and closes on Escape or a press elsewhere. */
+export function Popover({ open, onClose, anchor, label, side = "top", align = "center", className, children }: PopoverProps) {
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const path = event.composedPath();
+      if (box.current && !path.includes(box.current) && anchor.current && !path.includes(anchor.current)) onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, onClose, anchor]);
+
+  if (!open) return null;
+  return (
+    <Floating anchor={anchor} side={side} align={align} gap={10} className={`m-ui m-surface m-popover${className ? ` ${className}` : ""}`} role="dialog" label={label} ref={box}>
+      {children}
+    </Floating>
+  );
+}
+
 interface MenuItemProps {
   onSelect: () => void;
   icon?: LucideIcon;

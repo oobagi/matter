@@ -70,11 +70,14 @@ export interface ComponentItem extends Placed {
   h?: number;
 }
 
+/** One end of an arrow: the id of the item it is attached to, or a point on the board it was left at. */
+export type ArrowEnd = string | { x: number; y: number };
+
 export interface ArrowItem {
   id: string;
   type: "arrow";
-  from: string;
-  to: string;
+  from: ArrowEnd;
+  to: ArrowEnd;
 }
 
 export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem;
@@ -87,18 +90,12 @@ export interface Board {
   items: Item[];
 }
 
-export const FRAME_SIZES = [
-  { label: "Desktop", w: 1440, h: 900 },
-  { label: "Tablet", w: 834, h: 1194 },
-  { label: "Phone", w: 390, h: 844 },
-] as const;
-
 export const DEFAULTS = {
   note: { w: 220, h: 220, color: "yellow" as NoteColor },
   text: { size: "medium" as TextSize },
   image: { w: 360 },
   section: { w: 640, h: 420, color: "gray" as NoteColor },
-  frame: { w: FRAME_SIZES[0].w, h: FRAME_SIZES[0].h },
+  frame: { w: 1440, h: 900 },
 };
 
 export function isBox(item: Item): item is BoxItem {
@@ -146,6 +143,15 @@ function oneOf<T extends string>(value: unknown, options: readonly T[], fallback
   return options.includes(value as T) ? (value as T) : fallback;
 }
 
+function arrowEnd(value: unknown): ArrowEnd | undefined {
+  if (typeof value === "string") return value || undefined;
+  if (!value || typeof value !== "object") return undefined;
+  const point = value as Record<string, unknown>;
+  const x = num(point.x);
+  const y = num(point.y);
+  return x !== undefined && y !== undefined ? { x, y } : undefined;
+}
+
 function readItem(raw: Record<string, unknown>, id: string): Item | string {
   const x = num(raw.x) ?? 0;
   const y = num(raw.y) ?? 0;
@@ -173,9 +179,9 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       return { id, type: "component", x, y, ...(w ? { w } : {}), ...(h ? { h } : {}), component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}) };
     }
     case "arrow": {
-      const from = str(raw.from);
-      const to = str(raw.to);
-      if (!from || !to) return "an arrow needs `from` and `to` item ids";
+      const from = arrowEnd(raw.from);
+      const to = arrowEnd(raw.to);
+      if (!from || !to) return "an arrow needs `from` and `to`, each the id of an item or a point with `x` and `y`";
       return { id, type: "arrow", from, to };
     }
     default:
@@ -231,8 +237,8 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
 
   const kept = items.filter((item) => {
     if (item.type !== "arrow") return true;
-    const ok = item.from !== item.to && isBoxId(items, item.from) && isBoxId(items, item.to);
-    if (!ok) problems.push(`Arrow "${item.id}" was skipped: it must join two other items.`);
+    const ok = !sameEnd(item.from, item.to) && isPlace(items, item.from) && isPlace(items, item.to);
+    if (!ok) problems.push(`Arrow "${item.id}" was skipped: each end must be an item on the board or a point, and the two must differ.`);
     return ok;
   });
 
@@ -240,8 +246,14 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
   return { board: { version: BOARD_VERSION, name, items: kept }, problems };
 }
 
-function isBoxId(items: Item[], id: string): boolean {
-  return items.some((item) => item.id === id && item.type !== "arrow");
+/** True when two ends are the same item, or the same point. */
+export function sameEnd(a: ArrowEnd, b: ArrowEnd): boolean {
+  if (typeof a === "string" || typeof b === "string") return a === b;
+  return a.x === b.x && a.y === b.y;
+}
+
+function isPlace(items: Item[], end: ArrowEnd): boolean {
+  return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
 }
 
 const KEY_ORDER = ["id", "type", "x", "y", "w", "h", "from", "to", "color", "size", "title", "src", "component", "state", "values", "text"];
