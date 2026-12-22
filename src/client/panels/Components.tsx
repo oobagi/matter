@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Search } from "lucide-react";
 import type { InstanceHandle } from "../../shared/bridge.ts";
-import type { DefinitionInfo } from "../../shared/definitions.ts";
+import type { Theme } from "../../shared/config.ts";
+import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { fitScale, toWorld } from "../../shared/geometry.ts";
 import { addComponent, freeSpot } from "../app/actions.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
+import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
 import { get, set, useStore } from "../app/store.ts";
+import { boardTheme } from "../app/themes.ts";
 import { EmptyState, GroupLabel, TextField, Tile, Tiles } from "../ui/index.ts";
 
 /** How far a press on a tile travels before it becomes a drag. */
@@ -19,14 +22,12 @@ const SMALLEST_WHOLE = 0.34;
 const CROPPED_SCALE = 0.4;
 /** A component wider than this gets a whole row. */
 const WIDE_FROM = 200;
-/** How the project's side of a picture is laid out. The same as on the canvas, less the full size: here it takes the size it wants. */
-const PICTURE_STYLE = "display:flex;align-items:center;justify-content:center;box-sizing:border-box;position:relative;transform:translate(0)";
 
-/** The state a component starts in, and the width that state asks for: what a click on its tile puts on the board. */
-function firstLook(definition: DefinitionInfo): { state: string | undefined; width: number | undefined } {
-  const state = definition.live ? undefined : definition.states[0]?.label;
-  const width = definition.states.find((candidate) => candidate.label === state)?.width ?? (state === undefined ? definition.width : undefined);
-  return { state, width };
+/** The state a component starts in, and the size that state asks for: what a click on its tile puts on the board. */
+function firstLook(definition: DefinitionInfo): { state: string | undefined; width: number | undefined; height: number | undefined } {
+  const state = firstState(definition);
+  const { width, height } = startSize(definition, state);
+  return { state, width, height };
 }
 
 /**
@@ -61,6 +62,8 @@ interface PictureProps {
   definition: DefinitionInfo;
   host: HTMLElement;
   page: PageStyle;
+  /** The board's theme, which the tiles are shown in too. */
+  theme: Theme | undefined;
 }
 
 /**
@@ -68,12 +71,19 @@ interface PictureProps {
  * one on the canvas is: by the project's React, into an element in the page,
  * shown here through a slot. It is never in use, so it is always `inert`.
  */
-function Picture({ definition, host, page }: PictureProps) {
+function Picture({ definition, host, page, theme }: PictureProps) {
   const stage = useRef<HTMLSpanElement>(null);
+  const instance = useRef<HTMLDivElement>(undefined);
+  const handle = useRef<InstanceHandle>(undefined);
   const [seen, setSeen] = useState(false);
   const [fit, setFit] = useState<Fit>();
   const slot = `matter-tile-${definition.id}`;
-  const { state, width } = firstLook(definition);
+  const { state, width, height } = firstLook(definition);
+  const props = useMemo(() => ({ component: definition.id, ...(state === undefined ? {} : { state }), ...(theme ? { theme } : {}) }), [definition.id, state, theme]);
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  }, [props]);
 
   // Drawn once it has been scrolled near: a long list does not start every component at once.
   useEffect(() => {
@@ -90,14 +100,26 @@ function Picture({ definition, host, page }: PictureProps) {
     const element = document.createElement("div");
     element.slot = slot;
     element.inert = true;
-    element.style.cssText = `${PICTURE_STYLE};width:${width ? `${width}px` : "max-content"}`;
+    // The size its definition asks for, or else its own. One that takes the room it is given gets the width it would start at on a board.
+    const filled = width === undefined && knownToFill(definition.id, state);
+    element.style.cssText = `${INSTANCE_LAYOUT};width:${width || filled ? `${width ?? FILL_WIDTH}px` : "max-content"}${height ? `;height:${height}px` : ""}`;
+    element.className = latest.current.theme?.class ?? "";
+    instance.current = element;
     host.append(element);
-    let handle: InstanceHandle | undefined;
     const stopWaiting = whenRuntime(() => {
-      handle = getRuntime()?.mount(element, { component: definition.id, ...(state === undefined ? {} : { state }) }, { onChange: () => {}, onStatus: () => {} });
+      handle.current = getRuntime()?.mount(element, latest.current, { onChange: () => {}, onStatus: () => {} });
     });
+    let looked = width !== undefined || filled !== undefined;
     // Its size is its own, whatever it is shrunk to, so reading it does not feed the shrinking.
     const measure = () => {
+      if (!looked) {
+        const fills = fillsWidth(element, element);
+        if (fills !== undefined) {
+          looked = true;
+          rememberFill(definition.id, state, fills);
+          if (fills) element.style.width = `${FILL_WIDTH}px`;
+        }
+      }
       const size = { w: element.offsetWidth, h: element.offsetHeight };
       if (size.w === 0 || size.h === 0) return;
       const room = { w: box.clientWidth - 2 * PICTURE_PADDING, h: box.clientHeight - 2 * PICTURE_PADDING };
@@ -112,10 +134,17 @@ function Picture({ definition, host, page }: PictureProps) {
     return () => {
       observer.disconnect();
       stopWaiting();
-      handle?.unmount();
+      handle.current?.unmount();
+      handle.current = undefined;
+      instance.current = undefined;
       element.remove();
     };
-  }, [seen, host, slot, definition.id, state, width]);
+  }, [seen, host, slot, definition.id, state, width, height]);
+
+  useEffect(() => {
+    handle.current?.update(props);
+    if (instance.current) instance.current.className = props.theme?.class ?? "";
+  }, [props]);
 
   useLayoutEffect(() => {
     const element = stage.current;
@@ -130,7 +159,7 @@ function Picture({ definition, host, page }: PictureProps) {
   );
 }
 
-function ComponentTile({ definition, host, page }: PictureProps) {
+function ComponentTile({ definition, host, page, theme }: PictureProps) {
   const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -152,7 +181,8 @@ function ComponentTile({ definition, host, page }: PictureProps) {
     set({ dragging: null });
     if (!start.dragging) {
       // A click puts it in the middle of the view, or beside what is already there. Its real size is not known until it is drawn.
-      return addComponent(definition, freeSpot({ w: definition.width ?? 240, h: 80 }));
+      const { state, width, height } = firstLook(definition);
+      return addComponent(definition, freeSpot({ w: width ?? (knownToFill(definition.id, state) ? FILL_WIDTH : 240), h: height ?? 80 }));
     }
     const root = event.currentTarget.getRootNode() as ShadowRoot;
     const canvas = root.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".m-canvas");
@@ -163,7 +193,7 @@ function ComponentTile({ definition, host, page }: PictureProps) {
 
   return (
     <Tile label={definition.name} grab wide={isWide(definition)} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => ((press.current = undefined), set({ dragging: null }))}>
-      <Picture definition={definition} host={host} page={page} />
+      <Picture definition={definition} host={host} page={page} theme={theme} />
     </Tile>
   );
 }
@@ -172,6 +202,7 @@ function ComponentTile({ definition, host, page }: PictureProps) {
 export function Components({ host }: { host: HTMLElement }) {
   const info = useStore((state) => state.info);
   const runtime = useStore((state) => state.runtime);
+  const theme = useStore((state) => boardTheme(state.info?.themes ?? [], state.theme));
   const [query, setQuery] = useState("");
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
@@ -198,7 +229,7 @@ export function Components({ host }: { host: HTMLElement }) {
           <GroupLabel>{group}</GroupLabel>
           <Tiles>
             {definitions.map((definition) => (
-              <ComponentTile key={definition.id} definition={definition} host={host} page={page} />
+              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} />
             ))}
           </Tiles>
         </div>

@@ -5,20 +5,32 @@ import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
+import { loadTokens, TOKENS_WIDTH } from "./tokens.ts";
 import { get, measure, set, toast } from "./store.ts";
 
 const SAVE_DELAY_MS = 300;
-const history = new History<Item[]>();
+/** What undo brings back: the items, and the theme the board was in. */
+interface Snapshot {
+  items: Item[];
+  theme: string | null;
+}
+
+const history = new History<Snapshot>();
 
 /** The text the board's file holds, as far as Matter knows. */
 let savedText = "";
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-/** The items from before a drag, kept until the drag ends so the whole drag is one undo step. */
-let gesture: Item[] | undefined;
+/** The board from before a drag, kept until the drag ends so the whole drag is one undo step. */
+let gesture: Snapshot | undefined;
+
+function snapshot(): Snapshot {
+  const { items, theme } = get();
+  return { items, theme };
+}
 
 function currentText(): string {
-  const { name, items } = get();
-  return serializeBoard({ version: BOARD_VERSION, name, items });
+  const { name, items, theme } = get();
+  return serializeBoard({ version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items });
 }
 
 function syncHistory(): void {
@@ -37,7 +49,7 @@ export function change(next: Item[] | ((items: Item[]) => Item[]), options: Chan
   const before = get().items;
   const after = typeof next === "function" ? next(before) : next;
   if (after === before) return;
-  if (options.record !== false && !gesture) history.record(before, options.merge);
+  if (options.record !== false && !gesture) history.record(snapshot(), options.merge);
   const ids = new Set(after.map((item) => item.id));
   const selection = get().selection.filter((id) => ids.has(id));
   set({ items: after, selection: selection.length === get().selection.length ? get().selection : selection });
@@ -47,13 +59,13 @@ export function change(next: Item[] | ((items: Item[]) => Item[]), options: Chan
 
 /** Start a drag: changes until `endGesture` are one undo step. */
 export function beginGesture(): void {
-  gesture ??= get().items;
+  gesture ??= snapshot();
 }
 
 export function endGesture(): void {
   const before = gesture;
   gesture = undefined;
-  if (before && before !== get().items) history.record(before);
+  if (before && before.items !== get().items) history.record(before);
   history.seal();
   syncHistory();
 }
@@ -63,20 +75,30 @@ export function sealHistory(): void {
   history.seal();
 }
 
-function restore(items: Item[] | undefined): void {
-  if (!items) return;
-  const ids = new Set(items.map((item) => item.id));
-  set({ items, selection: get().selection.filter((id) => ids.has(id)), editing: null });
+function restore(before: Snapshot | undefined): void {
+  if (!before) return;
+  const ids = new Set(before.items.map((item) => item.id));
+  set({ items: before.items, theme: before.theme, selection: get().selection.filter((id) => ids.has(id)), editing: null });
   syncHistory();
   scheduleSave();
 }
 
 export function undo(): void {
-  restore(history.undo(get().items));
+  restore(history.undo(snapshot()));
 }
 
 export function redo(): void {
-  restore(history.redo(get().items));
+  restore(history.redo(snapshot()));
+}
+
+/** Show the board in another of the project's themes. It is saved with the board, and can be undone. */
+export function setBoardTheme(theme: string): void {
+  if (theme === get().theme) return;
+  history.record(snapshot());
+  history.seal();
+  set({ theme });
+  syncHistory();
+  scheduleSave();
 }
 
 function scheduleSave(): void {
@@ -135,9 +157,9 @@ export function lastBoard(): string | undefined {
 
 /** The part of the canvas the panels and the toolbar leave free. */
 export function freeArea(): Rect {
-  const { viewport, panels, selection } = get();
+  const { viewport, panels, selection, tokens } = get();
   const left = panels.left ? 272 : 0;
-  const right = panels.right && selection.length > 0 ? 280 : 0;
+  const right = tokens.open ? TOKENS_WIDTH + 24 : panels.right && selection.length > 0 ? 280 : 0;
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
 
@@ -169,10 +191,10 @@ export function zoomToFit(bounds?: Rect): void {
   rememberCamera();
 }
 
-function show(name: string, items: Item[], id: string): void {
+function show(name: string, items: Item[], id: string, theme: string | null = null): void {
   history.clear();
   gesture = undefined;
-  set({ boardId: id, name, items, selection: [], editing: null, canUndo: false, canRedo: false });
+  set({ boardId: id, name, theme, items, selection: [], editing: null, canUndo: false, canRedo: false });
   const url = new URL(location.href);
   url.searchParams.set("board", id);
   window.history.replaceState(null, "", url);
@@ -195,7 +217,7 @@ export async function openBoard(id: string): Promise<void> {
   try {
     const { board, problems } = parseBoard(text, fallback);
     savedText = text;
-    show(board.name, board.items, id);
+    show(board.name, board.items, id, board.theme ?? null);
     if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);
   } catch {
     savedText = serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] });
@@ -265,6 +287,10 @@ export function onServerEvent(event: ServerEvent): void {
     location.reload();
     return;
   }
+  if (event.type === "tokens") {
+    void loadTokens();
+    return;
+  }
   if (event.type === "boards") {
     const { boardId, name } = get();
     // A board that has no file yet is still a board.
@@ -278,11 +304,11 @@ export function onServerEvent(event: ServerEvent): void {
     savedText = event.text;
     if (serializeBoard(board) === currentText()) return;
     // An edit made in the file is one more step, so it can be undone like any other.
-    history.record(get().items);
+    history.record(snapshot());
     history.seal();
     const ids = new Set(board.items.map((item) => item.id));
     const { selection, editing } = get();
-    set({ name: board.name, items: board.items, selection: selection.filter((id) => ids.has(id)), editing: editing && ids.has(editing) ? editing : null });
+    set({ name: board.name, theme: board.theme ?? null, items: board.items, selection: selection.filter((id) => ids.has(id)), editing: editing && ids.has(editing) ? editing : null });
     document.title = `${board.name} · Matter`;
     syncHistory();
     if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);

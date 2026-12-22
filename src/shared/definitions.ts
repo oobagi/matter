@@ -22,8 +22,10 @@ export interface State {
    * or `show-focus`; the project's CSS decides what that means.
    */
   show?: "hover" | "active" | "focus";
-  /** How wide it starts on the canvas, in pixels. Left out, it takes the width it wants. */
+  /** How wide it starts on the canvas, in pixels. Left out, Matter measures it. */
   width?: number;
+  /** How tall it starts, in pixels. Left out, it is as tall as it draws. */
+  height?: number;
   /** Shorthand for a width: true is 720, "half" is 384. */
   wide?: boolean | "half";
 }
@@ -42,8 +44,16 @@ export interface Definition {
   states?: readonly State[];
   /** Prop name to its type, in a few words. */
   props?: Record<string, string>;
-  /** How wide the live component starts on the canvas, in pixels. */
+  /** How wide the live component starts on the canvas, in pixels. Left out, Matter measures it. */
   width?: number;
+  /** How tall the live component starts, in pixels. Left out, it is as tall as it draws. */
+  height?: number;
+}
+
+/** The size a definition or a state asks to start at. A side left out is worked out from the component itself. */
+export interface StartSize {
+  width?: number;
+  height?: number;
 }
 
 /** What Matter's own UI knows about a definition: everything but the React parts. */
@@ -55,9 +65,10 @@ export interface DefinitionInfo {
   controls: Record<string, Control>;
   /** True when it has a `render`, so it can be live. */
   live: boolean;
-  states: { label: string; width?: number }[];
+  states: ({ label: string } & StartSize)[];
   props: Record<string, string>;
   width?: number;
+  height?: number;
 }
 
 export const DEFAULT_GROUP = "Components";
@@ -73,11 +84,14 @@ function isControl(value: unknown): value is Control {
   return control.type === "text" || control.type === "toggle" || control.type === "number";
 }
 
-function stateWidth(state: State): number | undefined {
-  if (typeof state.width === "number") return state.width;
-  if (state.wide === true) return 720;
-  if (state.wide === "half") return 384;
-  return undefined;
+function pixels(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function stateSize(state: State): StartSize {
+  const width = pixels(state.width) ?? (state.wide === true ? 720 : state.wide === "half" ? 384 : undefined);
+  const height = pixels(state.height);
+  return { ...(width ? { width } : {}), ...(height ? { height } : {}) };
 }
 
 export function isDefinition(value: unknown): value is Definition {
@@ -109,10 +123,9 @@ export function describe(definition: Definition): DefinitionInfo {
   }
   const states = (definition.states ?? [])
     .filter((state) => state && typeof state.label === "string")
-    .map((state) => {
-      const width = stateWidth(state);
-      return width ? { label: state.label, width } : { label: state.label };
-    });
+    .map((state) => ({ label: state.label, ...stateSize(state) }));
+  const width = pixels(definition.width);
+  const height = pixels(definition.height);
   return {
     id: definition.id ?? definitionId(definition.name),
     name: definition.name,
@@ -122,8 +135,24 @@ export function describe(definition: Definition): DefinitionInfo {
     live: typeof definition.render === "function",
     states,
     props: { ...definition.props },
-    ...(typeof definition.width === "number" ? { width: definition.width } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
   };
+}
+
+/**
+ * The size an instance starts at: its state's, or the definition's own when
+ * it is the live component. `state` is the label of a state, or undefined for live.
+ */
+export function startSize(definition: DefinitionInfo, state: string | undefined): StartSize {
+  if (state === undefined) return { ...(definition.width ? { width: definition.width } : {}), ...(definition.height ? { height: definition.height } : {}) };
+  const found = definition.states.find((candidate) => candidate.label === state);
+  return { ...(found?.width ? { width: found.width } : {}), ...(found?.height ? { height: found.height } : {}) };
+}
+
+/** The state a component shows when it is first put on a board: live when it can be, or else its first state. */
+export function firstState(definition: DefinitionInfo): string | undefined {
+  return definition.live ? undefined : definition.states[0]?.label;
 }
 
 /** A live component's starting values, with an item's own values on top. */

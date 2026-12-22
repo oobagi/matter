@@ -101,6 +101,45 @@ describe("serializeBoard", () => {
     expect(serializeBoard(again)).toBe(serializeBoard(board));
   });
 
+  it("writes the board's theme after its name, and a frame's or section's after its title", () => {
+    const themed: Board = {
+      version: 1,
+      name: "Sides",
+      theme: "Dark",
+      items: [
+        { id: "f", type: "frame", x: 0, y: 0, w: 300, h: 200, title: "Light side", theme: "Light" },
+        { id: "s", type: "section", x: 400, y: 0, w: 300, h: 200, title: "Same as board", color: "gray" },
+        { id: "c", type: "component", x: 10, y: 10, w: 480, h: 160, component: "composer" },
+      ],
+    };
+    const text = serializeBoard(themed);
+    expect(text).toBe(
+      [
+        "{",
+        '  "version": 1,',
+        '  "name": "Sides",',
+        '  "theme": "Dark",',
+        '  "items": [',
+        '    { "id": "f", "type": "frame", "x": 0, "y": 0, "w": 300, "h": 200, "title": "Light side", "theme": "Light" },',
+        '    { "id": "s", "type": "section", "x": 400, "y": 0, "w": 300, "h": 200, "color": "gray", "title": "Same as board" },',
+        '    { "id": "c", "type": "component", "x": 10, "y": 10, "w": 480, "h": 160, "component": "composer" }',
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const { board: again, problems } = parseBoard(text, "x");
+    expect(problems).toEqual([]);
+    expect(again).toEqual(themed);
+  });
+
+  it("reads no theme from a board, frame or section that names none, or names something that is not text", () => {
+    const { board: read } = parseBoard(`{ "theme": 7, "items": [{ "id": "f", "type": "frame", "theme": "" }, { "id": "n", "type": "note", "theme": "Dark" }] }`, "x");
+    expect(read.theme).toBeUndefined();
+    expect(read.items[0]).not.toHaveProperty("theme");
+    expect(read.items[1]).not.toHaveProperty("theme");
+  });
+
   it("writes an empty board", () => {
     expect(serializeBoard({ version: 1, name: "New", items: [] })).toBe('{\n  "version": 1,\n  "name": "New",\n  "items": []\n}\n');
   });

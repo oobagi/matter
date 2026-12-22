@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { MatterConfig } from "../shared/config.ts";
+import { readThemes, type MatterConfig, type Theme } from "../shared/config.ts";
 
 type Vite = typeof import("vite");
 
@@ -17,8 +17,16 @@ export interface LoadedConfig {
   setup: string[];
   wrapper?: string;
   exportName?: string;
+  themes: Theme[];
+  /** The token stylesheets: where each one is, and what Matter calls it, which is its path from the project. */
+  tokens: TokenSource[];
   /** Why the config could not be used, in plain words. */
   error?: string;
+}
+
+export interface TokenSource {
+  file: string;
+  path: string;
 }
 
 export function findConfig(root: string): string | undefined {
@@ -47,7 +55,7 @@ async function readConfig(vite: Vite, file: string, root: string): Promise<unkno
 
 export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig> {
   const file = findConfig(root);
-  const fallback: LoadedConfig = { dir: path.join(root, "matter"), setup: [] };
+  const fallback: LoadedConfig = { dir: path.join(root, "matter"), setup: [], themes: [], tokens: [] };
   if (!file) return fallback;
 
   let raw: unknown;
@@ -67,6 +75,8 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
     file,
     dir: path.resolve(configDir, typeof config.dir === "string" && config.dir ? config.dir : "matter"),
     setup: Array.isArray(config.setup) ? config.setup.filter((entry): entry is string => typeof entry === "string").map(address) : [],
+    themes: readThemes(config.themes),
+    tokens: tokenSources(config.tokens, configDir, root),
   };
   if (typeof config.components === "string" && config.components) {
     const target = path.resolve(configDir, config.components);
@@ -76,6 +86,18 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
   if (typeof config.wrapper === "string" && config.wrapper) loaded.wrapper = address(config.wrapper);
   if (typeof config.export === "string" && config.export) loaded.exportName = config.export;
   return loaded;
+}
+
+/** The stylesheets named in `tokens`, each once. Only a stylesheet can be one: Matter writes to these files. */
+function tokenSources(value: unknown, configDir: string, root: string): TokenSource[] {
+  const names = (Array.isArray(value) ? value : [value]).filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "");
+  const sources: TokenSource[] = [];
+  for (const name of names) {
+    const file = path.resolve(configDir, name);
+    if (!file.endsWith(".css") || sources.some((source) => source.file === file)) continue;
+    sources.push({ file, path: path.relative(root, file).split(path.sep).join("/") });
+  }
+  return sources;
 }
 
 /**

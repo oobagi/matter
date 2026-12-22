@@ -1,9 +1,10 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
-import { PATHS, type ProjectInfo, type ServerEvent } from "../shared/bridge.ts";
+import { PATHS, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
+import { applyTokenChanges } from "../shared/tokens.ts";
 import { entrySource, loadConfig, type LoadedConfig } from "./config.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
 import { BoardStore, imageType } from "./store.ts";
@@ -34,6 +35,8 @@ const STATIC_TYPES: Readonly<Record<string, string>> = {
 const MAX_UPLOAD = 40 * 1024 * 1024;
 /** A board file is read this long after it changes, so a writer that saves in pieces is done. */
 const SETTLE_MS = 40;
+/** The name the token stylesheets wait under. No board can have it. */
+const TOKENS_TIMER = "\u0000tokens";
 
 function pageHtml(project: string): string {
   const title = project.replace(/[<&]/g, "");
@@ -119,8 +122,30 @@ export function matterPlugin(options: MatterOptions): Plugin {
     project: options.project,
     components: Boolean(config.components),
     dir: path.relative(root, store.boardsDir).split(path.sep).join("/") || ".",
+    themes: config.themes,
+    tokens: config.tokens.map((source) => source.path),
     ...(config.error ? { configError: config.error } : {}),
   });
+
+  const readTokens = async (source: { file: string; path: string }): Promise<TokenFile> => {
+    try {
+      return { path: source.path, text: await readFile(source.file, "utf8") };
+    } catch {
+      return { path: source.path };
+    }
+  };
+
+  /** A token stylesheet changed on disk, by Matter's own save or anyone else's. */
+  const onTokenFile = () => {
+    clearTimeout(timers.get(TOKENS_TIMER));
+    timers.set(
+      TOKENS_TIMER,
+      setTimeout(() => {
+        timers.delete(TOKENS_TIMER);
+        broadcast({ type: "tokens" });
+      }, SETTLE_MS),
+    );
+  };
 
   /** A board file was added, changed or removed on disk. */
   const onBoardFile = (id: string) => {
@@ -183,6 +208,19 @@ export function matterPlugin(options: MatterOptions): Plugin {
         await store.remove(id);
         return send(response, 200, { ok: true });
       }
+    }
+
+    if (route === "tokens" && method === "GET") return send(response, 200, await Promise.all(config.tokens.map(readTokens)));
+    if (route === "tokens" && method === "PUT") {
+      const body = JSON.parse((await readBody(request, 1_000_000)).toString("utf8") || "{}") as { path?: unknown; changes?: unknown };
+      // Only a stylesheet the config names is ever written, and only the values in it.
+      const source = config.tokens.find((candidate) => candidate.path === body.path);
+      if (!source) return send(response, 404, "The config names no token stylesheet at that path.");
+      const changes = (Array.isArray(body.changes) ? body.changes : []).filter((change): change is TokenChange => typeof change?.key === "string" && typeof change?.value === "string");
+      const before = await readFile(source.file, "utf8");
+      const after = applyTokenChanges(before, changes);
+      if (after.text !== before) await writeFile(source.file, after.text, "utf8");
+      return send(response, 200, { path: source.path, text: after.text, missing: after.missing });
     }
 
     if (route === "assets" && method === "POST") {
@@ -259,16 +297,19 @@ export function matterPlugin(options: MatterOptions): Plugin {
     configureServer(server) {
       rebuildStylesOnAdd(server);
       server.watcher.add(store.dir);
+      server.watcher.add(config.tokens.map((source) => source.file));
 
       server.watcher.on("all", (_event, file) => {
         const id = store.boardIdOf(file);
         if (id) return onBoardFile(id);
+        if (config.tokens.some((source) => source.file === file)) return onTokenFile();
         if (file !== config.file) return;
         // The config changed: read it again and start the page over.
         void loadConfig(options.vite, root).then((next) => {
           config = next;
           store = new BoardStore(config.dir);
           server.watcher.add(store.dir);
+          server.watcher.add(config.tokens.map((source) => source.file));
           const entry = server.moduleGraph.getModuleById(PATHS.entry);
           if (entry) server.moduleGraph.invalidateModule(entry);
           broadcast({ type: "reload" });

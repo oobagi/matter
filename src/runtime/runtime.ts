@@ -3,9 +3,10 @@
  * Vite serves it, so `react` here is the project's copy, and the components it
  * draws get the project's CSS, fonts and plugins for free.
  */
-import { Component, createElement, type ComponentType, type ReactNode } from "react";
+import { Component, createElement, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot } from "../shared/bridge.ts";
+import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 
 interface Loaded {
@@ -13,7 +14,16 @@ interface Loaded {
   info: DefinitionInfo;
 }
 
-type Wrapper = ComponentType<{ children: ReactNode }>;
+/** What the project's wrapper is given: the component, the definition exactly as the project exported it, and the theme. */
+type Wrapper = ComponentType<{ children?: ReactNode; definition: Definition; theme: Theme | undefined }>;
+
+/**
+ * The box every component is drawn in: a row as large as the item on the
+ * board, with the component in the middle of it. A component that takes the
+ * room it is given (`width: 100%`, `flex: 1`, `height: 100%`) follows the box
+ * when it is resized; one with a size of its own keeps it.
+ */
+const BOX_STYLE: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", width: "100%", height: "100%", minWidth: 0, minHeight: 0 };
 
 let loaded = new Map<string, Loaded>();
 let wrapper: Wrapper | undefined;
@@ -114,7 +124,8 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
     else if (definition.render) node = createElement(Live, { definition, values: controlValues(info.controls, props.values), set: callbacks.onChange });
     else node = definition.states?.[0]?.node ?? null;
 
-    if (wrapper) node = createElement(wrapper, null, node);
+    node = createElement("div", { [BOX_ATTRIBUTE]: "", style: BOX_STYLE }, node);
+    if (wrapper) node = createElement(wrapper, { definition, theme: props.theme }, node);
     if (crashed) {
       crashed = false;
       attempt += 1;

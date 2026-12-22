@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 
 interface TextFieldProps {
@@ -64,6 +64,31 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
         onKeyDown={onKeyDown}
       />
     </label>
+  );
+}
+
+interface ColorFieldProps {
+  label: string;
+  /** The value as it is written, which can be typed over. */
+  value: string;
+  /** The color the value comes to, written any way CSS allows. It paints the swatch. */
+  color: string;
+  /** The same color as `#rrggbb`, which is where the picker starts. */
+  hex: string;
+  onChange: (value: string) => void;
+  /** A color chosen in the picker, as `#rrggbb`. Called again and again while it is dragged. */
+  onPick: (hex: string) => void;
+}
+
+/** A color: a swatch that opens the picker, and its value to type. */
+export function ColorField({ label, value, color, hex, onChange, onPick }: ColorFieldProps) {
+  return (
+    <span className="m-color-field">
+      <label className="m-color-swatch" style={{ "--m-swatch": color } as CSSProperties}>
+        <input type="color" aria-label={`Pick ${label}`} value={hex} onChange={(event) => onPick(event.target.value)} />
+      </label>
+      <TextField label={label} value={value} onChange={onChange} />
+    </span>
   );
 }
 

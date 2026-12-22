@@ -1,5 +1,6 @@
 /** Matter's side of the bridge to the project's components. */
 import { PATHS, RUNTIME_EVENT, RUNTIME_KEY, type MatterRuntime } from "../../shared/bridge.ts";
+import { forgetFills } from "./sizing.ts";
 import { get, set } from "./store.ts";
 
 let runtime: MatterRuntime | undefined;
@@ -23,7 +24,11 @@ function adopt(): void {
   const found = (window as unknown as Record<string, MatterRuntime | undefined>)[RUNTIME_KEY];
   if (!found || found === runtime) return;
   runtime = found;
-  const sync = () => set({ runtime: found.snapshot() });
+  const sync = () => {
+    // The definitions were read again, and any component may draw differently now.
+    forgetFills();
+    set({ runtime: found.snapshot() });
+  };
   found.subscribe(sync);
   sync();
   for (const callback of waiting) callback();

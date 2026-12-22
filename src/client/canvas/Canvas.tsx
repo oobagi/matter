@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import type { Theme } from "../../shared/config.ts";
 import { paintOrder } from "../app/items.ts";
-import { set, useStore } from "../app/store.ts";
+import { measure, set, useStore } from "../app/store.ts";
+import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
 import { ItemView } from "./items.tsx";
@@ -30,6 +32,8 @@ function Grid() {
   return <canvas ref={ref} className="m-grid" aria-hidden="true" />;
 }
 
+const NO_THEMES: readonly Theme[] = [];
+
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -40,6 +44,10 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
+  const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
+  const themeName = useStore((state) => state.theme);
+  // What a section or frame holds goes by sizes read from the screen, so each item's theme is asked for again when one changes.
+  useStore((state) => (themes.length > 0 ? state.measured : 0));
 
   useEffect(() => {
     const canvas = ref.current;
@@ -56,6 +64,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
 
   const chosen = useMemo(() => new Set(selection), [selection]);
   const ordered = useMemo(() => paintOrder(items), [items]);
+  const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
   // A sheet over the board takes the pointer for the tools that never touch an item. Interact has none: the components are what it is for.
@@ -66,7 +75,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
       <Grid />
       <div className="m-world" style={world}>
         {ordered.map((item) => (
-          <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} host={host} />
+          <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} host={host} theme={themeOf(item)} />
         ))}
         <Arrows items={items} selection={chosen} />
       </div>

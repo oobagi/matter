@@ -6,18 +6,23 @@ interface PanelProps {
   title: string;
   /** Buttons at the end of the header, such as the one that folds the panel away. */
   actions?: ReactNode;
+  /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
+  footer?: ReactNode;
+  /** In pixels, for a panel that needs more room than the usual 248. */
+  width?: number;
   children: ReactNode;
 }
 
 /** A panel that floats over one side of the canvas. */
-export function Panel({ side, title, actions, children }: PanelProps) {
+export function Panel({ side, title, actions, footer, width, children }: PanelProps) {
   return (
-    <section className="m-ui m-surface m-panel" data-side={side} aria-label={title}>
+    <section className="m-ui m-surface m-panel" data-side={side} aria-label={title} style={width ? { width } : undefined}>
       <header className="m-panel-header">
         <h2 className="m-panel-title">{title}</h2>
         {actions}
       </header>
       <div className="m-panel-body">{children}</div>
+      {footer && <footer className="m-panel-footer">{footer}</footer>}
     </section>
   );
 }

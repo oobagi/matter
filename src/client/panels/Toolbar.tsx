@@ -1,10 +1,13 @@
 import { useCallback, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, SunMoon, SwatchBook, Type, Undo2, type LucideIcon } from "lucide-react";
+import type { Theme } from "../../shared/config.ts";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
-import { redo, undo, zoomToFit } from "../app/board.ts";
+import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { pickImages } from "../app/shortcuts.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
+import { boardTheme } from "../app/themes.ts";
+import { toggleTokens } from "../app/tokens.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
 
 const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: string }[] = [
@@ -56,7 +59,38 @@ function Help() {
   );
 }
 
-/** Edit or Interact, the tools, undo and redo, the zoom and the shortcuts, along the bottom of the canvas. */
+const NO_THEMES: readonly Theme[] = [];
+
+/**
+ * What the project's config adds to the toolbar: the theme the board is shown
+ * in, when it names more than one, and the Tokens panel, when it names a
+ * token stylesheet. A project that names neither sees nothing here.
+ */
+function Project() {
+  const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
+  const theme = useStore((state) => boardTheme(state.info?.themes ?? NO_THEMES, state.theme));
+  const hasTokens = useStore((state) => (state.info?.tokens.length ?? 0) > 0);
+  const tokensOpen = useStore((state) => state.tokens.open);
+  const unsaved = useStore((state) => Object.keys(state.tokens.edits).length > 0);
+  if (themes.length < 2 && !hasTokens) return null;
+  return (
+    <>
+      {themes.length > 1 && (
+        <Menu side="top" align="center" trigger={(props) => <IconButton size="large" icon={SunMoon} label="Theme" {...props} />}>
+          {themes.map((choice) => (
+            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => setBoardTheme(choice.name)}>
+              {choice.name}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      {hasTokens && <IconButton size="large" icon={SwatchBook} label={unsaved ? "Tokens, with unsaved changes" : "Tokens"} pressed={tokensOpen} data-unsaved={unsaved} onClick={toggleTokens} />}
+      <Separator direction="vertical" />
+    </>
+  );
+}
+
+/** Edit or Interact, the tools, undo and redo, the zoom, the project's themes and tokens, and the shortcuts, along the bottom of the canvas. */
 export function Toolbar() {
   const tool = useStore((state) => state.tool);
   const mode = tool === "interact" ? "interact" : "edit";
@@ -107,6 +141,7 @@ export function Toolbar() {
       </Menu>
       <IconButton size="large" icon={Plus} label="Zoom in" shortcut="mod+=" onClick={() => zoomStep(1)} />
       <Separator direction="vertical" />
+      <Project />
       <Help />
     </div>
   );

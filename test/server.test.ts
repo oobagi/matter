@@ -15,7 +15,7 @@ describe("config", () => {
   });
 
   it("writes the module that loads the definitions", () => {
-    const source = entrySource({ dir: "/work/app/matter", components: "/src/components.tsx", setup: ["some-font", "/src/index.css"], exportName: "families" }, "/@matter/runtime.js");
+    const source = entrySource({ dir: "/work/app/matter", components: "/src/components.tsx", setup: ["some-font", "/src/index.css"], exportName: "families", themes: [], tokens: [] }, "/@matter/runtime.js");
     expect(source).toContain(`import { load, fail } from "/@matter/runtime.js";`);
     expect(source.indexOf(`await import("some-font")`)).toBeLessThan(source.indexOf(`await import("/src/index.css")`));
     expect(source.indexOf(`await import("/src/index.css")`)).toBeLessThan(source.indexOf(`await import("/src/components.tsx")`));
@@ -24,7 +24,7 @@ describe("config", () => {
   });
 
   it("loads nothing when the config names no components", () => {
-    expect(entrySource({ dir: "/x", setup: [] }, "/@matter/runtime.js")).toBe("export {};\n");
+    expect(entrySource({ dir: "/x", setup: [], themes: [], tokens: [] }, "/@matter/runtime.js")).toBe("export {};\n");
   });
 });
 

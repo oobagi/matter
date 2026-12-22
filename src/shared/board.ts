@@ -48,6 +48,8 @@ export interface SectionItem extends Placed {
   h: number;
   title: string;
   color: NoteColor;
+  /** The name of the theme everything wholly inside it is shown in. Left out, the board's. */
+  theme?: string;
 }
 
 export interface FrameItem extends Placed {
@@ -55,6 +57,8 @@ export interface FrameItem extends Placed {
   w: number;
   h: number;
   title: string;
+  /** The name of the theme it and everything wholly inside it are shown in. Left out, the board's. */
+  theme?: string;
 }
 
 export interface ComponentItem extends Placed {
@@ -65,7 +69,7 @@ export interface ComponentItem extends Placed {
   state?: string;
   /** Control values that differ from the definition's own. */
   values?: Record<string, unknown>;
-  /** Left out, it takes the size the component wants. */
+  /** The box the component lives in. A side left out follows the component's own size. */
   w?: number;
   h?: number;
 }
@@ -87,6 +91,8 @@ export type ItemType = Item["type"];
 export interface Board {
   version: number;
   name: string;
+  /** The name of the theme the project's components are shown in. Left out, the project's first. */
+  theme?: string;
   items: Item[];
 }
 
@@ -157,6 +163,8 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
   const y = num(raw.y) ?? 0;
   const w = size(raw.w);
   const h = size(raw.h);
+  const named = str(raw.theme)?.trim();
+  const theme = named ? { theme: named } : {};
   switch (raw.type) {
     case "note":
       return { id, type: "note", x, y, w: w ?? DEFAULTS.note.w, h: h ?? DEFAULTS.note.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.note.color), text: str(raw.text) ?? "" };
@@ -168,9 +176,9 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       return { id, type: "image", x, y, ...(w ? { w } : {}), ...(h ? { h } : {}), src };
     }
     case "section":
-      return { id, type: "section", x, y, w: w ?? DEFAULTS.section.w, h: h ?? DEFAULTS.section.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.section.color), title: str(raw.title) ?? "Section" };
+      return { id, type: "section", x, y, w: w ?? DEFAULTS.section.w, h: h ?? DEFAULTS.section.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.section.color), title: str(raw.title) ?? "Section", ...theme };
     case "frame":
-      return { id, type: "frame", x, y, w: w ?? DEFAULTS.frame.w, h: h ?? DEFAULTS.frame.h, title: str(raw.title) ?? "Frame" };
+      return { id, type: "frame", x, y, w: w ?? DEFAULTS.frame.w, h: h ?? DEFAULTS.frame.h, title: str(raw.title) ?? "Frame", ...theme };
     case "component": {
       const component = str(raw.component);
       if (!component) return "a component needs the id of a definition in `component`";
@@ -243,7 +251,8 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
   });
 
   const name = str(file.name)?.trim() || fallbackName;
-  return { board: { version: BOARD_VERSION, name, items: kept }, problems };
+  const theme = str(file.theme)?.trim();
+  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: kept }, problems };
 }
 
 /** True when two ends are the same item, or the same point. */
@@ -256,7 +265,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
 }
 
-const KEY_ORDER = ["id", "type", "x", "y", "w", "h", "from", "to", "color", "size", "title", "src", "component", "state", "values", "text"];
+const KEY_ORDER = ["id", "type", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "src", "component", "state", "values", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {
@@ -287,5 +296,6 @@ function order(key: string): number {
 export function serializeBoard(board: Board): string {
   const lines = board.items.map((item) => `    ${itemLine(item)}`);
   const items = lines.length > 0 ? `[\n${lines.join(",\n")}\n  ]` : "[]";
-  return `{\n  "version": ${BOARD_VERSION},\n  "name": ${JSON.stringify(board.name)},\n  "items": ${items}\n}\n`;
+  const theme = board.theme ? `\n  "theme": ${JSON.stringify(board.theme)},` : "";
+  return `{\n  "version": ${BOARD_VERSION},\n  "name": ${JSON.stringify(board.name)},${theme}\n  "items": ${items}\n}\n`;
 }

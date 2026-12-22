@@ -1,3 +1,11 @@
+/** One look of the project, such as light or dark, and the class that turns it on. */
+export interface Theme {
+  /** What it is called in Matter, and in board files. */
+  name: string;
+  /** The class Matter puts on an element around each component. Empty for the look the page has with no class. */
+  class: string;
+}
+
 /** What a project's `matter.config.ts` holds. Every field is optional. */
 export interface MatterConfig {
   /** The file that exports the component definitions, relative to the config file. */
@@ -10,8 +18,29 @@ export interface MatterConfig {
    * relative to the config file; package names work too.
    */
   setup?: string[];
-  /** A file whose default export wraps every component, for providers. */
+  /**
+   * A file whose default export wraps every component, for providers and for
+   * the surface a component sits on. It receives `children`, the component's
+   * `definition` as the project wrote it, and the `theme` it is shown in.
+   */
   wrapper?: string;
+  /** The project's themes. The first is the one a board starts in. */
+  themes?: Theme[];
+  /** The stylesheets that hold the project's design tokens, relative to the config file. */
+  tokens?: string | string[];
   /** The folder boards and assets are kept in, relative to the config file. Default: `matter`. */
   dir?: string;
+}
+
+/** The themes of a config, with anything that is not a theme left out. Two themes cannot share a name. */
+export function readThemes(value: unknown): Theme[] {
+  if (!Array.isArray(value)) return [];
+  const themes: Theme[] = [];
+  for (const entry of value as unknown[]) {
+    if (!entry || typeof entry !== "object") continue;
+    const { name, class: className } = entry as { name?: unknown; class?: unknown };
+    if (typeof name !== "string" || !name.trim() || themes.some((theme) => theme.name === name.trim())) continue;
+    themes.push({ name: name.trim(), class: typeof className === "string" ? className.trim() : "" });
+  }
+  return themes;
 }

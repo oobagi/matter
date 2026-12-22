@@ -1,8 +1,9 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, PanelRight, PanelRightClose } from "lucide-react";
-import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type Item, type NoteColor, type TextSize } from "../../shared/board.ts";
-import { controlValues, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
+import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
+import type { Theme } from "../../shared/config.ts";
+import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { align, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { align, distribute, patchItems, startWidth, togglePanel } from "../app/actions.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";
@@ -18,6 +19,9 @@ const TEXT_SIZES: readonly { value: TextSize; label: string }[] = [
 const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Arrow" };
 /** The value the state picker uses for a component that follows its controls. */
 const LIVE = "\u0000live";
+/** The value the theme picker uses for a section or frame that follows the board. */
+const BOARDS = "\u0000board";
+const NO_THEMES: readonly Theme[] = [];
 
 function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, merge?: string): void {
   patchItems(ids, (item) => change(item as T), merge);
@@ -72,12 +76,12 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
 
   const setState = (next: string) =>
     patch<ComponentItem>([item.id], (other) => {
-      const { state: _state, w: _w, ...rest } = other;
-      const before = definition.states.find((state) => state.label === other.state)?.width ?? (other.state === undefined ? definition.width : undefined);
-      const after = next === LIVE ? definition.width : definition.states.find((state) => state.label === next)?.width;
-      // A width the last state asked for goes with it; a width the person set stays.
-      const w = other.w === undefined || other.w === before ? after : other.w;
-      return { ...rest, ...(next === LIVE ? {} : { state: next }), ...(w ? { w } : {}) };
+      const { state: _state, w: _w, h: _h, ...rest } = other;
+      const to = next === LIVE ? undefined : next;
+      // A size the last state started at goes with it; a size the person set stays.
+      const w = other.w === undefined || other.w === startWidth(definition, other.state) ? startWidth(definition, to) : other.w;
+      const h = other.h === undefined || other.h === startSize(definition, other.state).height ? startSize(definition, to).height : other.h;
+      return { ...rest, ...(to === undefined ? {} : { state: to }), ...(w ? { w } : {}), ...(h ? { h } : {}) };
     });
 
   return (
@@ -119,6 +123,28 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
   );
 }
 
+/** The theme a section or frame shows what it holds in, so two themes can sit side by side on one board. */
+function ThemeProperty({ item }: { item: SectionItem | FrameItem }) {
+  const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
+  if (themes.length < 2) return null;
+  const options = [{ value: BOARDS, label: "Same as board" }, ...themes.map((theme) => ({ value: theme.name, label: theme.name }))];
+  return (
+    <Property label="Theme">
+      <Select
+        label="Theme"
+        value={themes.some((theme) => theme.name === item.theme) ? (item.theme as string) : BOARDS}
+        options={options}
+        onChange={(next) =>
+          patch<SectionItem | FrameItem>([item.id], (other) => {
+            const { theme: _theme, ...rest } = other;
+            return next === BOARDS ? rest : { ...rest, theme: next };
+          })
+        }
+      />
+    </Property>
+  );
+}
+
 function ItemProperties({ item }: { item: BoxItem }) {
   const definition = useStore((state) => (item.type === "component" ? state.runtime.definitions.find((candidate) => candidate.id === item.component) : undefined));
   switch (item.type) {
@@ -147,6 +173,7 @@ function ItemProperties({ item }: { item: BoxItem }) {
           <Property label="Color">
             <Swatches label="Color" value={item.color} options={COLORS} onChange={(color) => patch<typeof item>([item.id], (other) => ({ ...other, color }))} />
           </Property>
+          <ThemeProperty item={item} />
         </PanelSection>
       );
     case "frame": {
@@ -169,6 +196,7 @@ function ItemProperties({ item }: { item: BoxItem }) {
               }}
             />
           </Property>
+          <ThemeProperty item={item} />
         </PanelSection>
       );
     }

@@ -1,11 +1,12 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
 import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
-import type { DefinitionInfo } from "../../shared/definitions.ts";
+import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
+import { FILL_WIDTH, knownToFill } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -109,11 +110,22 @@ export function freeSpot(size: Size, alsoTaken: readonly BoxItem[] = []): Point 
   );
 }
 
-/** Put a component on the board. A state's own width, when it names one, is where it starts. */
+/** The width a component in `state` starts at when nobody has sized it: its definition's, or the standing one when it is known to take the room it is given. */
+export function startWidth(definition: DefinitionInfo, state: string | undefined): number | undefined {
+  return startSize(definition, state).width ?? (knownToFill(definition.id, state) ? FILL_WIDTH : undefined);
+}
+
+/**
+ * Put a component on the board, at the size its definition or its state asks
+ * for. With no width named it is as wide as it draws. One that has not been
+ * seen yet is looked at once it is on the board, and widened then if it
+ * turns out to take whatever room it is given.
+ */
 export function addComponent(definition: DefinitionInfo, point: Point, stateLabel?: string): void {
-  const state = stateLabel ?? (definition.live ? undefined : definition.states[0]?.label);
-  const width = definition.states.find((candidate) => candidate.label === state)?.width ?? (state === undefined ? definition.width : undefined);
-  addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(width ? { w: width } : {}) }]);
+  const state = stateLabel ?? firstState(definition);
+  const w = startWidth(definition, state);
+  const h = startSize(definition, state).height;
+  addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }]);
 }
 
 export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {

@@ -75,3 +75,62 @@ export function pageStyle(): PageStyle {
   }
   return style;
 }
+
+/** Go through every style rule that applies right now, in the order the page gives them. A stylesheet from another site cannot be read, and is passed over. */
+function eachStyleRule(rules: CSSRuleList, visit: (rule: CSSStyleRule) => void): void {
+  for (const rule of rules) {
+    if (rule instanceof CSSStyleRule) visit(rule);
+    if (rule instanceof CSSMediaRule && !matchMedia(rule.media.mediaText).matches) continue;
+    if (rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue;
+    if (rule instanceof CSSImportRule) {
+      try {
+        if (rule.styleSheet) eachStyleRule(rule.styleSheet.cssRules, visit);
+      } catch {
+        // Not ours to read.
+      }
+      continue;
+    }
+    if ("cssRules" in rule) eachStyleRule((rule as CSSGroupingRule).cssRules, visit);
+  }
+}
+
+function matches(element: Element, selector: string): boolean {
+  try {
+    return element.matches(selector);
+  } catch {
+    return false;
+  }
+}
+
+/** What the page says about its text color and its background, as it is written: `var(--color-text)`, not the color that comes to. */
+export interface PageDeclared {
+  color?: string;
+  background?: string;
+}
+
+/**
+ * The text color and background the page's stylesheets give <body>, or
+ * failing that <html>, kept only where they are written with a variable.
+ * Those are the ones a theme changes: inside an element that wears a theme's
+ * class the variable has another value, but what <body> hands down is the
+ * color already worked out, and so the wrong one.
+ */
+export function pageDeclared(): PageDeclared {
+  const found: PageDeclared = {};
+  for (const element of [document.documentElement, document.body]) {
+    for (const sheet of document.styleSheets) {
+      try {
+        eachStyleRule(sheet.cssRules, (rule) => {
+          if (!matches(element, rule.selectorText)) return;
+          const color = rule.style.getPropertyValue("color");
+          if (color) found.color = color;
+          const background = rule.style.getPropertyValue("background-color") || rule.style.getPropertyValue("background");
+          if (background) found.background = background;
+        });
+      } catch {
+        // A stylesheet from another site.
+      }
+    }
+  }
+  return { ...(found.color?.includes("var(") ? { color: found.color } : {}), ...(found.background?.includes("var(") ? { background: found.background } : {}) };
+}

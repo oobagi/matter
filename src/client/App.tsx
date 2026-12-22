@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
 import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
+import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, toast, useStore } from "./app/store.ts";
+import { boardTheme } from "./app/themes.ts";
+import { loadTokens } from "./app/tokens.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { DragGhost, LeftPanel } from "./panels/LeftPanel.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
+import { TokensPanel } from "./panels/TokensPanel.tsx";
 import { Toolbar } from "./panels/Toolbar.tsx";
 import { LayerContext } from "./ui/index.ts";
 
@@ -20,6 +24,7 @@ async function start(): Promise<void> {
     // Keep both panels open.
   }
   startRuntime();
+  void loadTokens();
   const found = await api.boards();
   const boards = found.length > 0 ? found : [{ id: "untitled", name: "Untitled" }];
   set({ boards });
@@ -28,15 +33,25 @@ async function start(): Promise<void> {
   api.listen(onServerEvent);
 }
 
-/** A frame is drawn on the page's own background color, which the project's stylesheet sets on <body>. */
-function usePageColor(host: HTMLElement): void {
+/**
+ * What Matter takes from the page itself, and gives back to it. A frame and a
+ * component's tile are drawn on the page's own background, which the
+ * project's stylesheet sets on <body>, in the theme the board is in. And
+ * whatever a component opens on <body> wears the board's theme.
+ */
+function usePage(host: HTMLElement): void {
   const status = useStore((state) => state.runtime.status);
+  const theme = useStore((state) => boardTheme(state.info?.themes ?? [], state.theme));
+  const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
+  useEffect(() => watchPage(), []);
   useEffect(() => {
-    // The stylesheet arrives with the components, so the color is read once they have loaded.
-    if (status === "loading") return;
-    const color = getComputedStyle(document.body).backgroundColor;
-    host.style.setProperty("--m-page", /^rgba\(.*,\s*0\)$|^transparent$/.test(color) ? "#fff" : color);
-  }, [host, status]);
+    // The stylesheet arrives with the components, so it is read once they have loaded.
+    if (status !== "loading") refreshPage();
+  }, [status]);
+  useEffect(() => {
+    if (page) host.style.setProperty("--m-page", page);
+  }, [host, page]);
+  useEffect(() => themePortals(theme), [theme]);
 }
 
 function Toast() {
@@ -50,7 +65,8 @@ function Toast() {
 
 export function App({ host }: { host: HTMLElement }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null);
-  usePageColor(host);
+  usePage(host);
+  const tokensOpen = useStore((state) => state.tokens.open);
 
   useEffect(() => {
     start().catch((error: unknown) => toast(`Matter could not start: ${error instanceof Error ? error.message : String(error)}`));
@@ -70,7 +86,7 @@ export function App({ host }: { host: HTMLElement }) {
       <Canvas host={host} />
       <div className="m-ui m-chrome">
         <LeftPanel host={host} />
-        <RightPanel />
+        {tokensOpen ? <TokensPanel /> : <RightPanel />}
         <Toolbar />
         <Toast />
         <DragGhost />

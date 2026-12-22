@@ -4,13 +4,23 @@
  * draws with the project's React, and Matter's UI talks to it only through
  * this interface.
  */
+import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
 
 export interface InstanceProps {
   component: string;
   state?: string;
   values?: Record<string, unknown>;
+  /** The theme it is shown in, handed on to the project's wrapper. */
+  theme?: Theme;
 }
+
+/**
+ * Marks the element the runtime draws each component in: a centered row as
+ * large as the item on the board. Matter reads the component's own size from
+ * what is inside it.
+ */
+export const BOX_ATTRIBUTE = "data-matter-box";
 
 export type InstanceStatus = { kind: "ok" } | { kind: "missing"; message: string } | { kind: "error"; message: string };
 
@@ -63,10 +73,28 @@ export interface ProjectInfo {
   configError?: string;
   /** The boards folder, relative to the project, for messages. */
   dir: string;
+  /** The project's themes, the default first. Empty when it names none. */
+  themes: Theme[];
+  /** The stylesheets that hold its design tokens, relative to the project. */
+  tokens: string[];
+}
+
+/** One token stylesheet as it is on disk. `text` is missing when the file could not be read. */
+export interface TokenFile {
+  path: string;
+  text?: string;
+}
+
+/** A new value for one custom property, named by the key the token parser gives it. */
+export interface TokenChange {
+  key: string;
+  value: string;
 }
 
 export type ServerEvent =
   | { type: "boards"; boards: BoardInfo[] }
   /** A board file changed on disk and Matter did not write it. `text` is undefined when it is not JSON. */
   | { type: "board"; id: string; text: string }
+  /** A token stylesheet changed on disk. */
+  | { type: "tokens" }
   | { type: "reload" };

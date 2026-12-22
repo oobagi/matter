@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlValues, describe as describeDefinition, findDefinitions, type Definition } from "../src/shared/definitions.ts";
+import { controlValues, describe as describeDefinition, findDefinitions, firstState, startSize, type Definition } from "../src/shared/definitions.ts";
 
 const button: Definition = {
   name: "Split Button",
@@ -52,6 +52,41 @@ describe("describe", () => {
 
   it("fills the gaps of a bare definition", () => {
     expect(describeDefinition(badge)).toEqual({ id: "badge", name: "Badge", group: "Components", about: "", controls: {}, live: false, states: [{ label: "Only" }], props: {} });
+  });
+});
+
+describe("startSize", () => {
+  const sized: Definition = {
+    name: "Sheet",
+    width: 480,
+    height: 320,
+    render: () => null,
+    states: [
+      { label: "Short", node: null, height: 120 },
+      { label: "Wide", node: null, wide: true, height: 0 },
+      { label: "Plain", node: null },
+    ],
+  };
+  const info = describeDefinition(sized);
+
+  it("keeps the width and height a definition and its states name", () => {
+    expect(info.width).toBe(480);
+    expect(info.height).toBe(320);
+    expect(info.states).toEqual([{ label: "Short", height: 120 }, { label: "Wide", width: 720 }, { label: "Plain" }]);
+  });
+
+  it("is the definition's own for the live component, and the state's for a state", () => {
+    expect(startSize(info, undefined)).toEqual({ width: 480, height: 320 });
+    expect(startSize(info, "Short")).toEqual({ height: 120 });
+    expect(startSize(info, "Wide")).toEqual({ width: 720 });
+    expect(startSize(info, "Plain")).toEqual({});
+    expect(startSize(info, "Gone")).toEqual({});
+  });
+
+  it("starts live when it can, or else on the first state", () => {
+    expect(firstState(info)).toBeUndefined();
+    expect(firstState(describeDefinition(badge))).toBe("Only");
+    expect(firstState(describeDefinition({ name: "Empty", states: [] }))).toBeUndefined();
   });
 });
 

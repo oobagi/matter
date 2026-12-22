@@ -2,10 +2,13 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSPr
 import { TriangleAlert } from "lucide-react";
 import type { BoxItem, ComponentItem, FrameItem, ImageItem, NoteItem, SectionItem, TextItem } from "../../shared/board.ts";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
+import type { Theme } from "../../shared/config.ts";
 import { patchItems, stopEditing } from "../app/actions.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
+import { NO_THEME } from "../app/page-theme.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
+import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, rememberFill } from "../app/sizing.ts";
 import { reportSize, useStore } from "../app/store.ts";
 
 interface ViewProps<T> {
@@ -169,9 +172,11 @@ function SectionView({ item, selected, editing }: ViewProps<SectionItem>) {
   );
 }
 
-function FrameView({ item, selected, editing }: ViewProps<FrameItem>) {
+/** A frame is a screen, so it is drawn on the page's own background, in the theme the frame is in. */
+function FrameView({ item, selected, editing, theme }: ViewProps<FrameItem> & { theme: Theme | undefined }) {
+  const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   return (
-    <div className="m-ui m-item m-frame" data-item={item.id} data-selected={selected} style={place(item, { width: item.w, height: item.h })}>
+    <div className="m-ui m-item m-frame" data-item={item.id} data-selected={selected} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} />
     </div>
@@ -179,10 +184,10 @@ function FrameView({ item, selected, editing }: ViewProps<FrameItem>) {
 }
 
 /**
- * How the project's side of a component is laid out: centered in the box, and a world of its own for `position: fixed`.
+ * The project's side of a component is as large as the item on the board.
  * Its words cannot be selected, as nothing else on the board can. A text box in it still can be typed in.
  */
-const INSTANCE_STYLE = "display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:100%;min-width:0;position:relative;transform:translate(0);-webkit-user-select:none;user-select:none";
+const INSTANCE_STYLE = `${INSTANCE_LAYOUT};width:100%;height:100%;-webkit-user-select:none;user-select:none`;
 
 /**
  * A live component. The project's React draws it into an element in the page
@@ -194,7 +199,7 @@ const INSTANCE_STYLE = "display:flex;align-items:center;justify-content:center;b
  * opened it. Otherwise it is `inert`, so a press lands on the item behind
  * it, nothing in it lights up under the pointer, and Tab passes it by.
  */
-function ComponentView({ item, selected, editing, host }: ViewProps<ComponentItem> & { host: HTMLElement }) {
+function ComponentView({ item, selected, editing, host, theme }: ViewProps<ComponentItem> & { host: HTMLElement; theme: Theme | undefined }) {
   const ref = useMeasured(item.id);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
   const handle = useRef<InstanceHandle>(undefined);
@@ -207,7 +212,7 @@ function ComponentView({ item, selected, editing, host }: ViewProps<ComponentIte
   const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
-  const props = useMemo(() => ({ component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}) }), [item.component, item.state, item.values]);
+  const props = useMemo(() => ({ component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}) }), [item.component, item.state, item.values, theme]);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -217,6 +222,8 @@ function ComponentView({ item, selected, editing, host }: ViewProps<ComponentIte
     const element = document.createElement("div");
     element.slot = slot;
     element.style.cssText = INSTANCE_STYLE;
+    // The theme's class goes on the element around the component, in the page, where the project's CSS can see it.
+    element.className = latest.current.theme?.class ?? "";
     element.inert = !inUseNow.current;
     instance.current = element;
     host.append(element);
@@ -246,7 +253,33 @@ function ComponentView({ item, selected, editing, host }: ViewProps<ComponentIte
 
   useEffect(() => {
     handle.current?.update(props);
+    if (instance.current) instance.current.className = props.theme?.class ?? "";
   }, [props]);
+
+  // One that names no width is looked at once it has drawn. If it takes whatever room it is given it has none here, so it is given some.
+  const hugs = item.w === undefined;
+  useEffect(() => {
+    const element = instance.current;
+    const frame = ref.current;
+    if (!hugs || !element || !frame) return;
+    let done = false;
+    const look = () => {
+      if (done) return;
+      const fills = fillsWidth(element, frame);
+      if (fills === undefined) return;
+      done = true;
+      rememberFill(item.component, item.state, fills);
+      if (fills) change((list) => list.map((other) => (other.id === item.id && other.type === "component" && other.w === undefined ? { ...other, w: FILL_WIDTH } : other)), { record: false });
+    };
+    const observer = new ResizeObserver(look);
+    observer.observe(element);
+    const frameId = requestAnimationFrame(look);
+    return () => {
+      done = true;
+      observer.disconnect();
+      cancelAnimationFrame(frameId);
+    };
+  }, [hugs, item.id, item.component, item.state, ref]);
 
   const problem = status.kind === "ok" ? (name === undefined ? runtimeError : undefined) : status.message;
   return (
@@ -273,10 +306,12 @@ interface ItemViewProps {
   selected: boolean;
   editing: boolean;
   host: HTMLElement;
+  /** The theme it is shown in, when the project has themes. */
+  theme: Theme | undefined;
 }
 
 /** One item on the canvas. It draws again only when the item itself changes. */
-export const ItemView = memo(function ItemView({ item, selected, editing, host }: ItemViewProps) {
+export const ItemView = memo(function ItemView({ item, selected, editing, host, theme }: ItemViewProps) {
   switch (item.type) {
     case "note":
       return <NoteView item={item} selected={selected} editing={editing} />;
@@ -287,8 +322,8 @@ export const ItemView = memo(function ItemView({ item, selected, editing, host }
     case "section":
       return <SectionView item={item} selected={selected} editing={editing} />;
     case "frame":
-      return <FrameView item={item} selected={selected} editing={editing} />;
+      return <FrameView item={item} selected={selected} editing={editing} theme={theme} />;
     case "component":
-      return <ComponentView item={item} selected={selected} editing={editing} host={host} />;
+      return <ComponentView item={item} selected={selected} editing={editing} host={host} theme={theme} />;
   }
 });

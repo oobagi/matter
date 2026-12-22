@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ArrowEnd, Item } from "../../shared/board.ts";
-import type { BoardInfo, ProjectInfo, RuntimeSnapshot } from "../../shared/bridge.ts";
+import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../shared/bridge.ts";
 import type { Camera, Rect, Size } from "../../shared/geometry.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 
@@ -12,11 +12,35 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  */
 export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow";
 
+/** A token's value as changed here and not yet written to its file. */
+export interface TokenEdit {
+  /** The stylesheet it is in. */
+  path: string;
+  name: string;
+  /** The blocks the declaration is in, outermost first. */
+  context: readonly string[];
+  /** What the file said when the change was made. */
+  from: string;
+  value: string;
+}
+
+export interface TokensState {
+  /** The Tokens panel is showing. */
+  open: boolean;
+  /** The token stylesheets as they are on disk. */
+  files: readonly TokenFile[];
+  /** Unsaved changes, by stylesheet and token key. */
+  edits: Readonly<Record<string, TokenEdit>>;
+  saving: boolean;
+}
+
 export interface State {
   info: ProjectInfo | null;
   boards: BoardInfo[];
   boardId: string | null;
   name: string;
+  /** The name of the theme the board's file asks for, or null when it names none. */
+  theme: string | null;
   items: Item[];
   selection: string[];
   /** The item that is open: a note or text whose words are being typed, or a component in use. */
@@ -40,6 +64,11 @@ export interface State {
   help: boolean;
   /** What a drag in progress draws over the canvas. */
   overlay: Overlay;
+  /** The page's background color in each theme, by the theme's name. */
+  pageColors: Readonly<Record<string, string>>;
+  /** Goes up when the page's stylesheets change, so a color read from them is read again. */
+  styles: number;
+  tokens: TokensState;
 }
 
 export interface Overlay {
@@ -64,6 +93,7 @@ let state: State = {
   boards: [],
   boardId: null,
   name: "",
+  theme: null,
   items: [],
   selection: [],
   editing: null,
@@ -81,6 +111,9 @@ let state: State = {
   spaceHeld: false,
   help: false,
   overlay: NO_OVERLAY,
+  pageColors: {},
+  styles: 0,
+  tokens: { open: false, files: [], edits: {}, saving: false },
 };
 
 const listeners = new Set<() => void>();

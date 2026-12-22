@@ -1,0 +1,32 @@
+/** Which theme each thing on a board is shown in. */
+import type { BoxItem, Item } from "../../shared/board.ts";
+import type { Theme } from "../../shared/config.ts";
+import { contains, type Rect } from "../../shared/geometry.ts";
+import { boundsOf, type Measure } from "./items.ts";
+
+/** The theme a board is in: the one its file names, or else the project's first. */
+export function boardTheme(themes: readonly Theme[], name: string | null | undefined): Theme | undefined {
+  return themes.find((theme) => theme.name === name) ?? themes[0];
+}
+
+/**
+ * Finds the theme of a box: its own when it is a section or frame that names
+ * one, or that of the smallest section or frame naming one that wholly holds
+ * it, or else the board's. A name no theme has counts as no name.
+ */
+export function themeFinder(items: readonly Item[], themes: readonly Theme[], board: Theme | undefined, measure: Measure): (item: BoxItem) => Theme | undefined {
+  const named = (item: Item) => (item.type === "section" || item.type === "frame") && item.theme !== undefined ? themes.find((theme) => theme.name === item.theme) : undefined;
+  const holders: { id: string; rect: Rect; theme: Theme }[] = [];
+  for (const item of items) {
+    const theme = named(item);
+    if (theme && (item.type === "section" || item.type === "frame")) holders.push({ id: item.id, rect: boundsOf(item, measure), theme });
+  }
+  holders.sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h);
+  if (holders.length === 0) return () => board;
+  return (item) => {
+    const own = named(item);
+    if (own) return own;
+    const box = boundsOf(item, measure);
+    return holders.find((holder) => holder.id !== item.id && contains(holder.rect, box))?.theme ?? board;
+  };
+}
