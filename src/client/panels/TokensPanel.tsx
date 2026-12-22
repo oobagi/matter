@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { formatLike, fromHex, toHex } from "../../shared/color.ts";
 import type { Theme } from "../../shared/config.ts";
-import { parseTokens, tokenTable, type Token, type TokenColumn, type TokenTable } from "../../shared/tokens.ts";
+import { parseTokens, tokenTable, type Token, type TokenColumn, type TokenRow, type TokenTable } from "../../shared/tokens.ts";
 import { resolveColors, type Resolved } from "../app/colors.ts";
 import { useStore, type TokenEdit } from "../app/store.ts";
-import { editKey, editToken, revertTokens, saveTokens, toggleTokens, tokensWidth } from "../app/tokens.ts";
+import { editKey, editToken, revertTokens, saveTokens, toggleTokens, tokensPanelWidth } from "../app/tokens.ts";
 import { Button, ColorField, EmptyState, GroupLabel, IconButton, Panel, PanelSection, TextField } from "../ui/index.ts";
 
 const NO_THEMES: readonly Theme[] = [];
@@ -62,15 +62,17 @@ interface CellProps {
   column: TokenColumn;
   edit: TokenEdit | undefined;
   color: Resolved | undefined;
+  /** How many columns it reaches across. */
+  span: number;
 }
 
 /** One value of one token: a color with its swatch, or anything else as text. A value changed and not saved is marked. */
-function Cell({ path, token, column, edit, color }: CellProps) {
+function Cell({ path, token, column, edit, color, span }: CellProps) {
   const label = `${token.name}, ${column.label}`;
   const value = edit?.value ?? token.value;
   const change = (next: string) => editToken(path, token, next);
   return (
-    <span className="m-token-cell" data-changed={edit !== undefined}>
+    <span className="m-token-cell" role="cell" aria-colspan={span} data-changed={edit !== undefined}>
       {color ? (
         <ColorField
           label={label}
@@ -91,13 +93,18 @@ function Cell({ path, token, column, edit, color }: CellProps) {
   );
 }
 
+/** True for a value the page sets and no theme changes. It is the value in every column, so its field reaches across them all. */
+function holdsInAll(table: TokenTable, row: TokenRow): boolean {
+  return table.columns[0]?.key === "" && row.cells.every((token, index) => (index === 0) === (token !== undefined));
+}
+
 function Table({ path, table, edits, colors }: { path: string; table: TokenTable; edits: Readonly<Record<string, TokenEdit>>; colors: ReadonlyMap<string, Resolved> }) {
   if (table.groups.length === 0) return <EmptyState>No custom properties in {path}.</EmptyState>;
   return (
     <div className="m-tokens" role="table" aria-label={path}>
       <div className="m-token-row m-token-head" role="row">
         <span className="m-token-name" role="columnheader">
-          Token
+          Name
         </span>
         {table.columns.map((column) => (
           <span key={column.key} className="m-token-column" role="columnheader" title={column.label}>
@@ -110,14 +117,14 @@ function Table({ path, table, edits, colors }: { path: string; table: TokenTable
           {group.title && <GroupLabel>{group.title}</GroupLabel>}
           {group.rows.map((row) => (
             <div key={row.name} className="m-token-row" role="row">
-              <span className="m-token-name" role="rowheader" title={row.note ? `${row.name}: ${row.note}` : row.name}>
+              <span className="m-token-name" role="rowheader" title={row.note}>
                 {row.name}
               </span>
-              {row.cells.map((token, index) => {
+              {(holdsInAll(table, row) ? row.cells.slice(0, 1) : row.cells).map((token, index, cells) => {
                 const column = table.columns[index] as TokenColumn;
                 if (!token) return <span key={column.key} className="m-token-cell" role="cell" />;
                 const key = editKey(path, token);
-                return <Cell key={column.key} path={path} token={token} column={column} edit={edits[key]} color={colors.get(key)} />;
+                return <Cell key={column.key} path={path} token={token} column={column} edit={edits[key]} color={colors.get(key)} span={cells.length === 1 ? table.columns.length : 1} />;
               })}
             </div>
           ))}
@@ -138,13 +145,12 @@ export function TokensPanel() {
   const sheets = useMemo(() => files.map((file): Sheet => ({ path: file.path, ...(file.text === undefined ? {} : { table: tokenTable(parseTokens(file.text), themes) }) })), [files, themes]);
   const colors = useColors(sheets, edits);
   const unsaved = Object.keys(edits).length;
-  const columns = Math.max(1, ...sheets.map((sheet) => sheet.table?.columns.length ?? 1));
 
   return (
     <Panel
       side="right"
       title="Tokens"
-      width={tokensWidth(columns)}
+      width={tokensPanelWidth()}
       actions={<IconButton icon={X} label="Close tokens" tooltipSide="bottom" onClick={toggleTokens} />}
       footer={
         <>

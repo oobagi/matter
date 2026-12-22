@@ -5,7 +5,7 @@ import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
-import { loadTokens, TOKENS_WIDTH } from "./tokens.ts";
+import { loadTokens, tokensPanelWidth } from "./tokens.ts";
 import { get, measure, set, toast } from "./store.ts";
 
 const SAVE_DELAY_MS = 300;
@@ -159,7 +159,7 @@ export function lastBoard(): string | undefined {
 export function freeArea(): Rect {
   const { viewport, panels, selection, tokens } = get();
   const left = panels.left ? 272 : 0;
-  const right = tokens.open ? TOKENS_WIDTH + 24 : panels.right && selection.length > 0 ? 280 : 0;
+  const right = tokens.open ? tokensPanelWidth() + 24 : panels.right && selection.length > 0 ? 280 : 0;
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
 

@@ -32,8 +32,11 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
       cancelled.current = false;
       return;
     }
-    if (!live && draft !== value) onChange(draft);
-    else onCancel?.();
+    if (!live && draft !== value) {
+      onChange(draft);
+      // A value that is kept comes back as `value`. One that is refused leaves the field showing what still holds.
+      setDraft(value);
+    } else onCancel?.();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") event.currentTarget.blur();
@@ -80,10 +83,10 @@ interface ColorFieldProps {
   onPick: (hex: string) => void;
 }
 
-/** A color: a swatch that opens the picker, and its value to type. */
+/** A color: one field that holds a swatch, which opens the picker, and the value to type. */
 export function ColorField({ label, value, color, hex, onChange, onPick }: ColorFieldProps) {
   return (
-    <span className="m-color-field">
+    <span className="m-field m-color-field">
       <label className="m-color-swatch" style={{ "--m-swatch": color } as CSSProperties}>
         <input type="color" aria-label={`Pick ${label}`} value={hex} onChange={(event) => onPick(event.target.value)} />
       </label>
