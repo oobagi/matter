@@ -4,7 +4,13 @@ import type { BoardInfo, ProjectInfo, RuntimeSnapshot } from "../../shared/bridg
 import type { Camera, Rect, Size } from "../../shared/geometry.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 
-export type Tool = "select" | "hand" | "note" | "text" | "section" | "frame" | "arrow";
+/**
+ * What the pointer does. Select arranges the board, and a component is a
+ * thing to pick up like any other. Hand only moves the view. Interact uses
+ * the components, which then take the pointer and the keyboard themselves.
+ * The rest each make one kind of item.
+ */
+export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow";
 
 export interface State {
   info: ProjectInfo | null;
@@ -13,7 +19,7 @@ export interface State {
   name: string;
   items: Item[];
   selection: string[];
-  /** The item whose words are being typed. */
+  /** The item that is open: a note or text whose words are being typed, or a component in use. */
   editing: string | null;
   /** The board whose name is being typed in the list. */
   renaming: string | null;

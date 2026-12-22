@@ -58,7 +58,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const ordered = useMemo(() => paintOrder(items), [items]);
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
-  const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
+  // A sheet over the board takes the pointer for the tools that never touch an item. Interact has none: the components are what it is for.
+  const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
     <div ref={ref} className="m-canvas" data-tool={tool}>

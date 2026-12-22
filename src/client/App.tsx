@@ -69,7 +69,7 @@ export function App({ host }: { host: HTMLElement }) {
     <LayerContext value={layer}>
       <Canvas host={host} />
       <div className="m-ui m-chrome">
-        <LeftPanel />
+        <LeftPanel host={host} />
         <RightPanel />
         <Toolbar />
         <Toast />

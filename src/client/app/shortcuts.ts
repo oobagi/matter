@@ -1,9 +1,9 @@
-import { addImages, align, bringTo, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, componentInUse, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { get, set, type Tool } from "./store.ts";
 
-const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", n: "note", t: "text", s: "section", f: "frame", a: "arrow" };
+const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", s: "section", f: "frame", a: "arrow" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
 const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
 
@@ -12,6 +12,21 @@ function isTyping(event: Event): boolean {
   const target = event.composedPath()[0];
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+/** True when the key was pressed with the keyboard inside one of the project's components, not in Matter and not on the bare page. */
+function inComponent(event: Event): boolean {
+  const target = event.composedPath()[0];
+  return target instanceof Element && target !== document.body && target !== document.documentElement && target.getRootNode() === document;
+}
+
+/**
+ * True while the components have the board: under the Interact tool, or
+ * with one component open for use. The keys that change the board are off
+ * then, so a Delete meant for a text box cannot take an item with it.
+ */
+function componentsInUse(): boolean {
+  return get().tool === "interact" || componentInUse() !== undefined;
 }
 
 /** Ask for pictures from the computer and put them on the board. */
@@ -26,17 +41,31 @@ export function pickImages(): void {
 
 export function attachShortcuts(): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
-    if (isTyping(event)) return;
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     const state = get();
     const handled = () => event.preventDefault();
+    const inUse = componentsInUse();
+    const inside = inUse && inComponent(event);
+
+    if (inUse && key === "escape") {
+      // A component that used the key itself, to shut a menu, say, keeps it.
+      if (event.defaultPrevented) return;
+      // The one open component is left at once, as a note is.
+      if (state.tool !== "interact") return stopEditing();
+      // Under Interact, the first Escape gives the keyboard back to the board, and the next one goes back to Select.
+      if (inside && document.activeElement instanceof HTMLElement) return document.activeElement.blur();
+      return setTool("select");
+    }
+    if (isTyping(event)) return;
+    // Any other key pressed inside a component in use is the component's.
+    if (inside) return;
 
     if (mod) {
       if (key === "z") return handled(), event.shiftKey ? redo() : undo();
       if (key === "y") return handled(), redo();
-      if (key === "a") return handled(), selectAll();
-      if (key === "d") return handled(), duplicateSelection();
+      if (key === "a") return inUse ? undefined : (handled(), selectAll());
+      if (key === "d") return inUse ? undefined : (handled(), duplicateSelection());
       if (key === "=" || key === "+") return handled(), zoomStep(1);
       if (key === "-") return handled(), zoomStep(-1);
       if (key === "0") return handled(), zoomTo(1);
@@ -45,7 +74,7 @@ export function attachShortcuts(): () => void {
     }
     if (event.altKey) {
       const to = ALIGN_KEYS[event.code];
-      if (!to) return;
+      if (!to || inUse) return;
       return handled(), align(to);
     }
 
@@ -58,6 +87,10 @@ export function attachShortcuts(): () => void {
     if (event.shiftKey && event.code === "Digit2") return handled(), zoomToSelection();
     if (event.key === "?") return handled(), set({ help: !state.help });
 
+    const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
+    // With the components in use, the only keys left are the ones that pick another tool.
+    if (inUse) return tool ? setTool(tool) : undefined;
+
     switch (key) {
       case "backspace":
       case "delete":
@@ -69,7 +102,7 @@ export function attachShortcuts(): () => void {
         return;
       case "enter": {
         const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
-        if (only && only.type !== "arrow" && only.type !== "image" && only.type !== "component") {
+        if (only && only.type !== "arrow" && only.type !== "image") {
           handled();
           startEditing(only.id);
         }
@@ -90,7 +123,6 @@ export function attachShortcuts(): () => void {
       case "i":
         return pickImages();
     }
-    const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
     if (tool) setTool(tool);
   };
 
@@ -105,7 +137,7 @@ export function attachShortcuts(): () => void {
   const hasTextSelection = () => (document.getSelection()?.toString() ?? "") !== "";
 
   const onCopy = (event: ClipboardEvent) => {
-    if (isTyping(event) || hasTextSelection()) return;
+    if (isTyping(event) || hasTextSelection() || componentsInUse()) return;
     const text = copyText();
     if (!text) return;
     event.clipboardData?.setData("text/plain", text);
@@ -114,7 +146,7 @@ export function attachShortcuts(): () => void {
   };
 
   const onPaste = (event: ClipboardEvent) => {
-    if (isTyping(event)) return;
+    if (isTyping(event) || componentsInUse()) return;
     const data = event.clipboardData;
     if (!data) return;
     const pictures = [...data.files].filter((file) => file.type.startsWith("image/"));

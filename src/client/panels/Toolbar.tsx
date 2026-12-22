@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Plus, Pointer, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
@@ -61,6 +61,7 @@ export function Toolbar() {
     <div className="m-ui m-surface m-toolbar" role="toolbar" aria-label="Tools">
       <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
+      <IconButton size="large" icon={Pointer} label="Interact" shortcut="p" pressed={tool === "interact"} onClick={() => setTool("interact")} />
       <Separator direction="vertical" />
       {TOOLS.map((entry) => (
         <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />

@@ -562,6 +562,59 @@
   .m-row[data-grab="true"] .m-row-label {
     cursor: grab;
   }
+  /* Tile: a picture with its name under it, two to a row */
+  .m-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .m-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 4px;
+    border-radius: var(--m-radius-control);
+    text-align: left;
+  }
+  .m-tile:hover {
+    background: var(--m-hover);
+  }
+  .m-tile:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  .m-tile[data-grab="true"] {
+    cursor: grab;
+  }
+  /* The picture is a window onto the component: whatever is larger than the window is shrunk to fit, and never spills. */
+  .m-tile-picture {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    border-radius: 4px;
+    background: var(--m-page, #fff);
+    box-shadow: inset 0 0 0 1px var(--m-line);
+    overflow: hidden;
+  }
+  .m-tile-stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: block;
+    width: max-content;
+    translate: -50% -50%;
+  }
+  .m-tile-label {
+    display: block;
+    padding: 0 2px;
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .m-group-label {
     display: block;
     padding: 10px 8px 4px;
@@ -749,7 +802,8 @@
  * The canvas. The elements between the shadow root and a project component
  * (.m-app, .m-canvas, .m-world, .m-component, .m-live) set no inherited
  * property, so a component inherits from the page's <body> exactly as it does
- * in the app. Matter's own items reset with .m-ui.
+ * in the app. Matter's own items reset with .m-ui. The one exception is the
+ * cursor under the Interact tool, which .m-world puts back to the page's own.
  */
 @layer canvas {
   .m-canvas {
@@ -780,6 +834,14 @@
   .m-item {
     position: absolute;
     display: block;
+  }
+  /* Interact: the board is there to move around in, and a component shows the cursor it would in the app. */
+  .m-canvas[data-tool="interact"],
+  .m-canvas[data-tool="interact"] .m-ui.m-item {
+    cursor: grab;
+  }
+  .m-canvas[data-tool="interact"] .m-world {
+    cursor: auto;
   }
   .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image):hover {
     outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
@@ -1045,6 +1107,11 @@
   }
   .m-canvas[data-tool="select"] .m-component:hover > .m-live {
     outline: calc(1px / var(--m-zoom, 1)) solid var(--m-accent);
+  }
+  /* Opened for use: a second line outside the selection's, so it reads as open and not just chosen. */
+  .m-canvas .m-component[data-open="true"] > .m-live {
+    outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
+    outline-offset: calc(3px / var(--m-zoom, 1));
   }
   .m-problem {
     display: flex;

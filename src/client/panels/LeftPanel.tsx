@@ -1,11 +1,9 @@
-import { useMemo, useRef, useState, type PointerEvent } from "react";
-import { Ellipsis, PanelLeft, PanelLeftClose, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import type { DefinitionInfo } from "../../shared/definitions.ts";
-import { toWorld } from "../../shared/geometry.ts";
-import { addComponent, freeSpot, togglePanel } from "../app/actions.ts";
+import { Ellipsis, PanelLeft, PanelLeftClose, Pencil, Plus, Trash2 } from "lucide-react";
+import { togglePanel } from "../app/actions.ts";
 import { createBoard, deleteBoard, openBoard, renameBoard } from "../app/board.ts";
-import { get, set, useStore } from "../app/store.ts";
-import { Collapsed, EmptyState, GroupLabel, IconButton, ListRow, Menu, MenuItem, Panel, PanelSection, TextField } from "../ui/index.ts";
+import { set, useStore } from "../app/store.ts";
+import { Collapsed, IconButton, ListRow, Menu, MenuItem, Panel, PanelSection, TextField } from "../ui/index.ts";
+import { Components } from "./Components.tsx";
 
 function Boards() {
   const boards = useStore((state) => state.boards);
@@ -47,84 +45,8 @@ function Boards() {
   );
 }
 
-/** How far a press on a component row travels before it becomes a drag. */
-const DRAG_THRESHOLD = 4;
-
-function ComponentRow({ definition }: { definition: DefinitionInfo }) {
-  const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
-
-  const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-    press.current = { x: event.clientX, y: event.clientY, dragging: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    const start = press.current;
-    if (!start) return;
-    if (!start.dragging && Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
-    start.dragging = true;
-    set({ dragging: { definition: definition.id, name: definition.name, x: event.clientX, y: event.clientY } });
-  };
-  const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
-    const start = press.current;
-    press.current = undefined;
-    if (!start) return;
-    set({ dragging: null });
-    if (!start.dragging) {
-      // A click puts it in the middle of the view, or beside what is already there. Its real size is not known until it is drawn.
-      return addComponent(definition, freeSpot({ w: definition.width ?? 240, h: 80 }));
-    }
-    const root = event.currentTarget.getRootNode() as ShadowRoot;
-    const under = root.elementFromPoint(event.clientX, event.clientY);
-    if (!under?.closest(".m-canvas")) return;
-    const canvas = under.closest(".m-canvas") as HTMLElement;
-    const rect = canvas.getBoundingClientRect();
-    addComponent(definition, toWorld(get().camera, { x: event.clientX - rect.left, y: event.clientY - rect.top }));
-  };
-
-  return (
-    <ListRow grab onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => ((press.current = undefined), set({ dragging: null }))}>
-      {definition.name}
-    </ListRow>
-  );
-}
-
-function Components() {
-  const info = useStore((state) => state.info);
-  const runtime = useStore((state) => state.runtime);
-  const [query, setQuery] = useState("");
-
-  const groups = useMemo(() => {
-    const wanted = query.trim().toLowerCase();
-    const found = runtime.definitions.filter((definition) => definition.name.toLowerCase().includes(wanted));
-    const byGroup = new Map<string, DefinitionInfo[]>();
-    for (const definition of found) byGroup.set(definition.group, [...(byGroup.get(definition.group) ?? []), definition]);
-    return [...byGroup];
-  }, [runtime.definitions, query]);
-
-  if (info?.configError) return <EmptyState>{info.configError}</EmptyState>;
-  if (info && !info.components) return <EmptyState>No components yet. Add a matter.config.ts to show yours.</EmptyState>;
-  if (runtime.status === "error" && runtime.definitions.length === 0) return <EmptyState>{runtime.message}</EmptyState>;
-  if (runtime.status === "loading") return <EmptyState>Loading components</EmptyState>;
-
-  return (
-    <>
-      <TextField live icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
-      {groups.map(([group, definitions]) => (
-        <div key={group} role="group" aria-label={group} style={{ display: "contents" }}>
-          <GroupLabel>{group}</GroupLabel>
-          {definitions.map((definition) => (
-            <ComponentRow key={definition.id} definition={definition} />
-          ))}
-        </div>
-      ))}
-      {groups.length === 0 && <EmptyState>No components match</EmptyState>}
-    </>
-  );
-}
-
 /** The boards of this project and its components, down the left side. */
-export function LeftPanel() {
+export function LeftPanel({ host }: { host: HTMLElement }) {
   const open = useStore((state) => state.panels.left);
   const project = useStore((state) => state.info?.project ?? "");
   const name = useStore((state) => state.name);
@@ -143,7 +65,7 @@ export function LeftPanel() {
         <Boards />
       </PanelSection>
       <PanelSection title="Components" fill>
-        <Components />
+        <Components host={host} />
       </PanelSection>
     </Panel>
   );

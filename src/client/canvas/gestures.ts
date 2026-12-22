@@ -3,6 +3,11 @@
  * draw. These are plain DOM listeners, not React ones, because a press inside
  * a project component starts in the page's own DOM, which Matter's React does
  * not own, and reaches the canvas only as a native event.
+ *
+ * A component takes the pointer itself in two cases only: under the Interact
+ * tool, and while it is the one opened for use by a double click. The rest of
+ * the time it is shut to the pointer (see `ComponentView`), and a press on it
+ * is a press on an item like any other.
  */
 import { isBox, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
@@ -14,8 +19,6 @@ import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
 const DRAG_THRESHOLD = 3;
-/** The same, for a press inside a live component, which also has to tell a drag from a slightly shaky click. */
-const LIVE_DRAG_THRESHOLD = 4;
 /** How close, in screen pixels, a dragged box must come to another before it snaps into line. */
 const SNAP_DISTANCE = 6;
 /** What a mouse wheel that counts in lines scrolls for each line. */
@@ -42,21 +45,11 @@ interface Hit {
   end?: "from" | "to";
 }
 
-/** A press inside a live component that has not yet turned into a click or a drag. */
-interface Press {
-  pointerId: number;
-  x: number;
-  y: number;
-  id: string;
-  narrowOnClick: boolean;
-}
-
 export function attachGestures(canvas: HTMLElement): () => void {
   const root = canvas.getRootNode() as ShadowRoot;
   let gesture: Gesture | undefined;
   /** Escape was pressed: the drag goes on until the button is let go, and then nothing is changed. */
   let givenUp = false;
-  let press: Press | undefined;
 
   const screenPoint = (event: { clientX: number; clientY: number }): Point => {
     const rect = canvas.getBoundingClientRect();
@@ -90,22 +83,6 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
   /** True for a place words are typed: there, a press and a drag belong to the text. */
   const isTextBox = (node: EventTarget | undefined): node is HTMLElement => node instanceof HTMLElement && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node.isContentEditable);
-
-  /**
-   * True when the pressed part of a component drags something of its own: a
-   * slider, something the project made draggable, or a text box that already
-   * has the keyboard. Matter then leaves the drag to the component.
-   */
-  const dragsItself = (path: readonly EventTarget[]): boolean => {
-    for (const node of path) {
-      if (!(node instanceof HTMLElement)) continue;
-      if (node.getRootNode() === root) return false;
-      if (node instanceof HTMLInputElement && node.type === "range") return true;
-      if (node.getAttribute("role") === "slider" || node.getAttribute("draggable") === "true") return true;
-      if (isTextBox(node) && node === document.activeElement) return true;
-    }
-    return false;
-  };
 
   /** Leave whatever was being typed, in Matter or in a component. */
   const settle = () => {
@@ -155,15 +132,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
   const targetsOf = (...ends: ArrowEnd[]): string[] => ends.filter((end) => typeof end === "string");
 
-  /** After a drag that began inside a component, the click the browser still sends must not reach the component. */
-  const swallow = (event: MouseEvent) => {
-    event.stopPropagation();
-    event.preventDefault();
-  };
-
   const onPointerDown = (event: PointerEvent) => {
     if (gesture) return;
-    press = undefined;
     const state = get();
     const point = screenPoint(event);
     const path = event.composedPath();
@@ -174,6 +144,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
     if (event.button !== 0) return;
+    if (state.tool === "interact") {
+      // A press inside a component is the component's. Anywhere else, it moves the view.
+      if (hitIn(path).part === "live") return;
+      set({ overlay: { ...NO_OVERLAY, panning: true } });
+      return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
+    }
     const world = toWorld(state.camera, point);
 
     if (state.tool === "note" || state.tool === "text" || state.tool === "frame") {
@@ -210,59 +186,22 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
     if (target.id) {
       const id = target.id;
-      if (state.editing === id) return;
+      // What is open keeps the press: the words being typed, or the component in use. Its label still picks it up.
+      if (state.editing === id && target.part !== "label") return;
       const chosen = state.selection.includes(id);
-      const live = target.part === "live";
-      // A press inside a live component goes to the component, which may be about to take the keyboard.
-      if (live) stopEditing();
-      else settle();
+      settle();
       let selection = state.selection;
       if (event.shiftKey) selection = chosen ? selection.filter((other) => other !== id) : [...selection, id];
       else if (!chosen) selection = [id];
       select(selection);
       const narrowOnClick = chosen && !event.shiftKey && selection.length > 1;
-      if (!selection.includes(id)) {
-        if (!live) event.preventDefault();
-        return;
-      }
-      if (live) {
-        // The component gets the press. It becomes Matter's only if the pointer then travels: see `onWindowMove`.
-        if (!dragsItself(path)) press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, id, narrowOnClick };
-        return;
-      }
+      if (!selection.includes(id)) return event.preventDefault();
       return begin(event, moveOf(world, id, narrowOnClick));
     }
 
     settle();
     if (!event.shiftKey) select([]);
     begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [] });
-  };
-
-  /** A press inside a component turns into a drag of the component once the pointer has traveled. */
-  const onWindowMove = (event: PointerEvent) => {
-    if (!press || gesture || event.pointerId !== press.pointerId) return;
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < LIVE_DRAG_THRESHOLD) return;
-    const began = press;
-    press = undefined;
-    if (!get().selection.includes(began.id)) return;
-    try {
-      canvas.setPointerCapture(event.pointerId);
-    } catch {
-      return;
-    }
-    dropWords();
-    window.addEventListener("click", swallow, true);
-    gesture = moveOf(toWorld(get().camera, screenPoint({ clientX: began.x, clientY: began.y })), began.id, false);
-    givenUp = false;
-    onPointerMove(event);
-  };
-
-  /** The press inside a component ended where it began: it was a click, and the component has had it. */
-  const onWindowUp = (event: PointerEvent) => {
-    if (!press || event.pointerId !== press.pointerId) return;
-    const ended = press;
-    press = undefined;
-    if (ended.narrowOnClick && event.type === "pointerup") select([ended.id]);
   };
 
   const onPointerMove = (event: PointerEvent) => {
@@ -359,8 +298,6 @@ export function attachGestures(canvas: HTMLElement): () => void {
     gesture = undefined;
     givenUp = false;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    // The click that follows a drag comes before any timer, so by then the catch has done its work.
-    setTimeout(() => window.removeEventListener("click", swallow, true));
     set({ overlay: NO_OVERLAY });
     const state = get();
     const world = worldPoint(event);
@@ -395,7 +332,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   const onPointerUp = (event: PointerEvent) => {
-    // A plain click, on an item or inside a live component, may have picked something the properties panel now covers.
+    // A plain click may have picked something the properties panel now covers.
     const clicked = gesture === undefined || (gesture.kind === "move" && !gesture.moved);
     finish(event, false);
     // Wait a frame, so the click itself still lands where it was aimed.
@@ -420,7 +357,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const target = hitAt(event.clientX, event.clientY);
     const item = state.items.find((candidate) => candidate.id === target.id);
     if (!item || state.editing === item.id) return;
-    if (item.type === "note" || item.type === "text" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
+    // A double click goes in: to the words of a note or a text, to a name, or to a component, which is then used like the real thing.
+    if (item.type === "note" || item.type === "text" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
   };
 
   /** True when something of the project's under the pointer can scroll the way the wheel is turning. */
@@ -454,7 +392,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     rememberCamera();
   };
 
-  /** A picture or a link in a component must not be picked up by the browser when the component is dragged. */
+  /** A picture or a link in a component in use is not picked up by the browser, unless the project made it draggable. */
   const onDragStart = (event: DragEvent) => {
     const target = event.composedPath()[0];
     if (!(target instanceof Element && target.closest('[draggable="true"]'))) event.preventDefault();
@@ -479,10 +417,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("dragstart", onDragStart);
   canvas.addEventListener("dragover", onDragOver);
   canvas.addEventListener("drop", onDrop);
-  // On the window, and first: a press inside a component is followed wherever the pointer goes, and Escape is heard before the shortcuts.
-  window.addEventListener("pointermove", onWindowMove, true);
-  window.addEventListener("pointerup", onWindowUp, true);
-  window.addEventListener("pointercancel", onWindowUp, true);
+  // On the window, and first, so Escape is heard before the shortcuts.
   window.addEventListener("keydown", onKeyDown, true);
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
@@ -494,10 +429,6 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("dragstart", onDragStart);
     canvas.removeEventListener("dragover", onDragOver);
     canvas.removeEventListener("drop", onDrop);
-    window.removeEventListener("pointermove", onWindowMove, true);
-    window.removeEventListener("pointerup", onWindowUp, true);
-    window.removeEventListener("pointercancel", onWindowUp, true);
     window.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("click", swallow, true);
   };
 }

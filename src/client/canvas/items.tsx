@@ -188,11 +188,22 @@ const INSTANCE_STYLE = "display:flex;align-items:center;justify-content:center;b
  * A live component. The project's React draws it into an element in the page
  * itself, where the project's CSS applies, and a <slot> shows that element
  * here, at the item's place on the canvas.
+ *
+ * It runs all the time, but it answers the pointer and the keyboard only
+ * while it is in use: under the Interact tool, or once a double click has
+ * opened it. Otherwise it is `inert`, so a press lands on the item behind
+ * it, nothing in it lights up under the pointer, and Tab passes it by.
  */
-function ComponentView({ item, selected, host }: ViewProps<ComponentItem> & { host: HTMLElement }) {
+function ComponentView({ item, selected, editing, host }: ViewProps<ComponentItem> & { host: HTMLElement }) {
   const ref = useMeasured(item.id);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
   const handle = useRef<InstanceHandle>(undefined);
+  const instance = useRef<HTMLDivElement>(undefined);
+  const inUse = useStore((state) => state.tool === "interact") || editing;
+  const inUseNow = useRef(inUse);
+  useLayoutEffect(() => {
+    inUseNow.current = inUse;
+  }, [inUse]);
   const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
@@ -206,6 +217,8 @@ function ComponentView({ item, selected, host }: ViewProps<ComponentItem> & { ho
     const element = document.createElement("div");
     element.slot = slot;
     element.style.cssText = INSTANCE_STYLE;
+    element.inert = !inUseNow.current;
+    instance.current = element;
     host.append(element);
     const id = item.id;
     const stopWaiting = whenRuntime(() => {
@@ -218,9 +231,18 @@ function ComponentView({ item, selected, host }: ViewProps<ComponentItem> & { ho
       stopWaiting();
       handle.current?.unmount();
       handle.current = undefined;
+      instance.current = undefined;
       element.remove();
     };
   }, [host, item.id, slot]);
+
+  useEffect(() => {
+    const element = instance.current;
+    if (!element) return;
+    // Whatever in it had the keyboard gives it back, so the board's own shortcuts work again.
+    if (!inUse && document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) document.activeElement.blur();
+    element.inert = !inUse;
+  }, [inUse]);
 
   useEffect(() => {
     handle.current?.update(props);
@@ -228,7 +250,7 @@ function ComponentView({ item, selected, host }: ViewProps<ComponentItem> & { ho
 
   const problem = status.kind === "ok" ? (name === undefined ? runtimeError : undefined) : status.message;
   return (
-    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
+    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-open={editing} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
       <div className="m-ui m-component-label" data-part="label">
         {name ?? item.component}
         {item.state ? ` · ${item.state}` : ""}

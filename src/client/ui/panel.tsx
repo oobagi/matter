@@ -75,6 +75,31 @@ export function ListRow({ selected = false, end, grab = false, className, childr
   );
 }
 
+interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
+  /** The name under the picture. */
+  label: string;
+  /** True for a tile that can be dragged somewhere. */
+  grab?: boolean;
+  /** The picture. */
+  children: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+/** One tile of a grid: a picture with its name under it. The tile is a button. */
+export function Tile({ label, grab = false, className, children, ref, ...rest }: TileProps) {
+  return (
+    <button ref={ref} type="button" className={cx("m-tile", className)} data-grab={grab} {...rest}>
+      <span className="m-tile-picture">{children}</span>
+      <span className="m-tile-label">{label}</span>
+    </button>
+  );
+}
+
+/** Tiles side by side, two to a row. */
+export function Tiles({ children }: { children: ReactNode }) {
+  return <div className="m-tiles">{children}</div>;
+}
+
 export function GroupLabel({ children }: { children: ReactNode }) {
   return <span className="m-group-label">{children}</span>;
 }

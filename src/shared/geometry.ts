@@ -205,3 +205,9 @@ export function lineTouches(rect: Rect, a: Point, b: Point): boolean {
 export function round(rect: Rect): Rect {
   return { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };
 }
+
+/** How much to shrink something of `size` so all of it shows in `box`. Never more than 1: a small thing is shown at its own size. */
+export function fitScale(size: Size, box: Size): number {
+  if (size.w <= 0 || size.h <= 0) return 1;
+  return Math.max(0, Math.min(1, box.w / size.w, box.h / size.h));
+}
