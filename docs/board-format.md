@@ -28,7 +28,8 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
     { "id": "area", "type": "section", "x": -40, "y": -60, "w": 820, "h": 420, "color": "gray", "title": "First pass" },
     { "id": "idea", "type": "note", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Show the draft as a message" },
     { "id": "shot", "type": "image", "x": 260, "y": 0, "w": 480, "h": 300, "src": "assets/screenshot.png" },
-    { "id": "link", "type": "arrow", "from": "idea", "to": "shot" }
+    { "id": "link", "type": "arrow", "from": "idea", "to": "shot" },
+    { "id": "look", "type": "arrow", "from": { "x": 520, "y": 380 }, "to": { "x": 640, "y": 250 } }
   ]
 }
 ```
@@ -55,13 +56,15 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 | `section` | `x`, `y`, `w`, `h`, `color`, `title` | A labeled area. Default 640 x 420, gray. |
 | `frame` | `x`, `y`, `w`, `h`, `title` | A screen. Default 1440 x 900. |
 | `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h` | One of the project's components. See below. |
-| `arrow` | `from`, `to` | The ids of the two items it joins. It has no position of its own. |
+| `arrow` | `from`, `to` | Each end is the id of an item it is attached to, or a point `{ "x", "y" }` on the board. |
 
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
 
 **Text sizes:** `small`, `medium`, `large`, `huge`.
 
-**Frame sizes** offered in the app: Desktop 1440 x 900, Tablet 834 x 1194, Phone 390 x 844. Any size is allowed.
+**Frame sizes** offered in the app: Desktop 1440 x 900, Desktop HD 1920 x 1080, MacBook Air 1280 x 832, iPad 820 x 1180, iPhone 17 402 x 874, iPhone 17 Pro Max 440 x 956, Android phone 412 x 915. Any size is allowed.
+
+**Arrow ends.** An end given as an id is attached: the arrow runs to the edge of that item and follows it when it moves. An end given as a point stays where it is. The two can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` points from a note at a spot on the board. An arrow needs no `x` and `y` of its own.
 
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
@@ -84,7 +87,7 @@ If no definition has that id, the board shows a small placeholder in its place a
 
 ## What contains what
 
-Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame.
+Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame. An arrow goes along when each of its ends does: a point inside the rectangle, or an item that is being carried.
 
 ## Paint order
 
@@ -92,7 +95,7 @@ Sections are drawn first, then frames, then everything else in the order of the 
 
 ## Matter is forgiving
 
-When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow whose ends are not on the board is dropped. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
 
 ## Live changes
 

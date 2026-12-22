@@ -140,10 +140,11 @@ If your app already keeps a list of component examples for a gallery page, point
 
 Matter's own interface lives in a shadow root, so your CSS cannot reach it and its CSS cannot reach your components. Your components are drawn by your own copy of React into ordinary elements on the same page, and shown through the canvas. That keeps them fast and exactly as styled, with these limits:
 
-- **A frame is not a real screen.** A component inside a Phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
+- **A frame is not a real screen.** A component inside a phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
 - **Menus and dialogs** that your components open in a portal appear in the right place but are not scaled by the board's zoom.
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
-- **Clicking a live component uses it.** The same click also selects it. To move one, drag it by the name above it.
+- **Clicking a live component uses it, dragging moves it.** A click also selects it. A press that travels a few pixels drags the component and is not passed on as a click. A slider, anything you made `draggable`, and a text box you are typing in keep their own drags; move those components by the name above them.
+- **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
 
 ## When something is off
 

@@ -114,7 +114,7 @@ The interface asks it to mount a definition into a slotted element and to update
 
 ### Pointer events
 
-React handlers in Matter's interface never see an event whose target is in the project's part of the page. So the canvas uses plain DOM listeners and reads `event.composedPath()` to find which item was hit. A press inside a live component is left to the component; Matter only selects the instance.
+React handlers in Matter's interface never see an event whose target is in the project's part of the page. So the canvas uses plain DOM listeners and reads `event.composedPath()` to find which item was hit. A press inside a live component is left to the component, and Matter selects the instance. If the pointer then travels a few pixels, the press becomes a drag of the instance: Matter captures the pointer and swallows the click that would follow, so a drag never also clicks. A slider, an element the project made draggable, and a text box that has the keyboard keep their own drags. Nothing on the canvas can be selected as text, except in a text box.
 
 ## The canvas
 
@@ -124,13 +124,19 @@ State is a small store read with `useSyncExternalStore`. Undo keeps whole lists 
 
 A section or a frame carries what lies wholly inside it. That is worked out from geometry when a drag starts, so there is no hierarchy to keep in sync, in the file or in memory.
 
+The dots behind the board are painted on a `<canvas>`. They sit on world coordinates at a spacing that is always a power of two, and a finer level fades in as there is room for it, so they keep their size on screen and never crowd or vanish at any zoom (`canvas/dot-grid.ts`).
+
+A drag or a resize snaps to what is on screen (`shared/snapping.ts`). The moving box, or the box around everything moving, lines its edges and center up with the edges and centers of the other items when they come within 6 px, and a guide is drawn through all of them. Where nothing lines up, a box snaps to the spot that leaves equal gaps between its neighbors, and the gaps are marked. Each axis is decided on its own. A resize that keeps its shape does not snap.
+
+An arrow's end is either attached to an item or left at a point. Attached, it is drawn to the edge of the item and has no position of its own, so it cannot go stale.
+
 ## The board format
 
 See [docs/board-format.md](docs/board-format.md). The choices behind it:
 
 - **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent.
 - **One item per line**, keys in a fixed order, so diffs are small and merges are sane.
-- **Ids are stable** and only arrows refer to them.
+- **Ids are stable** and only attached arrow ends refer to them.
 - **Forgiving to read, strict to write.** Matter fills in what a hand-written file leaves out and writes it back complete.
 
 ## Component definitions

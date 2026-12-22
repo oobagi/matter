@@ -34,11 +34,13 @@ To look around without a project of your own, `pnpm sample` opens the small app 
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one, drop one, or pick a file. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything inside comes along. |
-| **Frame** | A screen: Desktop 1440 x 900, Tablet or Phone. It carries what is inside, like a section. |
-| **Arrow** | From one item to another. It follows them when they move. |
-| **Component** | One of your project's own components, live. Click it, type in it, change its controls. |
+| **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. |
+| **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
+| **Component** | One of your project's own components, live. Click it, type in it, change its controls, drag it by any part. |
 
 A project can have as many boards as you like. Changes save by themselves.
+
+As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
 ## Your components
 
@@ -115,8 +117,13 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Select all, delete | `Cmd A`, `Delete` |
 | Edit the selected note or text | `Enter`, or double click |
 | Nudge | Arrow keys, with `Shift` for 10 |
+| Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
+| Give up a drag | `Escape` |
+| Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
+| Align centers, middles | `Alt H`, `Alt V` |
 | Bring to front, send to back | `]`, `[` |
 | Hide the left panel | `Cmd \` |
+| Show all the shortcuts | `?` |
 
 On Windows and Linux, `Ctrl` stands in for `Cmd`.
 
