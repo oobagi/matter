@@ -3,3 +3,8 @@ dist/
 .DS_Store
 .env*
 *.log
+AGENTS.md
+CLAUDE.md
+.claude/
+output/
+test-results/
