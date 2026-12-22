@@ -80,7 +80,7 @@ Matter's interface is drawn inside the shadow root by Matter's own bundled React
 ### Why this and not an iframe per component
 
 - **One copy of the project.** Every instance shares one module graph and one React, so fifty instances cost little more than one. An iframe per instance loads the app fifty times.
-- **One tree for input.** Wheel, pinch, drag and keys all pass through a single document, so panning and zooming work with the pointer over a component, and a click reaches the component as it would in the app.
+- **One tree for input.** Wheel, pinch, drag and keys all pass through a single document, so panning and zooming work with the pointer over a component, and a component in use gets a click as it would in the app.
 - **Hot updates for free.** The project's own Vite updates the modules in place. Matter does nothing special.
 - **Styles are kept apart both ways** by the shadow boundary. The project's selectors cannot match inside the shadow root, and Matter's cannot match outside it.
 
@@ -114,7 +114,17 @@ The interface asks it to mount a definition into a slotted element and to update
 
 ### Pointer events
 
-React handlers in Matter's interface never see an event whose target is in the project's part of the page. So the canvas uses plain DOM listeners and reads `event.composedPath()` to find which item was hit. A press inside a live component is left to the component, and Matter selects the instance. If the pointer then travels a few pixels, the press becomes a drag of the instance: Matter captures the pointer and swallows the click that would follow, so a drag never also clicks. A slider, an element the project made draggable, and a text box that has the keyboard keep their own drags. Nothing on the canvas can be selected as text, except in a text box.
+React handlers in Matter's interface never see an event whose target is in the project's part of the page. So the canvas uses plain DOM listeners and reads `event.composedPath()` to find which item was hit.
+
+A component answers the pointer and the keyboard only while it is in use. The rest of the time the element it is drawn into is `inert`: a press falls through to the item behind it, so it is selected and dragged like a note, nothing in it reacts to the pointer, and Tab passes it by. There is no guessing whether a press is a click or the start of a drag.
+
+A component is in use in two cases. Under **Interact** every component is open, a press anywhere else pans, and nothing can be selected. The toolbar shows it as one half of an Edit and Interact switch; the store keeps it as one more tool, so every other tool is Edit. In Edit, a double click or Enter opens one component, and Escape or a press elsewhere shuts it again. While components are in use, the keys that change the board are off, so a Delete meant for a text box cannot remove an item. A key pressed inside a component belongs to the component.
+
+Nothing on the canvas can be selected as text, except in a text box.
+
+### Component tiles
+
+A tile in the Components panel shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
 
 ## The canvas
 

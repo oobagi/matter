@@ -72,7 +72,7 @@ export default [
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and their types in a few words, shown for reference. |
-| `width` | How wide the live component starts, in pixels. Leave it out and it takes the width it wants. |
+| `width` | How wide the live component starts, in pixels. Leave it out and it takes the width it wants. Over 200, its tile in the panel gets a full row. |
 
 A definition needs a `name` and at least a `render` or one state.
 
@@ -143,7 +143,7 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **A frame is not a real screen.** A component inside a phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
 - **Menus and dialogs** that your components open in a portal appear in the right place but are not scaled by the board's zoom.
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
-- **Clicking a live component uses it, dragging moves it.** A click also selects it. A press that travels a few pixels drags the component and is not passed on as a click. A slider, anything you made `draggable`, and a text box you are typing in keep their own drags; move those components by the name above them.
+- **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app, or double click one to use just that one. `Escape` goes back.
 - **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
 
 ## When something is off

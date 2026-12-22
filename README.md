@@ -36,9 +36,11 @@ To look around without a project of your own, `pnpm sample` opens the small app 
 | **Section** | A labeled area. Move it and everything inside comes along. |
 | **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. |
 | **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
-| **Component** | One of your project's own components, live. Click it, type in it, change its controls, drag it by any part. |
+| **Component** | One of your project's own components, running. Move it like anything else, change its controls, and use it when you want to. |
 
 A project can have as many boards as you like. Changes save by themselves.
+
+The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back.
 
 As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
@@ -72,7 +74,7 @@ export default [
 ];
 ```
 
-Each one shows up in the Components panel. Drag it onto the board. Select it to change its controls or switch to one of its named states.
+Each one shows up in the Components panel as a tile with the component itself in it. Click the tile or drag it onto the board. Select the component to change its controls or switch to one of its named states.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
@@ -108,6 +110,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | | |
 |---|---|
 | Select, Hand | `V`, `H` |
+| Interact, and back to Edit | `P`, `Escape` |
 | Note, Text, Section, Frame, Arrow, Picture | `N`, `T`, `S`, `F`, `A`, `I` |
 | Pan | Scroll, or hold `Space` and drag |
 | Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
@@ -115,7 +118,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Undo, redo | `Cmd Z`, `Shift Cmd Z` |
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
-| Edit the selected note or text | `Enter`, or double click |
+| Type in the selected note or text, or use the selected component | `Enter`, or double click |
 | Nudge | Arrow keys, with `Shift` for 10 |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Give up a drag | `Escape` |
