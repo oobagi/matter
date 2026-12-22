@@ -5,6 +5,7 @@ import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
+import { withStartSizes } from "./sizing.ts";
 import { loadTokens, tokensPanelWidth } from "./tokens.ts";
 import { get, measure, set, toast } from "./store.ts";
 
@@ -55,6 +56,15 @@ export function change(next: Item[] | ((items: Item[]) => Item[]), options: Chan
   set({ items: after, selection: selection.length === get().selection.length ? get().selection : selection });
   syncHistory();
   scheduleSave();
+}
+
+/**
+ * Size the components that came without one, as a file written outside
+ * Matter may leave them. Called when a board is read and when the
+ * definitions are. It is no step to undo: the board only now says what it showed.
+ */
+export function sizeComponents(): void {
+  change((items) => withStartSizes(items, get().runtime.definitions), { record: false });
 }
 
 /** Start a drag: changes until `endGesture` are one undo step. */
@@ -203,6 +213,7 @@ function show(name: string, items: Item[], id: string, theme: string | null = nu
   if (camera) set({ camera });
   // Pictures and text report their sizes after they are drawn, so fit once they have.
   else setTimeout(() => zoomToFit(), 120);
+  sizeComponents();
 }
 
 export async function openBoard(id: string): Promise<void> {
@@ -311,6 +322,7 @@ export function onServerEvent(event: ServerEvent): void {
     set({ name: board.name, theme: board.theme ?? null, items: board.items, selection: selection.filter((id) => ids.has(id)), editing: editing && ids.has(editing) ? editing : null });
     document.title = `${board.name} · Matter`;
     syncHistory();
+    sizeComponents();
     if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);
   } catch {
     toast(`${event.id}.json is not valid JSON right now, so the board was left as it is.`);

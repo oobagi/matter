@@ -6,7 +6,7 @@ import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
-import { FILL_WIDTH, knownToFill } from "./sizing.ts";
+import { startWidth } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -108,11 +108,6 @@ export function freeSpot(size: Size, alsoTaken: readonly BoxItem[] = []): Point 
     viewCenter(),
     [...items.filter(isBox), ...alsoTaken].map((item) => boundsOf(item, measure)),
   );
-}
-
-/** The width a component in `state` starts at when nobody has sized it: its definition's, or the standing one when it is known to take the room it is given. */
-export function startWidth(definition: DefinitionInfo, state: string | undefined): number | undefined {
-  return startSize(definition, state).width ?? (knownToFill(definition.id, state) ? FILL_WIDTH : undefined);
 }
 
 /**

@@ -3,7 +3,8 @@ import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, t
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { align, distribute, patchItems, startWidth, togglePanel } from "../app/actions.ts";
+import { align, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { startWidth } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";

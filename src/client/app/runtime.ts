@@ -1,5 +1,6 @@
 /** Matter's side of the bridge to the project's components. */
 import { PATHS, RUNTIME_EVENT, RUNTIME_KEY, type MatterRuntime } from "../../shared/bridge.ts";
+import { sizeComponents } from "./board.ts";
 import { forgetFills } from "./sizing.ts";
 import { get, set } from "./store.ts";
 
@@ -28,6 +29,8 @@ function adopt(): void {
     // The definitions were read again, and any component may draw differently now.
     forgetFills();
     set({ runtime: found.snapshot() });
+    // A component that came without a size can be given its definition's now.
+    sizeComponents();
   };
   found.subscribe(sync);
   sync();

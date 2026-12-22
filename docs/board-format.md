@@ -84,7 +84,7 @@ Text in a note or a text item is plain. A line break is `\n`.
 | `component` | The id of a definition. It is the definition's `id`, or its name in lowercase with dashes: "Split Button" is `split-button`. |
 | `values` | The controls that differ from where the definition starts them. Leave it out for the defaults. |
 | `state` | The label of one of the definition's named states. Leave it out for the live component. |
-| `w`, `h` | The size of the component's box. Leave `w` out and the box fits the component, or is 480 wide for a component that fills its container; Matter writes that width into the file once it has measured. Leave `h` out and the box is as tall as the component draws. The component reflows inside its box and is never scaled. |
+| `w`, `h` | The size of the component's box. Leave either out and Matter uses the `width` or `height` that the definition, or the state, names, and writes it into the file. Where no width is named, the box fits the component, or is 480 wide for a component that fills its container, and that width is written too. Where no height is named, the box is as tall as the component draws. The component reflows inside its box and is never scaled. |
 
 If no definition has that id, the board shows a small placeholder in its place and keeps the item as it is.
 

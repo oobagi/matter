@@ -131,6 +131,8 @@ Every component on a board sits in a box. The box is what you move, and you can 
 - **Width.** The `width` of the state, or of the definition for the live component, when there is one. Without one, Matter measures the component. A component with a size of its own, such as a button, gets a box that fits it. A component that takes whatever room it is given has no size of its own and would collapse, so it starts 480 wide.
 - **Height.** The `height` of the state or the definition, when there is one. Without one, the box is as tall as the component draws, and stays that way as the width changes.
 
+A component written into a board file with no `w` or `h` starts the same way: Matter gives it these sizes when it reads the file, and writes them back. So a script or an agent can place a component by `x`, `y` and `component` alone.
+
 **Resizing.** Dragging an edge or a corner sets the box's width, and its height once you drag the top, the bottom or a corner. Both are kept in the board file as `w` and `h`. Resizing reflows the component, the way a narrower window would. It never scales it.
 
 **What the component does inside the box.** That is up to the component:

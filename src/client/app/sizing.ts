@@ -8,7 +8,9 @@
  * The two are told apart by giving the component room and seeing whether it
  * takes it.
  */
+import type { Item } from "../../shared/board.ts";
 import { BOX_ATTRIBUTE } from "../../shared/bridge.ts";
+import { startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 
 /** The width a component starts at when it takes the room it is given and its definition names no width. */
 export const FILL_WIDTH = 480;
@@ -74,4 +76,32 @@ export function knownToFill(component: string, state: string | undefined): boole
 /** The definitions were read again, and any of them may draw differently now. */
 export function forgetFills(): void {
   known.clear();
+}
+
+/** The width a component in `state` starts at when nobody has sized it: its definition's, or the standing one when it is known to take the room it is given. */
+export function startWidth(definition: DefinitionInfo, state: string | undefined): number | undefined {
+  return startSize(definition, state).width ?? (knownToFill(definition.id, state) ? FILL_WIDTH : undefined);
+}
+
+/**
+ * Give each component that names no size the one it would start at if it
+ * were put on the board from the panel: the width and the height its state
+ * or its definition asks for. A board written by hand, by a script or by an
+ * agent often leaves both out. A side nobody names is left as it is: such a
+ * width is found by looking at the component once it has drawn, and such a
+ * height follows what it draws. Gives back the same list when nothing needed a size.
+ */
+export function withStartSizes(items: Item[], definitions: readonly DefinitionInfo[]): Item[] {
+  let changed = false;
+  const next = items.map((item) => {
+    if (item.type !== "component" || (item.w !== undefined && item.h !== undefined)) return item;
+    const definition = definitions.find((candidate) => candidate.id === item.component);
+    if (!definition) return item;
+    const w = item.w ?? startWidth(definition, item.state);
+    const h = item.h ?? startSize(definition, item.state).height;
+    if (w === item.w && h === item.h) return item;
+    changed = true;
+    return { ...item, ...(w === undefined ? {} : { w }), ...(h === undefined ? {} : { h }) };
+  });
+  return changed ? next : items;
 }
