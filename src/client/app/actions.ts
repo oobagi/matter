@@ -1,0 +1,230 @@
+/** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
+import { DEFAULTS, isBox, newId, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
+import type { DefinitionInfo } from "../../shared/definitions.ts";
+import { clampZoom, toWorld, zoomAt, type Point } from "../../shared/geometry.ts";
+import { api, imageUrl } from "./api.ts";
+import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
+import { boundsOf, boundsOfAll, cloneItems, copyable, removeItems, reorder } from "./items.ts";
+import { get, measure, set, toast, type Tool } from "./store.ts";
+
+/** What marks clipboard text as items from a Matter board. */
+const CLIPBOARD_KEY = "matter/items";
+const ZOOM_STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
+function ids(): Set<string> {
+  return new Set(get().items.map((item) => item.id));
+}
+
+export function setTool(tool: Tool): void {
+  set({ tool, editing: null });
+}
+
+export function select(selection: string[]): void {
+  set({ selection });
+}
+
+export function selectAll(): void {
+  set({ selection: get().items.map((item) => item.id), editing: null });
+}
+
+export function startEditing(id: string): void {
+  sealHistory();
+  set({ editing: id, selection: [id] });
+}
+
+export function stopEditing(): void {
+  const { editing, items } = get();
+  if (!editing) return;
+  sealHistory();
+  set({ editing: null });
+  // Text with no words in it is nothing at all.
+  const item = items.find((candidate) => candidate.id === editing);
+  if (item?.type === "text" && item.text.trim() === "") change((list) => removeItems(list, new Set([editing])), { record: false });
+}
+
+/** The middle of the part of the canvas that is free, as a world point. */
+export function viewCenter(): Point {
+  const area = freeArea();
+  return toWorld(get().camera, { x: area.x + area.w / 2, y: area.y + area.h / 2 });
+}
+
+export function addItems(items: Item[], options: { edit?: boolean } = {}): void {
+  if (items.length === 0) return;
+  change((list) => [...list, ...items]);
+  const first = items[0] as Item;
+  set({ selection: items.map((item) => item.id), editing: options.edit ? first.id : null, tool: "select" });
+}
+
+export function createAt(type: Exclude<ItemType, "arrow" | "image" | "component">, point: Point, size?: { w: number; h: number }): void {
+  const id = newId(type, ids());
+  const x = Math.round(point.x);
+  const y = Math.round(point.y);
+  switch (type) {
+    case "note":
+      return addItems([{ id, type, x: x - DEFAULTS.note.w / 2, y: y - DEFAULTS.note.h / 2, w: DEFAULTS.note.w, h: DEFAULTS.note.h, color: lastNoteColor(), text: "" }], { edit: true });
+    case "text":
+      return addItems([{ id, type, x, y: y - 14, size: DEFAULTS.text.size, text: "" }], { edit: true });
+    case "section":
+      return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.section.w, h: size?.h ?? DEFAULTS.section.h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
+    case "frame":
+      return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.frame.w, h: size?.h ?? DEFAULTS.frame.h, title: "Desktop" }]);
+  }
+}
+
+/** A new note takes the color of the last note on the board, so a run of notes matches. */
+function lastNoteColor() {
+  return get().items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color;
+}
+
+export function addArrow(from: string, to: string): void {
+  if (from === to) return;
+  const exists = get().items.some((item) => item.type === "arrow" && item.from === from && item.to === to);
+  if (exists) return;
+  const id = newId("arrow", ids());
+  change((list) => [...list, { id, type: "arrow", from, to }]);
+  set({ selection: [id], tool: "select" });
+}
+
+/** Put a component on the board. A state's own width, when it names one, is where it starts. */
+export function addComponent(definition: DefinitionInfo, point: Point, stateLabel?: string): void {
+  const state = stateLabel ?? (definition.live ? undefined : definition.states[0]?.label);
+  const width = definition.states.find((candidate) => candidate.label === state)?.width ?? (state === undefined ? definition.width : undefined);
+  addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(width ? { w: width } : {}) }]);
+}
+
+export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {
+  const wanted = new Set(targets);
+  change((list) => list.map((item) => (wanted.has(item.id) ? patch(item) : item)), merge ? { merge } : {});
+}
+
+export function deleteSelection(): void {
+  const { selection } = get();
+  if (selection.length === 0) return;
+  change((list) => removeItems(list, new Set(selection)));
+  set({ selection: [], editing: null });
+}
+
+export function duplicateSelection(): void {
+  const { items, selection } = get();
+  const copies = cloneItems(copyable(items, new Set(selection)), ids(), 24, 24);
+  if (copies.length === 0) return;
+  change((list) => [...list, ...copies]);
+  set({ selection: copies.filter(isBox).map((item) => item.id) });
+}
+
+export function nudge(dx: number, dy: number): void {
+  const { selection } = get();
+  if (selection.length === 0) return;
+  patchItems(selection, (item) => (isBox(item) ? { ...item, x: item.x + dx, y: item.y + dy } : item), "nudge");
+}
+
+export function bringTo(where: "front" | "back"): void {
+  const { selection } = get();
+  if (selection.length === 0) return;
+  change((list) => reorder(list, new Set(selection), where));
+}
+
+/** The selection as clipboard text. */
+export function copyText(): string | undefined {
+  const { items, selection } = get();
+  const copied = copyable(items, new Set(selection));
+  return copied.length > 0 ? JSON.stringify({ [CLIPBOARD_KEY]: copied }) : undefined;
+}
+
+/** Paste clipboard text: items copied from a board land as items, anything else as a text item. */
+export function pasteText(text: string, at?: Point): void {
+  let copied: Item[] | undefined;
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    if (Array.isArray(parsed?.[CLIPBOARD_KEY])) copied = parsed[CLIPBOARD_KEY] as Item[];
+  } catch {
+    // Not items: plain words.
+  }
+  if (!copied) {
+    const words = text.trim();
+    if (!words) return;
+    const point = at ?? viewCenter();
+    addItems([{ id: newId("text", ids()), type: "text", x: Math.round(point.x), y: Math.round(point.y), size: "medium", text: words, ...(words.length > 60 ? { w: 360 } : {}) }]);
+    return;
+  }
+  const bounds = boundsOfAll(copied, measure);
+  const target = at ?? viewCenter();
+  const stillThere = copied.some((item) => get().items.some((other) => other.id === item.id));
+  // Pasting next to what was copied reads as a duplicate; pasting elsewhere lands where you are looking.
+  const dx = bounds && (at || !stillThere) ? target.x - (bounds.x + bounds.w / 2) : 24;
+  const dy = bounds && (at || !stillThere) ? target.y - (bounds.y + bounds.h / 2) : 24;
+  const copies = cloneItems(copied, ids(), dx, dy);
+  change((list) => [...list, ...copies]);
+  set({ selection: copies.filter(isBox).map((item) => item.id), editing: null });
+}
+
+function naturalSize(url: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve({ w: image.naturalWidth || 320, h: image.naturalHeight || 240 });
+    image.onerror = () => resolve({ w: 320, h: 240 });
+    image.src = url;
+  });
+}
+
+/** Save pictures into the project and put them on the board, side by side from `at`. */
+export async function addImages(files: readonly Blob[], at?: Point): Promise<void> {
+  const pictures = files.filter((file) => file.type.startsWith("image/"));
+  if (pictures.length === 0) return;
+  const start = at ?? viewCenter();
+  const added: BoxItem[] = [];
+  let x = start.x;
+  for (const picture of pictures) {
+    try {
+      const name = picture instanceof File && picture.name ? picture.name : `pasted.${picture.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png"}`;
+      const src = await api.upload(picture, name);
+      const natural = await naturalSize(imageUrl(src));
+      const w = Math.min(natural.w, 480);
+      const h = Math.round((natural.h / natural.w) * w);
+      added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", x: Math.round(at ? x : x - w / 2), y: Math.round(at ? start.y : start.y - h / 2), w, h, src });
+      x += w + 24;
+    } catch (error) {
+      toast(`Could not add the picture: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  addItems(added);
+}
+
+export function zoomTo(z: number, anchor?: Point): void {
+  const area = freeArea();
+  const camera = zoomAt(get().camera, anchor ?? { x: area.x + area.w / 2, y: area.y + area.h / 2 }, clampZoom(z));
+  set({ camera });
+  rememberCamera();
+}
+
+export function zoomStep(direction: 1 | -1): void {
+  const z = get().camera.z;
+  const next = direction === 1 ? ZOOM_STEPS.find((step) => step > z * 1.01) : ZOOM_STEPS.findLast((step) => step < z * 0.99);
+  if (next) zoomTo(next);
+}
+
+export function zoomToSelection(): void {
+  const { items, selection } = get();
+  const chosen = items.filter((item) => selection.includes(item.id));
+  const bounds = boundsOfAll(chosen, measure);
+  if (bounds) zoomToFit(bounds);
+}
+
+export function togglePanel(side: "left" | "right"): void {
+  const { panels } = get();
+  const next = { ...panels, [side]: !panels[side] };
+  set({ panels: next });
+  try {
+    localStorage.setItem("matter:panels", JSON.stringify(next));
+  } catch {
+    // Not worth a message.
+  }
+}
+
+/** The selected boxes, in file order. */
+export function selectedBoxes(): BoxItem[] {
+  const { items, selection } = get();
+  return items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
+}
+
+export { boundsOf };

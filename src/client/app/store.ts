@@ -1,0 +1,114 @@
+import { useSyncExternalStore } from "react";
+import type { Item } from "../../shared/board.ts";
+import type { BoardInfo, ProjectInfo, RuntimeSnapshot } from "../../shared/bridge.ts";
+import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
+
+export type Tool = "select" | "hand" | "note" | "text" | "section" | "frame" | "arrow";
+
+export interface State {
+  info: ProjectInfo | null;
+  boards: BoardInfo[];
+  boardId: string | null;
+  name: string;
+  items: Item[];
+  selection: string[];
+  /** The item whose words are being typed. */
+  editing: string | null;
+  /** The board whose name is being typed in the list. */
+  renaming: string | null;
+  tool: Tool;
+  camera: Camera;
+  viewport: Size;
+  panels: { left: boolean; right: boolean };
+  runtime: RuntimeSnapshot;
+  toast: { id: number; text: string } | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Goes up when an item that sizes itself changes size on screen. */
+  measured: number;
+  /** A component on its way from the panel to the canvas. */
+  dragging: { definition: string; name: string; x: number; y: number } | null;
+  spaceHeld: boolean;
+  /** What a drag in progress draws over the canvas. */
+  overlay: { marquee: Rect | null; draft: Rect | null; arrow: { from: string; to: Point } | null; panning: boolean };
+}
+
+let state: State = {
+  info: null,
+  boards: [],
+  boardId: null,
+  name: "",
+  items: [],
+  selection: [],
+  editing: null,
+  renaming: null,
+  tool: "select",
+  camera: { x: 0, y: 0, z: 1 },
+  viewport: { w: 0, h: 0 },
+  panels: { left: true, right: true },
+  runtime: { status: "loading", definitions: [] },
+  toast: null,
+  canUndo: false,
+  canRedo: false,
+  measured: 0,
+  dragging: null,
+  spaceHeld: false,
+  overlay: { marquee: null, draft: null, arrow: null, panning: false },
+};
+
+const listeners = new Set<() => void>();
+
+export function get(): State {
+  return state;
+}
+
+export function set(patch: Partial<State>): void {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Read one thing from the store. The selector must hand back the same value until that thing changes. */
+export function useStore<T>(selector: (state: State) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(state));
+}
+
+/** Sizes of the items that size themselves (text, components, notes that grew), as the screen has them. */
+const sizes = new Map<string, Size>();
+let pending = false;
+
+export function measure(id: string): Size | undefined {
+  return sizes.get(id);
+}
+
+export function reportSize(id: string, size: Size | undefined): void {
+  const before = sizes.get(id);
+  if (size === undefined) {
+    if (!before) return;
+    sizes.delete(id);
+  } else {
+    if (before && Math.abs(before.w - size.w) < 0.5 && Math.abs(before.h - size.h) < 0.5) return;
+    sizes.set(id, size);
+  }
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => {
+    pending = false;
+    set({ measured: state.measured + 1 });
+  });
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let toastCount = 0;
+
+/** Say one short thing at the bottom of the screen for a few seconds. */
+export function toast(text: string): void {
+  clearTimeout(toastTimer);
+  toastCount += 1;
+  set({ toast: { id: toastCount, text } });
+  toastTimer = setTimeout(() => set({ toast: null }), 5000);
+}

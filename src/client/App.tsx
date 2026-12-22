@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { api } from "./app/api.ts";
+import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
+import { startRuntime } from "./app/runtime.ts";
+import { attachShortcuts } from "./app/shortcuts.ts";
+import { get, set, toast, useStore } from "./app/store.ts";
+import { Canvas } from "./canvas/Canvas.tsx";
+import { DragGhost, LeftPanel } from "./panels/LeftPanel.tsx";
+import { RightPanel } from "./panels/RightPanel.tsx";
+import { Toolbar } from "./panels/Toolbar.tsx";
+import { LayerContext } from "./ui/index.ts";
+
+async function start(): Promise<void> {
+  const info = await api.info();
+  set({ info });
+  try {
+    const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
+    if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
+  } catch {
+    // Keep both panels open.
+  }
+  startRuntime();
+  const found = await api.boards();
+  const boards = found.length > 0 ? found : [{ id: "untitled", name: "Untitled" }];
+  set({ boards });
+  const wanted = new URLSearchParams(location.search).get("board") ?? lastBoard();
+  await openBoard(boards.find((board) => board.id === wanted)?.id ?? (boards[0]?.id as string));
+  api.listen(onServerEvent);
+}
+
+/** A frame is drawn on the page's own background color, which the project's stylesheet sets on <body>. */
+function usePageColor(host: HTMLElement): void {
+  const status = useStore((state) => state.runtime.status);
+  useEffect(() => {
+    // The stylesheet arrives with the components, so the color is read once they have loaded.
+    if (status === "loading") return;
+    const color = getComputedStyle(document.body).backgroundColor;
+    host.style.setProperty("--m-page", /^rgba\(.*,\s*0\)$|^transparent$/.test(color) ? "#fff" : color);
+  }, [host, status]);
+}
+
+function Toast() {
+  const message = useStore((state) => state.toast);
+  return message ? (
+    <div key={message.id} role="status" className="m-ui m-toast">
+      {message.text}
+    </div>
+  ) : null;
+}
+
+export function App({ host }: { host: HTMLElement }) {
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+  usePageColor(host);
+
+  useEffect(() => {
+    start().catch((error: unknown) => toast(`Matter could not start: ${error instanceof Error ? error.message : String(error)}`));
+    const detach = attachShortcuts();
+    const flush = () => void saveNow(true);
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      detach();
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
+
+  return (
+    <LayerContext value={layer}>
+      <Canvas host={host} />
+      <div className="m-ui m-chrome">
+        <LeftPanel />
+        <RightPanel />
+        <Toolbar />
+        <Toast />
+        <DragGhost />
+      </div>
+      <div className="m-ui m-layer" ref={setLayer} />
+    </LayerContext>
+  );
+}
+
+// Lets a person or a test read the board from the console.
+(window as unknown as Record<string, unknown>).__matter = { get };

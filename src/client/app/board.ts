@@ -1,0 +1,267 @@
+/** The open board: loading it, saving it, and its undo history. */
+import { BOARD_VERSION, parseBoard, serializeBoard, type Item } from "../../shared/board.ts";
+import type { BoardInfo, ServerEvent } from "../../shared/bridge.ts";
+import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
+import { api } from "./api.ts";
+import { History } from "./history.ts";
+import { boundsOfAll } from "./items.ts";
+import { get, measure, set, toast } from "./store.ts";
+
+const SAVE_DELAY_MS = 300;
+const history = new History<Item[]>();
+
+/** The text the board's file holds, as far as Matter knows. */
+let savedText = "";
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** The items from before a drag, kept until the drag ends so the whole drag is one undo step. */
+let gesture: Item[] | undefined;
+
+function currentText(): string {
+  const { name, items } = get();
+  return serializeBoard({ version: BOARD_VERSION, name, items });
+}
+
+function syncHistory(): void {
+  set({ canUndo: history.canUndo, canRedo: history.canRedo });
+}
+
+export interface ChangeOptions {
+  /** Changes with the same key that come close together undo as one. */
+  merge?: string;
+  /** False for a change that is not the user's own, such as a size filled in from a picture. */
+  record?: boolean;
+}
+
+/** Change the board's items. Every edit goes through here, so every edit is saved and can be undone. */
+export function change(next: Item[] | ((items: Item[]) => Item[]), options: ChangeOptions = {}): void {
+  const before = get().items;
+  const after = typeof next === "function" ? next(before) : next;
+  if (after === before) return;
+  if (options.record !== false && !gesture) history.record(before, options.merge);
+  const ids = new Set(after.map((item) => item.id));
+  const selection = get().selection.filter((id) => ids.has(id));
+  set({ items: after, selection: selection.length === get().selection.length ? get().selection : selection });
+  syncHistory();
+  scheduleSave();
+}
+
+/** Start a drag: changes until `endGesture` are one undo step. */
+export function beginGesture(): void {
+  gesture ??= get().items;
+}
+
+export function endGesture(): void {
+  const before = gesture;
+  gesture = undefined;
+  if (before && before !== get().items) history.record(before);
+  history.seal();
+  syncHistory();
+}
+
+/** End a run of typing or nudging, so the next change is its own undo step. */
+export function sealHistory(): void {
+  history.seal();
+}
+
+function restore(items: Item[] | undefined): void {
+  if (!items) return;
+  const ids = new Set(items.map((item) => item.id));
+  set({ items, selection: get().selection.filter((id) => ids.has(id)), editing: null });
+  syncHistory();
+  scheduleSave();
+}
+
+export function undo(): void {
+  restore(history.undo(get().items));
+}
+
+export function redo(): void {
+  restore(history.redo(get().items));
+}
+
+function scheduleSave(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void saveNow(), SAVE_DELAY_MS);
+}
+
+export async function saveNow(keepalive = false): Promise<void> {
+  clearTimeout(saveTimer);
+  const { boardId } = get();
+  if (!boardId) return;
+  const text = currentText();
+  if (text === savedText) return;
+  const before = savedText;
+  savedText = text;
+  try {
+    await api.write(boardId, text, keepalive);
+  } catch (error) {
+    savedText = before;
+    toast(`Could not save: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function cameraKey(id: string): string {
+  return `matter:${get().info?.project ?? ""}:camera:${id}`;
+}
+
+export function rememberCamera(): void {
+  const { boardId, camera } = get();
+  if (!boardId) return;
+  try {
+    localStorage.setItem(cameraKey(boardId), JSON.stringify(camera));
+    localStorage.setItem(`matter:${get().info?.project ?? ""}:board`, boardId);
+  } catch {
+    // Private windows may refuse storage. The camera is only a convenience.
+  }
+}
+
+function recallCamera(id: string): Camera | undefined {
+  try {
+    const camera = JSON.parse(localStorage.getItem(cameraKey(id)) ?? "null") as Partial<Camera> | null;
+    if (camera && [camera.x, camera.y, camera.z].every((value) => typeof value === "number" && Number.isFinite(value))) return camera as Camera;
+  } catch {
+    // Fall through to fitting the board.
+  }
+  return undefined;
+}
+
+export function lastBoard(): string | undefined {
+  try {
+    return localStorage.getItem(`matter:${get().info?.project ?? ""}:board`) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The part of the canvas the panels and the toolbar leave free. */
+export function freeArea(): Rect {
+  const { viewport, panels, selection } = get();
+  const left = panels.left ? 272 : 0;
+  const right = panels.right && selection.length > 0 ? 280 : 0;
+  return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
+}
+
+/** Show `bounds`, or the whole board, in the free part of the canvas. */
+export function zoomToFit(bounds?: Rect): void {
+  const target = bounds ?? boundsOfAll(get().items, measure);
+  const area = freeArea();
+  if (!target) {
+    set({ camera: { x: Math.round(area.x + area.w / 2), y: Math.round(area.y + area.h / 2), z: 1 } });
+    return;
+  }
+  const camera = fitCamera(target, area, 48);
+  set({ camera: { x: camera.x + area.x, y: camera.y + area.y, z: camera.z } });
+  rememberCamera();
+}
+
+function show(name: string, items: Item[], id: string): void {
+  history.clear();
+  gesture = undefined;
+  set({ boardId: id, name, items, selection: [], editing: null, canUndo: false, canRedo: false });
+  const url = new URL(location.href);
+  url.searchParams.set("board", id);
+  window.history.replaceState(null, "", url);
+  document.title = `${name} · Matter`;
+  const camera = recallCamera(id);
+  if (camera) set({ camera });
+  // Pictures and text report their sizes after they are drawn, so fit once they have.
+  else setTimeout(() => zoomToFit(), 120);
+}
+
+export async function openBoard(id: string): Promise<void> {
+  await saveNow();
+  const text = await api.read(id);
+  const fallback = get().boards.find((board) => board.id === id)?.name ?? "Untitled";
+  if (text === undefined) {
+    savedText = serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] });
+    show(fallback, [], id);
+    return;
+  }
+  try {
+    const { board, problems } = parseBoard(text, fallback);
+    savedText = text;
+    show(board.name, board.items, id);
+    if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);
+  } catch {
+    savedText = serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] });
+    show(fallback, [], id);
+    toast(`${id}.json is not valid JSON, so the board is shown empty.`);
+  }
+}
+
+function uniqueName(boards: BoardInfo[], base: string): string {
+  const names = new Set(boards.map((board) => board.name));
+  if (!names.has(base)) return base;
+  for (let count = 2; ; count += 1) if (!names.has(`${base} ${count}`)) return `${base} ${count}`;
+}
+
+export async function createBoard(): Promise<void> {
+  await saveNow();
+  const board = await api.create(uniqueName(get().boards, "Untitled"));
+  set({ boards: [...get().boards.filter((other) => other.id !== board.id), board] });
+  await openBoard(board.id);
+  set({ renaming: board.id });
+}
+
+export async function renameBoard(id: string, name: string): Promise<void> {
+  const clean = name.trim();
+  if (!clean) return;
+  set({ boards: get().boards.map((board) => (board.id === id ? { ...board, name: clean } : board)) });
+  if (id === get().boardId) {
+    set({ name: clean });
+    document.title = `${clean} · Matter`;
+    await saveNow();
+    return;
+  }
+  const text = await api.read(id);
+  if (text === undefined) return;
+  try {
+    await api.write(id, serializeBoard({ ...parseBoard(text, clean).board, name: clean }));
+  } catch {
+    toast(`${id}.json is not valid JSON, so it was not renamed.`);
+  }
+}
+
+export async function deleteBoard(id: string): Promise<void> {
+  const rest = get().boards.filter((board) => board.id !== id);
+  if (id === get().boardId) {
+    clearTimeout(saveTimer);
+    savedText = currentText();
+  }
+  await api.remove(id);
+  const boards = rest.length > 0 ? rest : [{ id: "untitled", name: "Untitled" }];
+  set({ boards });
+  if (id === get().boardId) await openBoard((boards[0] as BoardInfo).id);
+}
+
+/** A board file changed on disk, or the list of boards did. */
+export function onServerEvent(event: ServerEvent): void {
+  if (event.type === "reload") {
+    location.reload();
+    return;
+  }
+  if (event.type === "boards") {
+    const { boardId, name } = get();
+    // A board that has no file yet is still a board.
+    const open = boardId && !event.boards.some((board) => board.id === boardId) ? [{ id: boardId, name }] : [];
+    set({ boards: [...event.boards, ...open] });
+    return;
+  }
+  if (event.id !== get().boardId || event.text === savedText) return;
+  try {
+    const { board, problems } = parseBoard(event.text, get().name);
+    savedText = event.text;
+    if (serializeBoard(board) === currentText()) return;
+    // An edit made in the file is one more step, so it can be undone like any other.
+    history.record(get().items);
+    history.seal();
+    const ids = new Set(board.items.map((item) => item.id));
+    const { selection, editing } = get();
+    set({ name: board.name, items: board.items, selection: selection.filter((id) => ids.has(id)), editing: editing && ids.has(editing) ? editing : null });
+    document.title = `${board.name} · Matter`;
+    syncHistory();
+    if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);
+  } catch {
+    toast(`${event.id}.json is not valid JSON right now, so the board was left as it is.`);
+  }
+}

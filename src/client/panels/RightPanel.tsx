@@ -1,0 +1,229 @@
+import { PanelRight, PanelRightClose } from "lucide-react";
+import { FRAME_SIZES, isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type Item, type NoteColor, type TextSize } from "../../shared/board.ts";
+import { controlValues, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
+import { patchItems, togglePanel } from "../app/actions.ts";
+import { boundsOf } from "../app/items.ts";
+import { measure, useStore } from "../app/store.ts";
+import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";
+
+const COLOR_NAMES: Readonly<Record<NoteColor, string>> = { yellow: "Yellow", pink: "Pink", blue: "Blue", green: "Green", purple: "Purple", gray: "Gray" };
+const COLORS = NOTE_COLORS.map((value) => ({ value, label: COLOR_NAMES[value], color: `var(--m-note-${value})` }));
+const TEXT_SIZES: readonly { value: TextSize; label: string }[] = [
+  { value: "small", label: "S" },
+  { value: "medium", label: "M" },
+  { value: "large", label: "L" },
+  { value: "huge", label: "XL" },
+];
+const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Arrow" };
+/** The value the state picker uses for a component that follows its controls. */
+const LIVE = "\u0000live";
+
+function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, merge?: string): void {
+  patchItems(ids, (item) => change(item as T), merge);
+}
+
+function Layout({ item }: { item: BoxItem }) {
+  useStore((state) => state.measured);
+  const box = boundsOf(item, measure);
+  const ownW = "w" in item ? item.w : undefined;
+  const ownH = "h" in item ? item.h : undefined;
+  const autoW = item.type === "text" || item.type === "component";
+  const autoH = item.type === "component";
+  const set = (key: "x" | "y" | "w" | "h") => (value: number | undefined) =>
+    patchItems([item.id], (other) => {
+      if (value !== undefined) return { ...other, [key]: Math.round(value) } as Item;
+      const { [key]: _removed, ...rest } = other as unknown as Record<string, unknown>;
+      return rest as unknown as Item;
+    });
+  return (
+    <PanelSection title="Layout">
+      <Property label="Position">
+        <NumberField label="X" lead="X" value={item.x} onChange={set("x")} />
+        <NumberField label="Y" lead="Y" value={item.y} onChange={set("y")} />
+      </Property>
+      <Property label="Size">
+        <NumberField label="Width" lead="W" value={autoW ? ownW : box.w} placeholder={autoW ? String(Math.round(box.w)) : ""} min={1} optional={autoW} onChange={set("w")} />
+        {item.type !== "text" && <NumberField label="Height" lead="H" value={autoH ? ownH : box.h} placeholder={autoH ? String(Math.round(box.h)) : ""} min={1} optional={autoH} onChange={set("h")} />}
+      </Property>
+    </PanelSection>
+  );
+}
+
+function ControlField({ name, control, value, onChange }: { name: string; control: Control; value: unknown; onChange: (value: unknown) => void }) {
+  switch (control.type) {
+    case "select":
+      return <Select label={name} value={String(value)} options={control.options.map((option) => ({ value: option, label: option }))} onChange={onChange} />;
+    case "toggle":
+      return <Switch label={name} checked={Boolean(value)} onChange={onChange} />;
+    case "number":
+      return <NumberField label={name} value={Number(value)} step={control.step ?? 1} onChange={(next) => onChange(next ?? control.value)} {...(control.min === undefined ? {} : { min: control.min })} {...(control.max === undefined ? {} : { max: control.max })} />;
+    case "text":
+      return <TextField live label={name} value={String(value ?? "")} onChange={onChange} />;
+  }
+}
+
+function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
+  if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
+  const values = controlValues(definition.controls, item.values);
+  const controls = Object.entries(definition.controls);
+  const props = Object.entries(definition.props);
+  const states = [...(definition.live ? [{ value: LIVE, label: "Live" }] : []), ...definition.states.map((state) => ({ value: state.label, label: state.label }))];
+
+  const setState = (next: string) =>
+    patch<ComponentItem>([item.id], (other) => {
+      const { state: _state, w: _w, ...rest } = other;
+      const before = definition.states.find((state) => state.label === other.state)?.width ?? (other.state === undefined ? definition.width : undefined);
+      const after = next === LIVE ? definition.width : definition.states.find((state) => state.label === next)?.width;
+      // A width the last state asked for goes with it; a width the person set stays.
+      const w = other.w === undefined || other.w === before ? after : other.w;
+      return { ...rest, ...(next === LIVE ? {} : { state: next }), ...(w ? { w } : {}) };
+    });
+
+  return (
+    <>
+      {definition.about && (
+        <PanelSection>
+          <p className="m-about">{definition.about}</p>
+        </PanelSection>
+      )}
+      {states.length > 1 && (
+        <PanelSection>
+          <Property label="State">
+            <Select label="State" value={item.state ?? LIVE} options={states} onChange={setState} />
+          </Property>
+        </PanelSection>
+      )}
+      {item.state === undefined && controls.length > 0 && (
+        <PanelSection title="Controls">
+          {controls.map(([name, control]) => (
+            <Property key={name} label={name}>
+              <ControlField name={name} control={control} value={values[name]} onChange={(value) => patch<ComponentItem>([item.id], (other) => ({ ...other, values: { ...other.values, [name]: value } }), `values:${item.id}:${name}`)} />
+            </Property>
+          ))}
+        </PanelSection>
+      )}
+      {props.length > 0 && (
+        <PanelSection title="Props">
+          <dl className="m-props">
+            {props.map(([name, type]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{type}</dd>
+              </div>
+            ))}
+          </dl>
+        </PanelSection>
+      )}
+    </>
+  );
+}
+
+function ItemProperties({ item }: { item: BoxItem }) {
+  const definition = useStore((state) => (item.type === "component" ? state.runtime.definitions.find((candidate) => candidate.id === item.component) : undefined));
+  switch (item.type) {
+    case "note":
+      return (
+        <PanelSection>
+          <Property label="Color">
+            <Swatches label="Color" value={item.color} options={COLORS} onChange={(color) => patch<typeof item>([item.id], (other) => ({ ...other, color }))} />
+          </Property>
+        </PanelSection>
+      );
+    case "text":
+      return (
+        <PanelSection>
+          <Property label="Size">
+            <SegmentedControl label="Size" value={item.size} options={TEXT_SIZES} onChange={(size) => patch<typeof item>([item.id], (other) => ({ ...other, size }))} />
+          </Property>
+        </PanelSection>
+      );
+    case "section":
+      return (
+        <PanelSection>
+          <Property label="Name">
+            <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
+          </Property>
+          <Property label="Color">
+            <Swatches label="Color" value={item.color} options={COLORS} onChange={(color) => patch<typeof item>([item.id], (other) => ({ ...other, color }))} />
+          </Property>
+        </PanelSection>
+      );
+    case "frame": {
+      const preset = FRAME_SIZES.find((size) => size.w === item.w && size.h === item.h);
+      const options = [...FRAME_SIZES.map((size) => ({ value: size.label, label: size.label })), ...(preset ? [] : [{ value: "Custom", label: "Custom" }])];
+      return (
+        <PanelSection>
+          <Property label="Name">
+            <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
+          </Property>
+          <Property label="Screen">
+            <Select
+              label="Screen"
+              value={preset?.label ?? "Custom"}
+              options={options}
+              onChange={(label) => {
+                const size = FRAME_SIZES.find((candidate) => candidate.label === label);
+                if (size) patch<typeof item>([item.id], (other) => ({ ...other, w: size.w, h: size.h, title: FRAME_SIZES.some((candidate) => candidate.label === other.title) ? size.label : other.title }));
+              }}
+            />
+          </Property>
+        </PanelSection>
+      );
+    }
+    case "component":
+      return <ComponentProperties item={item} definition={definition} />;
+    case "image":
+      return null;
+  }
+}
+
+/** What can be changed about the selection, down the right side. It shows only while something is selected. */
+export function RightPanel() {
+  const open = useStore((state) => state.panels.right);
+  const items = useStore((state) => state.items);
+  const selection = useStore((state) => state.selection);
+  const definitions = useStore((state) => state.runtime.definitions);
+
+  if (!open) {
+    return (
+      <div className="m-ui m-surface m-collapsed" data-side="right">
+        <IconButton icon={PanelRight} label="Show properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />
+      </div>
+    );
+  }
+  const chosen = items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
+  if (chosen.length === 0) return null;
+
+  const only = chosen.length === 1 ? chosen[0] : undefined;
+  const title = only ? (only.type === "component" ? (definitions.find((definition) => definition.id === only.component)?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
+  const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
+
+  return (
+    <Panel side="right" title={title} actions={<IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />}>
+      {only ? (
+        <>
+          <ItemProperties item={only} />
+          <Layout item={only} />
+        </>
+      ) : (
+        allNotes && (
+          <PanelSection>
+            <Property label="Color">
+              <Swatches
+                label="Color"
+                value={chosen.every((item) => "color" in item && item.color === (chosen[0] as { color?: NoteColor }).color) ? (chosen[0] as { color: NoteColor }).color : undefined}
+                options={COLORS}
+                onChange={(color) =>
+                  patchItems(
+                    chosen.map((item) => item.id),
+                    (item) => (item.type === "note" || item.type === "section" ? { ...item, color } : item),
+                  )
+                }
+              />
+            </Property>
+          </PanelSection>
+        )
+      )}
+    </Panel>
+  );
+}
