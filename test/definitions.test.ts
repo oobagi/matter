@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlValues, describe as describeDefinition, findDefinitions, firstState, startSize, type Definition } from "../src/shared/definitions.ts";
+import { controlValues, describe as describeDefinition, filledSides, findDefinitions, firstState, startSize, type Definition } from "../src/shared/definitions.ts";
 
 const button: Definition = {
   name: "Split Button",
@@ -108,5 +108,24 @@ describe("slots", () => {
 
   it("leave out what is not a name", () => {
     expect(describeDefinition({ name: "Card", slots: ["children", "", 3] as unknown as string[], render: () => null }).slots).toEqual(["children"]);
+  });
+});
+
+describe("filledSides", () => {
+  const header = describeDefinition({ name: "Header", width: 640, render: () => null, states: [{ label: "Title", width: 640, node: null }] });
+
+  it("are the sides a definition names, for the live component", () => {
+    expect(filledSides(header, undefined)).toEqual(["width"]);
+    expect(filledSides(describeDefinition({ name: "Pane", width: 320, height: 400, render: () => null }), undefined)).toEqual(["width", "height"]);
+    expect(filledSides(describeDefinition({ name: "Thread", height: 640, render: () => null }), undefined)).toEqual(["height"]);
+  });
+
+  it("are none when it names no size: it keeps its own", () => {
+    expect(filledSides(describeDefinition({ name: "Button", render: () => null }), undefined)).toEqual([]);
+  });
+
+  it("are none for a state, which is drawn as it is written, whatever width it has", () => {
+    expect(filledSides(header, "Title")).toEqual([]);
+    expect(filledSides(describeDefinition({ name: "Picture", width: 320, states: [{ label: "Only", node: null }] }), undefined)).toEqual([]);
   });
 });

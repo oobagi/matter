@@ -75,8 +75,8 @@ export default [
 | `slots` | The places in the component that take other components, by name. See [Components that hold others](#components-that-hold-others). |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and a line about each, shown for reference. See below. |
-| `width` | How wide the live component starts, in pixels, when it fills its container. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. See [The box](#the-box-size-and-resizing). |
-| `height` | How tall the live component starts, in pixels, when it fills the height it is given. Leave it out and it is as tall as it draws. |
+| `width` | How wide the live component starts, in pixels. Naming one says the component is written to fill the width it is given, and Matter lays it out that way. Leave it out and the component keeps its own size. Over 200, its tile in the panel gets a full row. See [The box](#the-box-size-and-resizing). |
+| `height` | How tall the live component starts, in pixels. Naming one says the component fills the height it is given too. Leave it out and it is as tall as it draws. |
 
 Matter ignores fields it does not know, and hands them to your [wrapper](#the-wrapper).
 
@@ -207,7 +207,7 @@ Every component on a board sits in a box. The box is what you move, and you can 
 
 On a board a component is only itself, so its box starts as the component's own size wherever it has one. Matter finds out by looking: the first time a component is put on a board it is given room, and Matter sees whether it takes it.
 
-- **A component with a size of its own**, such as a button or a menu, gets a box that fits it exactly. The box you select is the component. A `width` or `height` in its definition does not change that.
+- **A component with a size of its own**, such as a button or a menu, gets a box that fits it exactly. The box you select is the component. A `width` or `height` on a state does not change that.
 - **A component that fills its container** has no size of its own and would collapse, so it needs one to start at:
   - **Width.** The `width` of the state, or of the definition for the live component. Without one it starts 480 wide.
   - **Height.** The `height` of the state or the definition, when the component fills the height it is given too. Without one, the box is as tall as the component draws, and stays that way as the width changes.
@@ -227,7 +227,20 @@ A component written into a board file with no `w` or `h` starts the same way: Ma
 - One that fills its container follows the box.
 - One with its own size keeps it, and sits in the middle of a larger box.
 
-**To make a component fill**, write it the way you would to fill any container. Matter puts the component in a flex row that is as large as the box and centers what is in it, so the outermost element needs:
+**To make a component fill**, name the side in its definition. A `width` says the live component is written to fill the width of whatever it is in, the way a header, a card or a row of a list fills its column. A `height` says the same of its height, for a pane or a thread. Matter then lays the component out across that side of the box, as the column would in your app. `render` returns the component alone, with nothing around it to make it fill, so what a page exports is your component and nothing else.
+
+```tsx
+{
+  name: "Header",
+  // A header takes the width of its column. In its tile, in its details and on a board, it takes the width of its box.
+  width: 640,
+  render: ({ title }) => <Header title={title} />,
+}
+```
+
+Matter does this with two rules on the outermost element the component draws: `flex-grow: 1` for a width and `align-self: stretch` for a height. They sit in a cascade layer of Matter's own that comes first in the page, so anything your CSS says about the same element wins: a `max-width`, a `flex: none`. It goes for the live component only. A state is drawn exactly as its `node` is written, so wrap it there if it needs a container.
+
+A component can also fill by how it is written. Matter's box is a flex row as large as the item, which centers what is in it, so an outermost element fills with:
 
 - for the width: `width: 100%` or `flex: 1`. A `max-width` is fine: the component grows to it and is centered from there.
 - for the height: `height: 100%` or `align-self: stretch`.
@@ -240,7 +253,7 @@ A component written into a board file with no `w` or `h` starts the same way: Ma
 <div style={{ width: "100%", maxWidth: 720 }}>...</div>
 ```
 
-A component that only fills when its parent is a certain kind of container (a grid cell, a column with a set height) will not know it is in one here. Give the outermost element the sizes above, or put the container in the definition's `render`.
+A component that only fills when its parent is a certain kind of container (a grid cell, a column with a set height) will not know it is in one here. Name the side in its definition, or give the outermost element the sizes above. Do not put a container around it in `render`: see [Components that hold others](#components-that-hold-others).
 
 ## Themes
 
@@ -458,7 +471,7 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **A component has no styles.** Add your global stylesheet to `setup`.
 - **A component throws.** The instance shows the error in its place. The rest of the board keeps working.
 - **A provider is missing.** Add a `wrapper`.
-- **A component is a sliver, or does not follow its box.** See [The box](#the-box-size-and-resizing): its outermost element needs `width: 100%`, and `height: 100%` to follow the height.
+- **A component is a sliver, or does not follow its box.** See [The box](#the-box-size-and-resizing): name a `width` in its definition, and a `height` to follow the height.
 - **A component will not go into another.** The one it is dropped on needs `slots`, and its `render` has to put `slots.children` somewhere. A named state takes nothing.
 - **A component in a stack ignores the stack's gap or alignment.** Its `render` draws something around it. See [Layout comes from your components](#layout-comes-from-your-components).
 - **A component in a dark frame is still light.** Your dark values are tied to `<html>` or to the computer's setting. See [Themes](#themes).

@@ -46,6 +46,13 @@ export const EMPTY_ATTRIBUTE = "data-matter-empty";
  */
 export const BOX_ATTRIBUTE = "data-matter-box";
 
+/**
+ * On Matter's box around a live component whose definition names a width or
+ * a height: the sides named, as words. On those sides the component is laid
+ * out across the box, the way a column in the app lays out what is in it.
+ */
+export const FILL_ATTRIBUTE = "data-matter-fill";
+
 export type InstanceStatus = { kind: "ok" } | { kind: "missing"; message: string } | { kind: "error"; message: string };
 
 export interface InstanceCallbacks {

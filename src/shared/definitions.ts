@@ -160,6 +160,17 @@ export function startSize(definition: DefinitionInfo, state: string | undefined)
   return { ...(found?.width ? { width: found.width } : {}), ...(found?.height ? { height: found.height } : {}) };
 }
 
+/**
+ * The sides of its box a component is laid out across: the ones its
+ * definition names, for the live component. Naming a width says the
+ * component is written to fill one, as a header or a card fills its column.
+ * A state is drawn exactly as its `node` is written, so it has none.
+ */
+export function filledSides(definition: DefinitionInfo, state: string | undefined): ("width" | "height")[] {
+  if (state !== undefined || !definition.live) return [];
+  return [...(definition.width === undefined ? [] : ["width" as const]), ...(definition.height === undefined ? [] : ["height" as const])];
+}
+
 /** The state a component shows when it is first put on a board: live when it can be, or else its first state. */
 export function firstState(definition: DefinitionInfo): string | undefined {
   return definition.live ? undefined : definition.states[0]?.label;

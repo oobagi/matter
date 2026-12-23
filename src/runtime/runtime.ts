@@ -5,9 +5,9 @@
  */
 import { Component, createElement, useEffect, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, ITEM_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, ITEM_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
-import { controlValues, describe, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
+import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { TreeNode } from "../shared/tree.ts";
 
 interface Loaded {
@@ -165,6 +165,25 @@ function markEmpties(): void {
   document.head.append(style);
 }
 
+/**
+ * A definition that names a width says its component is written to fill one:
+ * a header, a card, a row of a list. In the app a column or the page itself
+ * stretches such a thing across. Matter's box is a row that centers, so the
+ * live component is told to take the row instead, and a named height
+ * stretches it down the box the same way. Nothing is put around the
+ * component, so what `render` returns is the component alone.
+ *
+ * The rules sit in a layer of their own, first in the page, so anything the
+ * project says about the same element wins: a `max-width`, a `flex: none`.
+ */
+function fillNamedSides(): void {
+  if (document.getElementById("matter-fill")) return;
+  const style = document.createElement("style");
+  style.id = "matter-fill";
+  style.textContent = `@layer matter { [${BOX_ATTRIBUTE}][${FILL_ATTRIBUTE}~="width"] > * { flex-grow: 1; min-width: 0; } [${BOX_ATTRIBUTE}][${FILL_ATTRIBUTE}~="height"] > * { align-self: stretch; } }`;
+  document.head.prepend(style);
+}
+
 function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCallbacks): InstanceHandle {
   const root: Root = createRoot(element);
   let props = first;
@@ -200,7 +219,8 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
     else node = definition.states?.[0]?.node ?? null;
 
     const empty = !state && (props.where ?? "board") === "board" && isEmpty(info, props.slots);
-    node = createElement("div", { [BOX_ATTRIBUTE]: "", ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: BOX_STYLE }, node);
+    const sides = filledSides(info, props.state).join(" ");
+    node = createElement("div", { [BOX_ATTRIBUTE]: "", ...(sides ? { [FILL_ATTRIBUTE]: sides } : {}), ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: BOX_STYLE }, node);
     if (wrapper) node = createElement(wrapper, { definition, theme: props.theme, where: props.where ?? "board" }, node);
     if (crashed) {
       crashed = false;
@@ -262,6 +282,7 @@ export const runtime: MatterRuntime = {
 };
 
 markEmpties();
+fillNamedSides();
 
 (window as unknown as Record<string, unknown>)[RUNTIME_KEY] = runtime;
 window.dispatchEvent(new CustomEvent(RUNTIME_EVENT));
