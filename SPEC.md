@@ -13,7 +13,7 @@ An earlier, much larger Matter tried to be a design tool that edits code, with m
 - It never writes to your source code, with one exception: Save in the Tokens panel writes changed values into the token stylesheets the config names.
 - One person, one machine. No accounts, no server to host, no multiplayer.
 - No desktop app. A local server and a browser tab.
-- No design-tool features: no vector drawing, no layers panel, no export.
+- No design-tool features: no vector drawing, no export. The Layers list is there to find, name and arrange what is on a board, and nothing more: no hiding, no locking.
 
 When a feature would break one of these, the answer is no.
 
@@ -192,6 +192,10 @@ A drag or a resize snaps to what is on screen (`shared/snapping.ts`). The moving
 
 An arrow's end is either attached to an item or left at a point. Attached, it is drawn to the edge of the item and has no position of its own, so it cannot go stale.
 
+### Pictures
+
+The Image tool puts down an empty picture: a click for 360 x 240, a drag for any size. It is an `image` item with no `src`, so it is saved like anything else and can wait as long as it likes. Matter asks for a file only when it is asked to: the Choose image button on the empty picture, the same button in the right panel, a double click, Enter, a file dropped on it, or a paste while it alone is selected. The picture is then shown whole inside the box that was drawn, as large as fits and never larger than it is, and the item takes the picture's shape, so a picture's box is always the picture. A file dropped or pasted anywhere else still lands as a picture of its own.
+
 ## The board format
 
 See [docs/board-format.md](docs/board-format.md). The choices behind it:
@@ -207,7 +211,23 @@ See [docs/components.md](docs/components.md). A definition is a plain object, so
 
 ## Matter's interface
 
-Light, quiet, built from a small set of its own components (`src/client/ui`): buttons, fields, a menu, a select, a switch, panels and rows. Every control on screen is one of these. Styling is plain CSS in one file, with tokens as custom properties.
+Light, quiet, built from a small set of its own components (`src/client/ui`): buttons, fields, a menu, a select, a switch, tabs, panels and rows. Every control on screen is one of these. Styling is plain CSS in one file, with tokens as custom properties.
+
+Every panel and the details open and close with one motion (`ui/presence.ts`): a panel that is closing stays mounted and inert, showing the last thing it held, until the motion ends.
+
+### The left panel
+
+Two tabs, Layers and Components (`panels/LeftPanel.tsx`). Layers holds the boards and a list of what is on the open one. Components holds the project's components. Only the tab in view is mounted, so the tiles cost nothing while they are not shown. The address of a component's details opens the Components tab.
+
+The Layers list (`panels/Layers.tsx`, `app/layers.ts`) is worked out from the items each time, by the same geometry that decides what a section or a frame carries: an item is listed under the innermost section or frame that wholly holds it. There is still no hierarchy, in the file or in memory. Rows run from the front to the back, in paint order.
+
+A click on a row selects its item, and the board moves only when the item is out of view. Pointing at a row outlines the item on the board. A double click renames it: a `name` on the item, or the `title` of a section or a frame. A selection made on the board opens the rows above it and scrolls its row into view.
+
+A drag in the list makes two kinds of change, both of them plain changes to the flat list. Moving a row among its neighbors changes the order of the file. Moving it into a section or a frame, or out of one, moves the item on the board: into the first free place inside, or out beside the outermost holder it left. A drop into a holder the item does not fit in is refused. An arrow can be put in order and nothing else, because where an arrow is comes from its ends.
+
+### Folding
+
+Every section heading in a panel folds, and so do each group of components and each section or frame in the Layers list (`app/sidebar.ts`). What is folded, and which tab is showing, is kept in the browser for the project and not in a board. The panels list the project's things, which are the same on every board, and looking around must never change a board file. A search in Components shows its matches whatever is folded.
 
 ## Later, maybe
 

@@ -53,7 +53,7 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 |---|---|---|
 | `note` | `x`, `y`, `w`, `h`, `color`, `text` | Grows taller than `h` when the words need it. Default 220 x 220, yellow. |
 | `text` | `x`, `y`, `size`, `text`, and `w` if you want it to wrap | Without `w` it is as wide as its longest line. |
-| `image` | `x`, `y`, `src`, and `w`, `h` | Without a size it is 360 wide and keeps its shape. |
+| `image` | `x`, `y`, and `src`, `w`, `h` | Without a size it is 360 wide and keeps its shape. Without `src` it is an empty picture, waiting for one. See below. |
 | `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
 | `frame` | `x`, `y`, `w`, `h`, `title`, and `theme` | A screen. Default 1440 x 900. |
 | `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h` | One of the project's components. See below. |
@@ -70,6 +70,10 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
 **`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything wholly inside it in that theme; without one it follows the board. A name the config does not have counts as none.
+
+**An empty picture** is an `image` with no `src`: a place kept for a picture, 360 x 240 unless it has a size. It is drawn as an empty box with a Choose image button. When a picture is put in it, the picture is shown whole, as large as fits that box and never larger than it is, and the item takes the picture's shape.
+
+**`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, and an arrow by what it joins.
 
 Text in a note or a text item is plain. A line break is `\n`.
 
@@ -92,9 +96,13 @@ If no definition has that id, the board shows a small placeholder in its place a
 
 Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame. An arrow goes along when each of its ends does: a point inside the rectangle, or an item that is being carried.
 
+The Layers list in the app reads the same rule: an item is listed under the innermost section or frame that wholly holds it.
+
 ## Paint order
 
 Sections are drawn first, then frames, then everything else in the order of the file, then arrows. Later items cover earlier ones.
+
+The Layers list shows the same order from the front to the back. Dragging a row there moves the item in the file.
 
 ## Matter is forgiving
 

@@ -47,13 +47,15 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 |---|---|
 | **Note** | A sticky note in one of six colors. It grows with what you type. |
 | **Text** | A line or a paragraph, in four sizes. |
-| **Picture** | Paste one, drop one, or pick a file. It is saved into the project. |
+| **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything inside comes along. |
 | **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. |
 | **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
 A project can have as many boards as you like. Changes save by themselves.
+
+The left panel has two tabs. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. Any section heading in a panel folds when you click it.
 
 The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back.
 
@@ -89,7 +91,7 @@ export default [
 ];
 ```
 
-Each one shows up in the Components panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states.
+Each one shows up in the Components tab of the left panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
@@ -162,14 +164,14 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 |---|---|
 | Select, Hand | `V`, `H` |
 | Interact, and back to Edit | `P`, `Escape` |
-| Note, Text, Section, Frame, Arrow, Picture | `N`, `T`, `S`, `F`, `A`, `I` |
+| Note, Text, Section, Frame, Arrow, Image | `N`, `T`, `S`, `F`, `A`, `I` |
 | Pan | Scroll, or hold `Space` and drag |
 | Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
 | Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |
 | Undo, redo | `Cmd Z`, `Shift Cmd Z` |
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
-| Type in the selected note or text, or use the selected component | `Enter`, or double click |
+| Type in the selected note or text, use the selected component, or choose a file for the selected empty picture | `Enter`, or double click |
 | Nudge | Arrow keys, with `Shift` for 10 |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Give up a drag | `Escape` |
