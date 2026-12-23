@@ -17,7 +17,7 @@ import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
 import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
@@ -518,19 +518,37 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   /**
-   * Under Interact a click on a linked component goes to its frame. The click is the component's as
-   * well, and it has had it by now: this hears it on its way up. Which held component it was on is
-   * read from the mark on what it drew.
+   * Under Interact a link wins. A press or a click on a linked component, or on anything it holds, goes to
+   * the link's frame and does nothing else: clicking through a prototype must never change the design.
+   * So it is stopped here on its way down, before the project's React hears it. The component's own
+   * handlers do not run, it takes no focus, and nothing is written to the board. Which held component
+   * it was on is read from the mark on what it drew. A component with no link keeps the pointer.
    */
-  const onClick = (event: MouseEvent) => {
-    if (get().tool !== "interact" || event.button !== 0) return;
+  const linkedUnder = (event: Event): string | undefined => {
+    if (get().tool !== "interact") return undefined;
     const path = event.composedPath();
     const target = hitIn(path);
-    if (target.id === undefined || target.part !== "live") return;
+    if (target.id === undefined || target.part !== "live") return undefined;
     const drew = path.find((node): node is Element => node instanceof Element && node.hasAttribute(ITEM_ATTRIBUTE));
-    // An element two components share is marked for both, and the click is the inner one's.
-    followLink((drew && heldIds(drew).at(-1)) ?? target.id);
+    // An element two components share is marked for both, and the press is the inner one's.
+    const id = (drew && heldIds(drew).at(-1)) ?? target.id;
+    return linkFor(id) ? id : undefined;
   };
+  const onLinked = (event: Event) => {
+    const id = linkedUnder(event);
+    if (id === undefined) return;
+    event.stopPropagation();
+    if (event.type === "focusin") {
+      const [focused] = event.composedPath();
+      if (focused instanceof HTMLElement) focused.blur();
+      return;
+    }
+    // No focus, no selected words, no box ticked by the browser itself.
+    if (event.type === "mousedown" || event.type === "click" || event.type === "dblclick") event.preventDefault();
+    if (event.type === "click" && (event as MouseEvent).button === 0) followLink(id);
+  };
+  /** Everything a press is made of, and the focus it would give. */
+  const LINKED = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "focusin", "focusout"] as const;
 
   /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */
   const wordsUnder = (event: MouseEvent, within: string): { id: string; control: string } | undefined => {
@@ -618,7 +636,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("pointerenter", onPointerEnter);
   canvas.addEventListener("pointerleave", onPointerLeave);
-  canvas.addEventListener("click", onClick);
+  // On the way down, so a linked component never hears its own press.
+  for (const type of LINKED) canvas.addEventListener(type, onLinked, true);
   canvas.addEventListener("dblclick", onDoubleClick);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("dragstart", onDragStart);
@@ -634,7 +653,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("pointercancel", onPointerCancel);
     canvas.removeEventListener("pointerenter", onPointerEnter);
     canvas.removeEventListener("pointerleave", onPointerLeave);
-    canvas.removeEventListener("click", onClick);
+    for (const type of LINKED) canvas.removeEventListener(type, onLinked, true);
     canvas.removeEventListener("dblclick", onDoubleClick);
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("dragstart", onDragStart);

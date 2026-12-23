@@ -1,5 +1,5 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
@@ -49,20 +49,22 @@ export function startEditing(id: string): void {
   set({ editing: id, selection: [id] });
 }
 
-/**
- * Go where a click on this component leads: to the frame it is linked to, or
- * the one the nearest thing it is in is linked to, shown whole. True when
- * there was somewhere to go.
- */
-export function followLink(id: string): boolean {
+/** The frame a click on this component goes to under Interact: the one it is linked to, or the one the nearest thing it is in is. */
+export function linkFor(id: string): FrameItem | undefined {
   const { items } = get();
   for (const at of [id, ...ancestorsOf(items, id)]) {
     const frame = linkedFrame(items, items.find((item) => item.id === at));
-    if (!frame) continue;
-    zoomToFit(boundsOf(frame, measure));
-    return true;
+    if (frame) return frame;
   }
-  return false;
+  return undefined;
+}
+
+/** Show the frame a component is linked to, whole. False when it is linked to none. */
+export function followLink(id: string): boolean {
+  const frame = linkFor(id);
+  if (!frame) return false;
+  zoomToFit(boundsOf(frame, measure));
+  return true;
 }
 
 /** Type a component's own words where it draws them: the ones its text control `control` holds, found at this point on the board. */
