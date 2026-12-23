@@ -166,7 +166,7 @@ A window, a card or a stack is a component other components go inside. A definit
 }
 ```
 
-On a board, a component dragged over this one goes into it: from the board, from the Components tab, or with Place. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
+On a board, a component dragged over this one goes into it: from the board, from the Components tab, or from a picture in its details. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
 
 - **`slots.<name>`** is what was put in that slot, in order, ready to hand to the component as a prop or as its children. A slot nothing is in is `undefined`, so `??` can show something else there.
 - **The first name is the usual one.** A component dropped on this one goes into it. With two or more slots, the properties panel has a Slot menu for the selected child.
@@ -485,7 +485,11 @@ While the details are open:
 - a click on another tile shows that component, and the search still narrows the tiles;
 - the details are in the board's theme. The theme button in the bottom right corner still works, and the details change with the board at once.
 
-**Place** at the top picks up the live component with its controls as you have set them, or the first state of a component that has no `render`. The same button under a state picks up that state. The details close and the component follows the pointer, drawn at the size it will have on the board. Click on the board and it goes down there, selected and ready to move. Escape cancels, and Enter puts it down where it is.
+Every picture in the details can be dragged onto the board. The live component at the top goes down with its controls as you have set them, and a state goes down as that state. While you drag, the details are out of the way and the component follows the pointer, drawn at the size it will have on the board. Let go on the board and it goes down there, selected and ready to move, and the details close. Over a page or a component that takes others it goes into that, as it does from a tile. Escape, or letting go anywhere else, gives it up, and the details come back as they were.
+
+A click inside a picture still works the component: a switch flips, a field takes the caret, a menu opens. Only a press that travels picks it up. A text field, a slider and anything your component drags itself keep their own drag, so pick those up by the background around them.
+
+Without a mouse, Tab to a picture and press Enter. The component starts in the middle of the window, and Enter puts it down where it is.
 
 A drag from a tile does the same without opening the details: the component in its tile follows the pointer, drawn as it will be on the board, and goes down where you let go.
 

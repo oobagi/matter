@@ -225,16 +225,16 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // A press in the box a component's words are being typed in is the box's: it moves the caret.
     if (state.wording !== null && isTextBox(path[0])) return;
     if (closedBy(event)) return event.preventDefault();
-    if (state.details !== null) {
-      // Under a component's details the board is looked at, not changed. A drag moves the view, as it does under Interact, and a press that goes nowhere closes them, as one beside a menu does.
-      return begin(event, { kind: "look", start: point, cameraX: state.camera.x, cameraY: state.camera.y, moved: false });
-    }
     if (state.placing) {
-      // The component riding the pointer goes down where the press is.
+      // The component riding the pointer goes down where the press is. This comes before the details, which are out of its way while it rides.
       event.preventDefault();
       settle();
       dropPlacing(canvas, { x: event.clientX, y: event.clientY }, event.metaKey || event.ctrlKey);
       return;
+    }
+    if (state.details !== null) {
+      // Under a component's details the board is looked at, not changed. A drag moves the view, as it does under Interact, and a press that goes nowhere closes them, as one beside a menu does.
+      return begin(event, { kind: "look", start: point, cameraX: state.camera.x, cameraY: state.camera.y, moved: false });
     }
     if (state.tool === "interact") {
       // A press inside a component is the component's. Anywhere else, it moves the view.

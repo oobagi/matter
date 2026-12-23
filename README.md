@@ -144,7 +144,7 @@ It is the same components with the same props, children and words, each imported
 
 Click a tile and that component's details open beside the Components tab, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. The board under the details still moves: scroll, pinch or drag it to look around, and the details stay open. A click on the board, or Escape, closes them.
 
-**Place** at the top picks up the live component as you have set it, and the **Place** under a state picks up that state. The details close and the component follows the pointer at its real size. Click on the board to put it down there, or press Escape to cancel.
+Drag any picture in the details onto the board. The live component at the top goes down as you have set it, and a state goes down as that state. The details get out of the way while you drag, and the component follows the pointer at its real size, as one dragged from a tile does. Let go on the board and it goes down there, and the details close. Press Escape, or let go anywhere else, and the details come back as they were. A click inside a picture still works the component: only a drag picks it up. With the keyboard on a picture, Enter picks it up and Enter again puts it down.
 
 Each component's details have a link, so you can send one or bookmark it:
 

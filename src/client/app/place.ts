@@ -1,8 +1,9 @@
 /**
- * Placing: a component picked in its details, or dragged from its tile,
- * rides the pointer, drawn at the size it will have on the board, until it
- * is put down. `canvas/Placing.tsx` draws it, and `canvas/gestures.ts` hears
- * the press and the keys that end it.
+ * Placing: a component dragged from its tile, or from a picture in its
+ * details, rides the pointer, drawn at the size it will have on the board,
+ * until it is put down. `canvas/Placing.tsx` draws it, and
+ * `canvas/gestures.ts` hears the press and the keys that end it. For as long
+ * as one rides the pointer, the details are out of its way (`panels/Details.tsx`).
  */
 import { startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { toWorld, type Camera, type Point, type Size } from "../../shared/geometry.ts";
@@ -17,6 +18,9 @@ export interface Look {
   state: string | undefined;
   values?: Record<string, unknown> | undefined;
 }
+
+/** How far a press on a component's picture travels before it becomes a drag: on its tile, and in its details. */
+export const DRAG_THRESHOLD = 4;
 
 /** How big the one riding the pointer has drawn, at the board's own scale. Unknown until it has. */
 let drawn: Size | undefined;
@@ -35,13 +39,14 @@ export function placedAt(pointer: Point, origin: Point, camera: Camera, size: Si
 }
 
 /**
- * Pick a component up. Its details close, and it follows the pointer from
- * `at`, a point of the window. With `held` the button is down already, as
- * in a drag from a tile, and letting go puts it down. Otherwise a press does.
+ * Pick a component up. It follows the pointer from `at`, a point of the
+ * window. With `held` the button is down already, as in a drag from a tile
+ * or from a picture in the details, and letting go puts it down. Otherwise a
+ * press does, or Enter. Details that are open stay open, out of the way,
+ * until it is known whether it went down.
  */
 export function startPlacing(definition: DefinitionInfo, look: Look, at: Point, held = false): void {
   drawn = undefined;
-  closeDetails();
   const values = look.state === undefined && look.values && Object.keys(look.values).length > 0 ? look.values : undefined;
   set({ placing: { definition: definition.id, state: look.state, ...(values ? { values } : {}), x: at.x, y: at.y, held }, tool: "select", editing: null });
 }
@@ -52,7 +57,7 @@ export function movePlacing(at: Point): void {
   if (placing && (placing.x !== at.x || placing.y !== at.y)) set({ placing: { ...placing, x: at.x, y: at.y } });
 }
 
-/** Give it up: nothing goes on the board. */
+/** Give it up: nothing goes on the board, and details that were open are back as they were. */
 export function cancelPlacing(): void {
   if (get().placing) set({ placing: null, overlay: NO_OVERLAY });
 }
@@ -61,16 +66,22 @@ export function cancelPlacing(): void {
  * Put it down with its middle at a point of the window, on `canvas`. Over a
  * page, or over a component that takes others, it goes into that, among
  * what is there; `free` leaves it on the board itself all the same. It is
- * selected, as anything new is. With no canvas under the point it is given
- * up. Says whether it went down.
+ * selected, as anything new is, and details that were open close, so it is
+ * seen where it landed. With no canvas under the point it is given up. Says
+ * whether it went down.
  */
 export function dropPlacing(canvas: Element | null | undefined, at: Point, free = false): boolean {
   const { placing, camera, runtime } = get();
   if (!placing) return false;
   const size = drawn;
-  set({ placing: null, overlay: NO_OVERLAY });
   const definition = runtime.definitions.find((candidate) => candidate.id === placing.definition);
-  if (!canvas || !definition) return false;
+  if (!canvas || !definition) {
+    cancelPlacing();
+    return false;
+  }
+  // The details close before it is let go of, so they are never seen on their way back.
+  closeDetails();
+  set({ placing: null, overlay: NO_OVERLAY });
   const rect = canvas.getBoundingClientRect();
   const drop = free ? undefined : dropUnder(toWorld(camera, { x: at.x - rect.left, y: at.y - rect.top }), new Set());
   if (drop) {

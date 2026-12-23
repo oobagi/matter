@@ -893,9 +893,9 @@
       opacity: 0;
     }
   }
-  /* What is under the shade is part of the board for now: a press on the selection's panel is a press on the board. */
+  /* What is under the shade is part of the board for now: a press on the selection's panel is a press on the board. With the details out of the way of a component on its way to the board, the shade is gone and the panel is a panel again. */
   .m-chrome > .m-details-scrim,
-  .m-chrome:has(> .m-details) > .m-panel[data-side="right"] {
+  .m-chrome:has(> .m-details[data-leaving="false"]) > .m-panel[data-side="right"] {
     pointer-events: none;
   }
   .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-dock),
@@ -929,9 +929,6 @@
     gap: 4px;
     height: 44px;
     padding: 0 var(--m-overhang) 0 var(--m-inset);
-  }
-  .m-details-header > .m-button {
-    margin-inline: 4px;
   }
   /* Not `visibility`, which the project's components would inherit. */
   .m-details-body[data-drawn="false"] {
@@ -988,7 +985,7 @@
   .m-example[data-span="row"] {
     grid-column: 1 / -1;
   }
-  /* An example sits on the page's own background, in the theme it is shown in, 16 clear on every side. */
+  /* An example sits on the page's own background, in the theme it is shown in, 16 clear on every side. The whole picture is dragged to the board, and the cursor says so. What a component sets a cursor of its own on keeps it. */
   .m-example-stage {
     display: flex;
     align-items: center;
@@ -999,6 +996,11 @@
     border-radius: var(--m-radius-control);
     background: var(--m-page, #fff);
     box-shadow: inset 0 0 0 1px var(--m-line);
+    outline: none;
+    cursor: grab;
+  }
+  .m-example-stage:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
   }
   /* The live one leads the details, so it gets more room. */
   .m-example-stage[data-live="true"] {
@@ -1018,25 +1020,12 @@
     display: block;
     min-width: 0;
     max-width: 100%;
-    cursor: auto;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .m-example-caption {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    min-height: 28px;
-  }
-  .m-example-caption > .m-button {
-    flex: none;
   }
   .m-example-label {
-    flex: 1;
     min-width: 0;
-    padding: 5px 0;
     color: var(--m-text-2);
     overflow-wrap: anywhere;
+    cursor: auto;
     user-select: text;
     -webkit-user-select: text;
   }

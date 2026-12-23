@@ -7,7 +7,7 @@ import { fitScale } from "../../shared/geometry.ts";
 import { openDetails } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { usePaint } from "../app/page-theme.ts";
-import { cancelPlacing, dropPlacing, startPlacing } from "../app/place.ts";
+import { cancelPlacing, DRAG_THRESHOLD, dropPlacing, startPlacing } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { foldOf } from "../app/sidebar.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
@@ -15,8 +15,6 @@ import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { EmptyState, PanelBar, PanelSection, Scroll, TextField, Tile, Tiles } from "../ui/index.ts";
 
-/** How far a press on a tile travels before it becomes a drag. */
-const DRAG_THRESHOLD = 4;
 /** Room kept clear around a component in its tile, in pixels. */
 const PICTURE_PADDING = 8;
 /** How far a component is shrunk to show all of it. Past this it is a smudge. */

@@ -62,7 +62,8 @@ export function attachShortcuts(): () => void {
     const state = get();
     const handled = () => event.preventDefault();
     // With a component's details open the board under them is only looked at: the keys that move the view work, and the ones that change it are off. A key pressed in a component there is the component's.
-    if (state.details !== null) {
+    // With a component on its way to the board the details are out of its way, and the keys are the board's again.
+    if (state.details !== null && state.placing === null) {
       const target = event.composedPath()[0];
       if (key === "escape") {
         // A component that used the key itself, to shut a menu, say, keeps it.

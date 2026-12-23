@@ -63,7 +63,8 @@ export function followAddress(): () => void {
   const read = () => {
     const details = componentIn(location.search);
     if (details === get().details) return;
-    set(details === null ? { details } : { details, editing: null, placing: null });
+    // A component on its way to the board is given up either way: the page it was picked up on is gone.
+    set(details === null ? { details, placing: null } : { details, editing: null, placing: null });
     // A component's details open beside its tile, which is on the Components tab.
     if (details !== null) setLeftTab("components");
   };

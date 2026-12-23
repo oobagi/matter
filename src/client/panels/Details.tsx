@@ -1,10 +1,10 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
-import { controlValues, firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
+import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { closeDetails, exampleSpan } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME, usePaint } from "../app/page-theme.ts";
@@ -15,7 +15,8 @@ import { PANEL_REACH } from "../app/sidebar.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
-import { Button, EmptyState, IconButton, Property, Scroll, usePresence } from "../ui/index.ts";
+import { EmptyState, IconButton, Property, Scroll, usePresence } from "../ui/index.ts";
+import { attachPickUp } from "./pick-up.ts";
 import { ControlField } from "./RightPanel.tsx";
 
 interface ExampleProps {
@@ -150,6 +151,59 @@ function Example({ host, definition, state, slot, values, theme, page, onChange,
   );
 }
 
+interface StageProps {
+  host: HTMLElement;
+  definition: DefinitionInfo;
+  /** What is picked up from it: one state, or the live component with its controls as they are. */
+  look: Look;
+  live?: boolean;
+  paint: CSSProperties | undefined;
+  children: ReactNode;
+}
+
+/**
+ * The picture of one look of a component, on the page's own background. It
+ * is picked up for the board by dragging it there (`pick-up.ts`), or with
+ * Enter while the keyboard is on it: it then starts in the middle of the
+ * window, and Enter again puts it down. A press that goes nowhere is the
+ * component's own.
+ */
+function Stage({ host, definition, look, live, paint, children }: StageProps) {
+  const stage = useRef<HTMLDivElement>(null);
+  const latest = useRef({ definition, look });
+  useLayoutEffect(() => {
+    latest.current = { definition, look };
+  }, [definition, look]);
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    return attachPickUp(element, host, (at) => startPlacing(latest.current.definition, latest.current.look, at, true));
+  }, [host]);
+
+  // Picked up with the keyboard and then given up, the keyboard is back on the picture it left.
+  const placing = useStore((state) => state.placing !== null);
+  const left = useRef(false);
+  useEffect(() => {
+    if (placing || !left.current) return;
+    left.current = false;
+    stage.current?.focus({ preventScroll: true });
+  }, [placing]);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A key pressed in the component is the component's.
+    if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    left.current = true;
+    startPlacing(definition, look, { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+  };
+
+  const name = look.state === undefined ? definition.name : `${definition.name}, ${look.state}`;
+  return (
+    <div ref={stage} role="group" tabIndex={0} aria-label={`${name}. Drag it to the board, or press Enter to pick it up.`} className="m-example-stage" data-live={live} style={paint} onKeyDown={onKeyDown}>
+      {children}
+    </div>
+  );
+}
+
 interface StatesProps {
   definition: DefinitionInfo;
   host: HTMLElement;
@@ -158,30 +212,17 @@ interface StatesProps {
   onDrawn: () => void;
 }
 
-/**
- * Pick up one look of a component, to put it on the board. It starts under
- * the pointer that pressed the button. Pressed with the keyboard, it starts in
- * the middle of the window, and Enter puts it down.
- */
-function place(definition: DefinitionInfo, look: Look, event: MouseEvent): void {
-  startPlacing(definition, look, event.detail === 0 ? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : { x: event.clientX, y: event.clientY });
-}
-
-/** One state and, under it, its name and the button that picks it up for the board. */
+/** One state and, under it, its name. */
 function State({ definition, host, page, theme, onDrawn, label, slot, room }: StatesProps & { label: string; slot: string; room: number }) {
   const [width, setWidth] = useState(() => startWidth(definition, label) ?? drawnWidth(definition.id, label));
   const paint = usePaint(definition.background, theme);
+  const look = useMemo<Look>(() => ({ state: label }), [label]);
   return (
     <figure className="m-example" data-span={exampleSpan(startSize(definition, label).width ?? width, room)}>
-      <div className="m-example-stage" style={paint}>
+      <Stage host={host} definition={definition} look={look} paint={paint}>
         <Example host={host} definition={definition} state={label} slot={slot} theme={theme} page={page} onWidth={setWidth} onDrawn={onDrawn} />
-      </div>
-      <figcaption className="m-example-caption">
-        <span className="m-example-label">{label}</span>
-        <Button onClick={(event) => place(definition, { state: label }, event)}>
-          Place
-        </Button>
-      </figcaption>
+      </Stage>
+      <figcaption className="m-example-label">{label}</figcaption>
     </figure>
   );
 }
@@ -206,16 +247,11 @@ function States({ definition, ...shared }: StatesProps) {
   );
 }
 
-/** The component's name, the button that picks it up for the board, and the one that closes its details. */
-function Header({ name, onPlace }: { name: string | undefined; onPlace?: (event: MouseEvent) => void }) {
+/** The component's name, and the button that closes its details. */
+function Header({ name }: { name: string | undefined }) {
   return (
     <header className="m-details-header">
       <h1 className="m-panel-title">{name}</h1>
-      {onPlace && (
-        <Button variant="primary" onClick={onPlace}>
-          Place
-        </Button>
-      )}
       <IconButton icon={X} label="Close" shortcut="escape" tooltipSide="bottom" onClick={closeDetails} />
     </header>
   );
@@ -283,9 +319,9 @@ function useDrawn(examples: number): [drawn: boolean, onDrawn: () => void] {
 
 /**
  * Everything a definition says about one component: the live component, what
- * it is for, its controls, every state side by side, and its props. The
- * Place at the top puts the live component down as its controls have it. One
- * with nothing live goes down the way its tile shows it.
+ * it is for, its controls, every state side by side, and its props. Each
+ * picture is dragged to the board: the live one goes down as its controls
+ * have it, and a state as that state.
  */
 function Page({ definition, host, page, onReady }: PageProps) {
   const theme = useStore(currentBoardTheme);
@@ -297,6 +333,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
   const [drawn, onDrawn] = useDrawn(definition.states.length + (definition.live ? 1 : 0));
   const change = (patch: Record<string, unknown>) => setOwn((current) => ({ ...current, ...patch }));
   const paint = usePaint(definition.background, theme);
+  const look = useMemo<Look>(() => ({ state: undefined, values: own }), [own]);
   // Before the next paint, so the details are never on screen at a height they will not keep.
   useLayoutEffect(() => {
     if (drawn) onReady();
@@ -304,12 +341,12 @@ function Page({ definition, host, page, onReady }: PageProps) {
 
   return (
     <>
-      <Header name={definition.name} onPlace={(event) => place(definition, definition.live ? { state: undefined, values: own } : { state: firstState(definition) }, event)} />
+      <Header name={definition.name} />
       <Scroll className="m-details-body" data-drawn={drawn}>
         {definition.live && (
-          <div className="m-example-stage" data-live="true" style={paint}>
+          <Stage host={host} definition={definition} look={look} live paint={paint}>
             <Example host={host} definition={definition} state={undefined} slot="matter:details:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
-          </div>
+          </Stage>
         )}
         {definition.about && <p className="m-details-about">{definition.about}</p>}
         {definition.live && controls.length > 0 && (
@@ -348,16 +385,19 @@ const NARROWEST = 344;
 /**
  * A component's details, open beside the panel its tile is in, over the
  * board: the live component with its controls, what it is for, every state,
- * and its props, with the buttons that pick it up for the board. They are
- * made from the component's definition every time, so there is nothing to
- * keep up to date, and they change as the definitions file does. The board
- * under them can still be moved about, and a press on it, or Escape, closes them.
+ * and its props. They are made from the component's definition every time,
+ * so there is nothing to keep up to date, and they change as the definitions
+ * file does. The board under them can still be moved about, and a press on
+ * it, or Escape, closes them. While a component rides the pointer they are
+ * out of its way, with everything in them kept: put down, it closes them,
+ * and given up, it brings them back as they were.
  */
 function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: boolean }) {
   const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
   const selected = useStore((state) => state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
   const theme = useStore(currentBoardTheme);
+  const away = useStore((state) => state.placing !== null);
   // An example sits on the page's background in the board's theme, as a tile does.
   const pageColor = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
@@ -391,7 +431,7 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
   return (
     <>
       {/* Only a shade. The board under it still takes the pointer, to be moved about or to close these (canvas/gestures.ts). */}
-      <div className="m-ui m-details-scrim" data-leaving={leaving} />
+      <div className="m-ui m-details-scrim" data-leaving={leaving || away} />
       <section
         ref={sheet}
         role="dialog"
@@ -399,8 +439,8 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
         className="m-ui m-surface m-details"
         aria-label={definition?.name ?? id}
         data-shown={shown}
-        data-leaving={leaving}
-        inert={leaving}
+        data-leaving={leaving || away}
+        inert={leaving || away}
         style={{ "--m-details-left": `${PANEL_REACH}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
       >
         {definition ? (
