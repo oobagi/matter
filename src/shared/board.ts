@@ -81,6 +81,8 @@ export interface ComponentItem extends Placed, Held {
   state?: string;
   /** Control values that differ from the definition's own. */
   values?: Record<string, unknown>;
+  /** The id of a frame on this board. Under Interact, a click on the component goes there. */
+  link?: string;
   /** The box the component lives in. A side left out follows the component's own size. */
   w?: number;
   h?: number;
@@ -133,6 +135,13 @@ export function isPage(item: Item | undefined): item is FrameItem & { page: true
 }
 
 /** True for what can hold components by name: a page, or a component, which may have slots. */
+/** The frame a click on this component goes to under Interact: the one its `link` names, when that is a frame on the board. */
+export function linkedFrame(items: readonly Item[], item: Item | undefined): FrameItem | undefined {
+  if (item?.type !== "component" || item.link === undefined) return undefined;
+  const found = items.find((other) => other.id === item.link);
+  return found?.type === "frame" ? found : undefined;
+}
+
 export function canHold(item: Item | undefined): boolean {
   return isPage(item) || item?.type === "component";
 }
@@ -219,7 +228,8 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       const values = raw.values && typeof raw.values === "object" && !Array.isArray(raw.values) ? (raw.values as Record<string, unknown>) : undefined;
       // What is held by something else is as large as it is there, so a size in the file means nothing and is dropped.
       const box = parent ? {} : { ...(w ? { w } : {}), ...(h ? { h } : {}) };
-      return { id, type: "component", ...held, x, y, ...box, component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}) };
+      const link = str(raw.link)?.trim();
+      return { id, type: "component", ...held, x, y, ...box, component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}), ...(link ? { link } : {}) };
     }
     case "arrow": {
       const from = arrowEnd(raw.from);
@@ -288,9 +298,17 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     return ok;
   });
 
+  // A link goes to a frame on this board, and to nothing else.
+  const linked = kept.map((item) => {
+    if (item.type !== "component" || item.link === undefined || linkedFrame(kept, item)) return item;
+    problems.push(`The link on "${item.id}" was dropped: "${item.link}" is not a frame on this board.`);
+    const { link: _link, ...rest } = item;
+    return rest;
+  });
+
   const name = str(file.name)?.trim() || fallbackName;
   const theme = str(file.theme)?.trim();
-  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: kept }, problems };
+  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: linked }, problems };
 }
 
 /**
@@ -340,7 +358,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "page", "src", "component", "state", "values", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "page", "src", "component", "state", "values", "link", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

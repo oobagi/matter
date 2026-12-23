@@ -218,9 +218,15 @@ function attachedTo(end: ArrowEnd, ids: ReadonlySet<string>): boolean {
   return typeof end === "string" && ids.has(end);
 }
 
-/** Remove items, and any arrow left attached to something that is gone. */
+/** Remove items, any arrow left attached to something that is gone, and any link to a frame that is. */
 export function removeItems(items: readonly Item[], ids: ReadonlySet<string>): Item[] {
-  return items.filter((item) => !ids.has(item.id) && !(item.type === "arrow" && (attachedTo(item.from, ids) || attachedTo(item.to, ids))));
+  return items
+    .filter((item) => !ids.has(item.id) && !(item.type === "arrow" && (attachedTo(item.from, ids) || attachedTo(item.to, ids))))
+    .map((item) => {
+      if (item.type !== "component" || item.link === undefined || !ids.has(item.link)) return item;
+      const { link: _link, ...rest } = item;
+      return rest;
+    });
 }
 
 /** Copies of items, and which item each was made from, by the copy's id. */
@@ -233,7 +239,8 @@ export interface Clones {
  * Copies of `source` with new ids, moved by (dx, dy). An arrow is copied only
  * when everything it is attached to is, and then joins the copies. Its ends
  * left at a point move with the rest. A copy of something held is held by
- * the copy of what held it, or by the same thing when that was not copied.
+ * the copy of what held it, or by the same thing when that was not copied,
+ * and a link goes to the copy of its frame in the same way.
  */
 export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>, dx: number, dy: number): Clones {
   const used = new Set(taken);
@@ -253,8 +260,11 @@ export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>
       const to = end(item.to);
       if (!start || !to) continue;
       copies.push({ id, type: "arrow", from: start, to } satisfies ArrowItem);
-    } else if (item.type === "component" && item.parent !== undefined) copies.push({ ...item, id, parent: ids.get(item.parent) ?? item.parent });
-    else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
+    } else if (item.type === "component") {
+      const link = item.link === undefined ? {} : { link: ids.get(item.link) ?? item.link };
+      if (item.parent !== undefined) copies.push({ ...item, ...link, id, parent: ids.get(item.parent) ?? item.parent });
+      else copies.push({ ...item, ...link, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
+    } else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
     from.set(id, item.id);
   }
   return { copies, from };

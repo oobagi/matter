@@ -21,6 +21,8 @@ export interface InstanceProps {
   where?: Where;
   /** What it holds in each of its slots, drawn inside it. */
   slots?: Record<string, TreeNode[]>;
+  /** True when a click on it goes to a frame, so it can say so under the pointer. */
+  link?: boolean;
 }
 
 /** What a page holds: its components top to bottom, each with everything in it, drawn as one tree by the project's React. */
@@ -52,6 +54,12 @@ export const BOX_ATTRIBUTE = "data-matter-box";
  * out across the box, the way a column in the app lays out what is in it.
  */
 export const FILL_ATTRIBUTE = "data-matter-fill";
+
+/** Marks what the runtime draws for a component that is linked to a frame. */
+export const LINK_ATTRIBUTE = "data-matter-link";
+
+/** On Matter's own element in the page while the board is under Interact, which is when a link is followed. */
+export const PLAY_ATTRIBUTE = "data-matter-play";
 
 export type InstanceStatus = { kind: "ok" } | { kind: "missing"; message: string } | { kind: "error"; message: string };
 

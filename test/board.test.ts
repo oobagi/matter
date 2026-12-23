@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBoardId, parseBoard, serializeBoard, slugify, type Board } from "../src/shared/board.ts";
+import { isBoardId, linkedFrame, parseBoard, serializeBoard, slugify, type Board } from "../src/shared/board.ts";
 
 describe("parseBoard", () => {
   it("fills in what a hand-written item leaves out", () => {
@@ -251,5 +251,31 @@ describe("pages and what is held", () => {
     expect(board.items[4]).toMatchObject({ id: "in", parent: "top" });
     expect(problems).toHaveLength(3);
     expect(problems[0]).toBe(`"a" was put on the board on its own: it is inside itself.`);
+  });
+});
+
+describe("links", () => {
+  const file = `{ "items": [
+    { "id": "home", "type": "frame", "title": "Home", "page": true },
+    { "id": "next", "type": "frame", "title": "Next" },
+    { "id": "go", "type": "component", "parent": "home", "component": "button", "link": " next " },
+    { "id": "lost", "type": "component", "component": "button", "link": "gone" },
+    { "id": "self", "type": "component", "component": "button", "link": "go" },
+    { "id": "plain", "type": "component", "component": "button" }
+  ] }`;
+
+  it("reads a link to a frame on the board, and writes it after the values", () => {
+    const { board } = parseBoard(file, "x");
+    expect(board.items[2]).toMatchObject({ id: "go", link: "next" });
+    expect(linkedFrame(board.items, board.items[2])?.title).toBe("Next");
+    expect(linkedFrame(board.items, board.items[5])).toBeUndefined();
+    expect(serializeBoard(board)).toContain(`{ "id": "go", "type": "component", "parent": "home", "component": "button", "link": "next" }`);
+  });
+
+  it("drops a link to anything that is not a frame on the board, and says so", () => {
+    const { board, problems } = parseBoard(file, "x");
+    expect(board.items[3]).not.toHaveProperty("link");
+    expect(board.items[4]).not.toHaveProperty("link");
+    expect(problems).toEqual([`The link on "lost" was dropped: "gone" is not a frame on this board.`, `The link on "self" was dropped: "go" is not a frame on this board.`]);
   });
 });

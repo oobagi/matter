@@ -254,3 +254,25 @@ describe("components held by a page or by another component", () => {
     expect(alone?.id).not.toBe("one");
   });
 });
+
+describe("links to a frame", () => {
+  const frame = (id: string): Item => ({ id, type: "frame", x: 0, y: 0, w: 400, h: 300, title: id });
+  const button = (id: string, link?: string): Item => ({ id, type: "component", x: 0, y: 0, component: "button", ...(link ? { link } : {}) });
+  const items: Item[] = [frame("home"), frame("next"), button("go", "next"), button("back", "home")];
+
+  it("go when the frame does, and stay when something else does", () => {
+    const left = removeItems(items, new Set(["next"]));
+    expect(left.map((item) => item.id)).toEqual(["home", "go", "back"]);
+    expect(left[1]).not.toHaveProperty("link");
+    expect(left[2]).toMatchObject({ link: "home" });
+    expect(removeItems(items, new Set(["back"]))[2]).toMatchObject({ id: "go", link: "next" });
+  });
+
+  it("are copied to the copy of the frame, or to the same frame when it was not copied", () => {
+    const taken = new Set(items.map((item) => item.id));
+    const [next, go] = cloneWithIds([items[1] as Item, items[2] as Item], taken, 24, 24).copies;
+    expect(next?.id).not.toBe("next");
+    expect(go).toMatchObject({ type: "component", link: next?.id });
+    expect(cloneWithIds([items[2] as Item], taken, 24, 24).copies[0]).toMatchObject({ link: "next" });
+  });
+});

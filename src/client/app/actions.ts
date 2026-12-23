@@ -1,9 +1,9 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
-import { childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf, takeOut, topmost, withHeld, type Place } from "../../shared/tree.ts";
+import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf, takeOut, topmost, withHeld, type Place } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
@@ -47,6 +47,22 @@ export function selectAll(): void {
 export function startEditing(id: string): void {
   sealHistory();
   set({ editing: id, selection: [id] });
+}
+
+/**
+ * Go where a click on this component leads: to the frame it is linked to, or
+ * the one the nearest thing it is in is linked to, shown whole. True when
+ * there was somewhere to go.
+ */
+export function followLink(id: string): boolean {
+  const { items } = get();
+  for (const at of [id, ...ancestorsOf(items, id)]) {
+    const frame = linkedFrame(items, items.find((item) => item.id === at));
+    if (!frame) continue;
+    zoomToFit(boundsOf(frame, measure));
+    return true;
+  }
+  return false;
 }
 
 /** Type a component's own words where it draws them: the ones its text control `control` holds, found at this point on the board. */

@@ -56,7 +56,7 @@ Every item but an arrow, or a component [held by another](#pages-and-components-
 | `image` | `x`, `y`, and `src`, `w`, `h` | Without a size it is 360 wide and keeps its shape. Without `src` it is an empty picture, waiting for one. See below. |
 | `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
 | `frame` | `x`, `y`, `w`, `h`, `title`, and `theme`, `page` | A screen. Default 1440 x 900. With `"page": true` it is a page. See below. |
-| `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
+| `component` | `x`, `y`, `component`, and `state`, `values`, `link`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
 | `arrow` | `from`, `to` | Each end is the id of an item it is attached to, or a point `{ "x", "y" }` on the board. |
 
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
@@ -70,6 +70,8 @@ Every item but an arrow, or a component [held by another](#pages-and-components-
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
 **`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything wholly inside it in that theme; without one it follows the board. A name the config does not have counts as none.
+
+**`link`** on a component is the id of a frame on the same board. Under Interact, a click on the component goes to that frame, and the component still does whatever it does in the app. A click on something with no link of its own follows the link of the nearest thing it is in. A link to anything that is not a frame on the board is dropped when the file is read.
 
 **An empty picture** is an `image` with no `src`: a place kept for a picture, 360 x 240 unless it has a size. It is drawn as an empty box with a Choose image button. When a picture is put in it, the picture is shown whole, as large as fits that box and never larger than it is, and the item takes the picture's shape.
 

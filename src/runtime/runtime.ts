@@ -5,7 +5,7 @@
  */
 import { Component, createElement, useEffect, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, ITEM_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { TreeNode } from "../shared/tree.ts";
@@ -146,7 +146,7 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board" });
   else inner = definition.states?.[0]?.node ?? null;
   const onError = (error: unknown) => held.onStatus(node.id, { kind: "error", message: error instanceof Error ? error.message : String(error) });
-  return createElement("div", { [ITEM_ATTRIBUTE]: node.id, ...(!state && isEmpty(info, node.slots) ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, createElement(Boundary, { key: generation, onError }, inner));
+  return createElement("div", { [ITEM_ATTRIBUTE]: node.id, ...(node.link ? { [LINK_ATTRIBUTE]: "" } : {}), ...(!state && isEmpty(info, node.slots) ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, createElement(Boundary, { key: generation, onError }, inner));
 }
 
 /**
@@ -181,6 +181,19 @@ function fillNamedSides(): void {
   const style = document.createElement("style");
   style.id = "matter-fill";
   style.textContent = `@layer matter { [${BOX_ATTRIBUTE}][${FILL_ATTRIBUTE}~="width"] > * { flex-grow: 1; min-width: 0; } [${BOX_ATTRIBUTE}][${FILL_ATTRIBUTE}~="height"] > * { align-self: stretch; } }`;
+  document.head.prepend(style);
+}
+
+/**
+ * Under Interact a click on a linked component goes to a frame, so the
+ * pointer says it can be pressed, as a link's does. The rule is in Matter's
+ * layer, so a cursor the project gives the component itself still wins.
+ */
+function pointAtLinks(): void {
+  if (document.getElementById("matter-links")) return;
+  const style = document.createElement("style");
+  style.id = "matter-links";
+  style.textContent = `@layer matter { [${PLAY_ATTRIBUTE}] [${LINK_ATTRIBUTE}], [${PLAY_ATTRIBUTE}] [${LINK_ATTRIBUTE}] * { cursor: pointer; } }`;
   document.head.prepend(style);
 }
 
@@ -220,7 +233,7 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
 
     const empty = !state && (props.where ?? "board") === "board" && isEmpty(info, props.slots);
     const sides = filledSides(info, props.state).join(" ");
-    node = createElement("div", { [BOX_ATTRIBUTE]: "", ...(sides ? { [FILL_ATTRIBUTE]: sides } : {}), ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: BOX_STYLE }, node);
+    node = createElement("div", { [BOX_ATTRIBUTE]: "", ...(props.link ? { [LINK_ATTRIBUTE]: "" } : {}), ...(sides ? { [FILL_ATTRIBUTE]: sides } : {}), ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: BOX_STYLE }, node);
     if (wrapper) node = createElement(wrapper, { definition, theme: props.theme, where: props.where ?? "board" }, node);
     if (crashed) {
       crashed = false;
@@ -283,6 +296,7 @@ export const runtime: MatterRuntime = {
 
 markEmpties();
 fillNamedSides();
+pointAtLinks();
 
 (window as unknown as Record<string, unknown>)[RUNTIME_KEY] = runtime;
 window.dispatchEvent(new CustomEvent(RUNTIME_EVENT));

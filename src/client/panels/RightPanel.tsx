@@ -1,9 +1,9 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, PanelRight, PanelRightClose } from "lucide-react";
-import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
+import { isBox, linkedFrame, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { isHeld, slotOf } from "../../shared/tree.ts";
+import { isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
 import { slotsFor } from "../app/nesting.ts";
@@ -26,6 +26,8 @@ const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text:
 const LIVE = "\u0000live";
 /** The value the theme picker uses for a section or frame that follows the board. */
 const BOARDS = "\u0000board";
+/** The value the link picker uses for a component that goes nowhere. */
+const NOWHERE = "\u0000none";
 const NO_THEMES: readonly Theme[] = [];
 
 function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, merge?: string): void {
@@ -101,6 +103,31 @@ function SlotProperty({ item }: { item: ComponentItem }) {
   );
 }
 
+/** The frame a click on a component goes to under Interact. It is offered once there is another frame to go to. */
+function LinkProperty({ item }: { item: ComponentItem }) {
+  const items = useStore((state) => state.items);
+  const home = rootOf(items, item.id);
+  const frames = items.filter((other): other is FrameItem => other.type === "frame" && other.id !== home);
+  if (frames.length === 0) return null;
+  return (
+    <PanelSection>
+      <Property label="Link">
+        <Select
+          label="Link"
+          value={linkedFrame(items, item)?.id ?? NOWHERE}
+          options={[{ value: NOWHERE, label: "None" }, ...frames.map((frame) => ({ value: frame.id, label: frame.title }))]}
+          onChange={(next) =>
+            patch<ComponentItem>([item.id], (other) => {
+              const { link: _link, ...rest } = other;
+              return next === NOWHERE ? rest : { ...rest, link: next };
+            })
+          }
+        />
+      </Property>
+    </PanelSection>
+  );
+}
+
 function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
   const folded = useStore((state) => state.folded);
   if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
@@ -136,6 +163,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
         </PanelSection>
       )}
       <SlotProperty item={item} />
+      <LinkProperty item={item} />
       {item.state === undefined && controls.length > 0 && (
         <PanelSection title="Controls" fold={foldOf(folded, "controls")}>
           {controls.map(([name, control]) => (

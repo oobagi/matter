@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { rootOf } from "../../shared/tree.ts";
 import { paintOrder } from "../app/items.ts";
@@ -67,6 +68,12 @@ export function Canvas({ host }: { host: HTMLElement }) {
       detach();
     };
   }, []);
+
+  // The page is told when the board is under Interact, so a linked component can show the pointer a link does.
+  useEffect(() => {
+    host.toggleAttribute(PLAY_ATTRIBUTE, tool === "interact");
+    return () => host.removeAttribute(PLAY_ATTRIBUTE);
+  }, [host, tool]);
 
   const chosen = useMemo(() => new Set(selection), [selection]);
   const ordered = useMemo(() => paintOrder(items), [items]);

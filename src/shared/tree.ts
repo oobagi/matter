@@ -15,6 +15,8 @@ export interface TreeNode {
   state?: string;
   values?: Record<string, unknown>;
   slots?: Record<string, TreeNode[]>;
+  /** True when a click on it goes to a frame, so it can say so under the pointer. */
+  link?: true;
 }
 
 /** The slot a child is in when it names none: the first one its parent's definition lists. */
@@ -105,7 +107,7 @@ function nodeOf(within: ReadonlyMap<string, HeldItem[]>, item: ComponentItem, se
   if (seen.has(item.id)) return undefined;
   seen.add(item.id);
   const slots = slotsIn(within, item.id, seen);
-  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}) };
+  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
 }
 
 /** What a page holds, top to bottom, each with everything in it. */

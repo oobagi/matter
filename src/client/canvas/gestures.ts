@@ -16,7 +16,8 @@ import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, 
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
@@ -516,6 +517,20 @@ export function attachGestures(canvas: HTMLElement): () => void {
     set({ overlay: NO_OVERLAY });
   };
 
+  /**
+   * Under Interact a click on a linked component goes to its frame. The click is the component's as
+   * well, and it has had it by now: this hears it on its way up. Which held component it was on is
+   * read from the mark the project's React drew around it.
+   */
+  const onClick = (event: MouseEvent) => {
+    if (get().tool !== "interact" || event.button !== 0) return;
+    const path = event.composedPath();
+    const target = hitIn(path);
+    if (target.id === undefined || target.part !== "live") return;
+    const mark = path.find((node): node is Element => node instanceof Element && node.hasAttribute(ITEM_ATTRIBUTE));
+    followLink(mark?.getAttribute(ITEM_ATTRIBUTE) ?? target.id);
+  };
+
   /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */
   const wordsUnder = (event: MouseEvent, within: string): { id: string; control: string } | undefined => {
     const found = root.host instanceof HTMLElement ? wordsAt(root.host, within, event.clientX, event.clientY) : undefined;
@@ -602,6 +617,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("pointerenter", onPointerEnter);
   canvas.addEventListener("pointerleave", onPointerLeave);
+  canvas.addEventListener("click", onClick);
   canvas.addEventListener("dblclick", onDoubleClick);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("dragstart", onDragStart);
@@ -617,6 +633,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("pointercancel", onPointerCancel);
     canvas.removeEventListener("pointerenter", onPointerEnter);
     canvas.removeEventListener("pointerleave", onPointerLeave);
+    canvas.removeEventListener("click", onClick);
     canvas.removeEventListener("dblclick", onDoubleClick);
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("dragstart", onDragStart);

@@ -68,6 +68,13 @@ describe("the tree the project draws", () => {
   });
 });
 
+describe("a linked component in the tree", () => {
+  it("says it is linked, and nothing more", () => {
+    const linked: Item[] = [page, held("button1", "page", { link: "other" }), held("button2", "page")];
+    expect(pageNodes(linked, "page")).toEqual([{ id: "button1", component: "button", link: true }, { id: "button2", component: "button" }]);
+  });
+});
+
 describe("putting things in", () => {
   it("puts a component last in a page, without the place and the size it had", () => {
     const next = putInto(board, ["loose"], { parent: "page" });

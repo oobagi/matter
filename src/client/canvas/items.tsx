@@ -351,8 +351,8 @@ function ComponentView({ item, selected, using, host, theme, held }: ViewProps<C
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
   const props = useMemo(
-    () => ({ component: item.component, where: "board" as const, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}), ...(held ? { slots: held } : {}) }),
-    [item.component, item.state, item.values, theme, held],
+    () => ({ component: item.component, where: "board" as const, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}), ...(held ? { slots: held } : {}), ...(item.link === undefined ? {} : { link: true }) }),
+    [item.component, item.state, item.values, item.link, theme, held],
   );
   const id = item.id;
   const instance = useLive(host, slot, INSTANCE_STYLE, props, inUse, (runtime, element, first) =>
