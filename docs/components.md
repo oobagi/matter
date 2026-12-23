@@ -28,6 +28,7 @@ export default {
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
 | `dir` | Where boards and pictures are kept. Default `matter`. |
+| `pages` | The folder your app keeps its pages in. An [exported page](#a-page-as-code) is written to be put there. Matter never writes into it. |
 
 Paths are relative to the config file. Package names work in `setup`.
 
@@ -198,6 +199,63 @@ For Matter to show where a dragged component would go, a layout component needs 
 How a child sizes itself inside a stack is a prop too. In the sample app a `Stack` has `grow`, to take the room that is left, and `fill`, to be as large as what it is in. Words on a page are a component as well: a `Text` with your type styles as its variants.
 
 **Draw the component and nothing around it.** What a held component draws is laid out by the component that holds it, exactly as in your app. A `<div className="w-full">` around the component in `render` becomes the thing that is laid out, and the component inside it no longer follows the stack. Put providers and surfaces in the [wrapper](#the-wrapper).
+
+### A page as code
+
+A page exports as a `.tsx` file. Select the page, and next to **Export** in the properties panel choose **Copy** or **Download**. Matter never writes the file into your project.
+
+```tsx
+// Quote list, a page built in Matter.
+// Handlers are empty, and every value is fixed at what the board showed.
+// Not in this file: links between frames, the theme, and the frame's size.
+
+import { Badge } from "@/ui/Badge";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Stack } from "@/ui/Stack";
+
+export function QuoteList() {
+  return (
+    <Stack padding="medium">
+      <Card
+        title="Maple removal"
+        body="Quote sent Tuesday."
+        footer={<Button kind="secondary">Follow up</Button>}
+      >
+        <Badge tone="good">Paid</Badge>
+      </Card>
+    </Stack>
+  );
+}
+```
+
+**The file is what `render` returned.** Each component on the page is written as the elements its definition's `render` returned for it on the board, with what it holds in the place `render` put `slots.<name>`. So the file has the same components, the same props, the same nesting and the same words, and nothing of Matter's. A component placed as a [named state](#states) is written as that state's `node`.
+
+**Keep `render` to what you would type.** A prop passed at the value the component already starts from is written all the same, since Matter cannot know it is the default. Leave those out and the page reads as someone would have typed it:
+
+```tsx
+const unless = <T,>(value: T, start: T) => (value === start ? undefined : value);
+
+render: ({ kind, label }) => <Button kind={unless(kind, "primary")}>{label}</Button>,
+```
+
+A prop that is `undefined` is not written. Anything else `render` puts around the component, such as a `<div>` or a sample helper, is in the file too.
+
+**Imports come from your modules.** Matter follows what your definitions file imports, finds each component among the exports of those modules, and imports it from the nearest one that has it: a named export, a default export, or a member such as `Menu.Item`. A package is imported by its name. For a module of your own:
+
+- an alias in your Vite config's `resolve.alias` that covers the file is used (`@/ui/Button`), since it holds wherever the page ends up;
+- otherwise the import is a path from the config's `pages` folder (`../ui/Button`), or from the project's own folder when the config names none. The top of the file says which.
+
+A component that no module exports, such as one written inside the definitions file and not exported, is written by name with no import, and the top of the file lists it.
+
+**What a slot gets.** On a board `slots.<name>` is a list. In the file it is the components themselves: one alone, or several in a fragment when the slot is a prop. So treat a slot as something to draw. A component that maps over the prop gets a list on the board and a fragment in the page.
+
+**What is not in it.** The top of the file says so each time:
+
+- Handlers. A function prop is written `() => {}`, so a required one is still there to fill in. A component handed over as a prop, such as `icon={Mail}`, is kept.
+- Changing values. A switch that was on is written `checked`. There is no state in the file.
+- Links between frames, the theme, and the frame's size.
+- A value code cannot say, such as a `Map`. It is written `undefined` and named at the top.
 
 ## The box: size and resizing
 

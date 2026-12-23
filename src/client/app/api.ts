@@ -1,4 +1,4 @@
-import { PATHS, type BoardInfo, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
+import { PATHS, type BoardInfo, type PageSources, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(PATHS.api + path, init);
@@ -24,6 +24,8 @@ export const api = {
     const response = await request(`assets?name=${encodeURIComponent(name)}`, { method: "POST", body: file });
     return ((await response.json()) as { src: string }).src;
   },
+  /** The project's modules a page's components may come from, for the export. */
+  sources: async (): Promise<PageSources> => (await request("sources")).json() as Promise<PageSources>,
   /** Hear about board files as they change on disk. */
   listen(onEvent: (event: ServerEvent) => void): () => void {
     const source = new EventSource(`${PATHS.api}events`);

@@ -7,6 +7,7 @@ import { PATHS, type ProjectInfo, type ServerEvent, type TokenChange, type Token
 import { applyTokenChanges } from "../shared/tokens.ts";
 import { entrySource, loadConfig, type LoadedConfig } from "./config.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
+import { pageSources } from "./sources.ts";
 import { BoardStore, imageType } from "./store.ts";
 import { rebuildStylesOnAdd } from "./styles.ts";
 
@@ -163,7 +164,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
     );
   };
 
-  const api = async (request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
+  const api = async (server: ViteDevServer, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
     const route = url.pathname.slice(PATHS.api.length);
     const method = request.method ?? "GET";
     if (method !== "GET" && !isSameOrigin(request)) return send(response, 403, "Matter only takes changes from its own page.");
@@ -210,6 +211,8 @@ export function matterPlugin(options: MatterOptions): Plugin {
       }
     }
 
+    if (route === "sources" && method === "GET") return send(response, 200, await pageSources(server, config, root));
+
     if (route === "tokens" && method === "GET") return send(response, 200, await Promise.all(config.tokens.map(readTokens)));
     if (route === "tokens" && method === "PUT") {
       const body = JSON.parse((await readBody(request, 1_000_000)).toString("utf8") || "{}") as { path?: unknown; changes?: unknown };
@@ -251,7 +254,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
     }
 
     if (pathname.startsWith(PATHS.api)) {
-      api(request, response, url).catch((error: unknown) => send(response, 500, error instanceof Error ? error.message : String(error)));
+      api(server, request, response, url).catch((error: unknown) => send(response, 500, error instanceof Error ? error.message : String(error)));
       return;
     }
 

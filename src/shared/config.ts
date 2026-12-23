@@ -30,6 +30,13 @@ export interface MatterConfig {
   tokens?: string | string[];
   /** The folder boards and assets are kept in, relative to the config file. Default: `matter`. */
   dir?: string;
+  /**
+   * The folder the app's pages are kept in, relative to the config file. A
+   * page exported from a board is written to be put there: its imports are
+   * paths from that folder. Left out, they are paths from the project's own
+   * folder. Matter never writes the file itself.
+   */
+  pages?: string;
 }
 
 /** The themes of a config, with anything that is not a theme left out. Two themes cannot share a name. */

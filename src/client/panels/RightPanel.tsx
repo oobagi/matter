@@ -6,6 +6,7 @@ import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts
 import { isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
+import { copyPage, downloadPage } from "../app/export.ts";
 import { slotsFor } from "../app/nesting.ts";
 import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
@@ -266,6 +267,12 @@ function ItemProperties({ item }: { item: BoxItem }) {
           <Property label="Page">
             <Switch label="Page" checked={item.page === true} onChange={(page) => setPage(item.id, page)} />
           </Property>
+          {item.page === true && (
+            <Property label="Export">
+              <Button onClick={() => void copyPage(item.id)}>Copy</Button>
+              <Button onClick={() => void downloadPage(item.id)}>Download</Button>
+            </Property>
+          )}
         </PanelSection>
       );
     }

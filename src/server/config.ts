@@ -18,6 +18,8 @@ export interface LoadedConfig {
   wrapper?: string;
   exportName?: string;
   themes: Theme[];
+  /** The folder an exported page is written for. The project's own folder, when left out. */
+  pages?: string;
   /** The token stylesheets: where each one is, and what Matter calls it, which is its path from the project. */
   tokens: TokenSource[];
   /** Why the config could not be used, in plain words. */
@@ -85,6 +87,7 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
   }
   if (typeof config.wrapper === "string" && config.wrapper) loaded.wrapper = address(config.wrapper);
   if (typeof config.export === "string" && config.export) loaded.exportName = config.export;
+  if (typeof config.pages === "string" && config.pages) loaded.pages = path.resolve(configDir, config.pages);
   return loaded;
 }
 

@@ -3,12 +3,13 @@
  * Vite serves it, so `react` here is the project's copy, and the components it
  * draws get the project's CSS, fonts and plugins for free.
  */
-import { Component, createElement, useEffect, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { Component, createElement, useEffect, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { TreeNode } from "../shared/tree.ts";
+import { capture } from "./capture.ts";
 
 interface Loaded {
   definition: Definition;
@@ -95,12 +96,24 @@ interface LiveProps {
   set: (patch: Record<string, unknown>) => void;
   slots: Record<string, ReactNode>;
   where: Where;
+  /** Told what `render` returned each time, for a component that can be exported. */
+  onDrawn?: (node: ReactNode) => void;
 }
 
 /** `render` is called as a component, so a definition may use hooks in it. */
-function Live({ definition, values, set, slots, where }: LiveProps): ReactNode {
-  return definition.render ? definition.render(values as Record<string, never>, set, slots, where) : null;
+function Live({ definition, values, set, slots, where, onDrawn }: LiveProps): ReactNode {
+  const node = definition.render ? definition.render(values as Record<string, never>, set, slots, where) : null;
+  onDrawn?.(node);
+  return node;
 }
+
+/**
+ * What each held live component returned from `render` last: the project's
+ * own components, with their props. An export is written from these. `by`
+ * is the instance that drew it, so one going away does not take with it what
+ * its replacement has already drawn.
+ */
+const drawn = new Map<string, { by: object; node: ReactNode }>();
 
 /** A held component takes no room of its own: what it draws is laid out by what holds it, as in the app. */
 const CONTENTS: CSSProperties = { display: "contents" };
@@ -139,11 +152,18 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   useEffect(() => {
     held.onStatus(node.id, problem ? { kind: "missing", message: problem } : { kind: "ok" });
   }, [held, node.id, problem]);
+  const [self] = useState(() => ({}));
+  useEffect(
+    () => () => {
+      if (drawn.get(node.id)?.by === self) drawn.delete(node.id);
+    },
+    [node.id, self],
+  );
   if (!entry || problem) return null;
   const { definition, info } = entry;
   let inner: ReactNode;
   if (state) inner = state.show ? createElement("div", { className: `show-${state.show}`, style: CONTENTS }, state.node) : state.node;
-  else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board" });
+  else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board", onDrawn: (drew) => drawn.set(node.id, { by: self, node: drew }) });
   else inner = definition.states?.[0]?.node ?? null;
   const onError = (error: unknown) => held.onStatus(node.id, { kind: "error", message: error instanceof Error ? error.message : String(error) });
   return createElement("div", { [ITEM_ATTRIBUTE]: node.id, ...(node.link ? { [LINK_ATTRIBUTE]: "" } : {}), ...(!state && isEmpty(info, node.slots) ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, createElement(Boundary, { key: generation, onError }, inner));
@@ -284,6 +304,19 @@ function mountTree(element: HTMLElement, first: TreeProps, callbacks: TreeCallba
   };
 }
 
+/** What a held component drew, for the export: its state as the definition wrote it, or what `render` returned last. */
+function drawnBy(node: TreeNode): { node: ReactNode } | { problem: string } {
+  const entry = loaded.get(node.component);
+  if (!entry) return { problem: `Left out: no component has the id "${node.component}".` };
+  if (node.state !== undefined) {
+    const state = entry.definition.states?.find((candidate) => candidate.label === node.state);
+    return state ? { node: state.node } : { problem: `Left out: ${entry.info.name} has no state named "${node.state}".` };
+  }
+  if (!entry.definition.render) return { node: entry.definition.states?.[0]?.node ?? null };
+  const last = drawn.get(node.id);
+  return last ? { node: last.node } : { problem: `Left out: ${entry.info.name} could not be drawn.` };
+}
+
 export const runtime: MatterRuntime = {
   snapshot: () => snapshot,
   subscribe(listener) {
@@ -292,6 +325,7 @@ export const runtime: MatterRuntime = {
   },
   mount,
   mountTree,
+  capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy }),
 };
 
 markEmpties();

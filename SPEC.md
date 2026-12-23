@@ -58,6 +58,7 @@ The plugin:
 | `POST assets?name=` | Save a picture. The same picture saved twice is kept once. |
 | `GET tokens` | The text of each token stylesheet the config names. |
 | `PUT tokens` | Write changed values into one of those stylesheets, each in the place of the old one. |
+| `GET sources` | The project's modules that the definitions reach, each with the address the page has it under and what an import of it says. For the export. |
 
 Writes are refused unless they come from Matter's own page, so another site open in the same browser cannot change your boards.
 
@@ -180,6 +181,16 @@ A screen in code is components inside components, laid out by the project's own 
 **Picking and moving.** A press picks the deepest component under the pointer. A press inside something already selected acts on that, so a stack is dragged by its children, and a click there narrows to what was pressed. Dragging a held component changes nothing until it is let go: an outline marks what would take it and a line marks where among its neighbors (`dropAt` in `shared/tree.ts`), or a box marks where it would land on the board. A component from the board, from a tile or from Place goes in the same way. Command or Control leaves it on the board.
 
 **Empty.** A layout component with nothing in it draws nothing, so there would be nowhere to drop the first thing. The runtime marks an empty one on a board and a style of Matter's gives the empty element a little room and a dashed line. It is the only thing Matter styles inside the project's page, it is on boards only, and an export never has it.
+
+### A page as code
+
+The board is the source, and a page can be exported as a `.tsx` file that uses the same components. It is one way: nothing is read back from code, and Matter never writes the file into the project. It is copied or downloaded.
+
+**What is written is what `render` returned.** The DOM no longer knows a Button from a div, so the export does not read it. Each held live component remembers the elements its definition's `render` returned last (`drawn` in `runtime/runtime.ts`), which are the project's own components with their props. `runtime/capture.ts` walks those: where it meets Matter's element for a held component it carries on into what that one drew, so the nesting on the board becomes the nesting in the file, and a slot handed over as a prop stays that prop. Fragments are flattened, words side by side are joined, and prop values are read as code can say them: literals, lists, plain objects, elements, components, and `() => {}` for a function. Because nothing is called again, a `render` that uses hooks is fine, and a value a control changed is the one in the file.
+
+**Where a component comes from.** `GET sources` walks the client module graph from the definitions file, following only the project's own code and only what it imports outright (`server/sources.ts`). Each module comes with the address the page already has it under, so Matter's page imports them again for nothing and gets the very same exports. A component is then found by identity among them, nearest the definitions first, so it is imported from where the definitions import it. After a hot update the component in a drawn tree can be an older copy than the one now exported, so a name match is the fallback. A package Vite has bundled is one module and is imported by the package's name. For the project's own modules an import is an alias from `resolve.alias` when one covers the file, and otherwise a path from the config's `pages` folder, or from the project's folder.
+
+**Writing it** is a pure function (`shared/page-code.ts`): imports, one component named after the frame, JSX broken at 100 columns. The file's first lines say what is not in it: handlers are empty, values are fixed, links, the theme and the frame's size are left out, and anything that could not be imported or written is named.
 
 ### Themes
 

@@ -21,6 +21,15 @@ const surfaces = ["none", "page", "card"] as const;
 const variants = ["title", "heading", "body", "small"] as const;
 const textTones = ["default", "muted", "brand"] as const;
 
+/**
+ * A prop at the value the component already starts from is left out. What
+ * `render` returns is what an exported page says, so this keeps the page as
+ * short as someone would have typed it.
+ */
+function unless<T>(value: T, start: T): T | undefined {
+  return value === start ? undefined : value;
+}
+
 /** What a definition's `render` is handed after its values: a way to write one back, what was put in each slot, and where it is drawn. */
 type Slots = Record<string, ReactNode>;
 type Where = "board" | "details" | "tile";
@@ -47,7 +56,7 @@ export default [
       disabled: { type: "toggle", value: false },
     },
     render: ({ kind, label, disabled }: { kind: (typeof kinds)[number]; label: string; disabled: boolean }) => (
-      <Button kind={kind} disabled={disabled}>
+      <Button kind={unless(kind, "primary")} disabled={unless(disabled, false)}>
         {label}
       </Button>
     ),
@@ -59,7 +68,7 @@ export default [
     group: "Controls",
     about: "A status in one or two words.",
     controls: { tone: { type: "select", options: tones, value: "good" }, label: { type: "text", value: "Paid" } },
-    render: ({ tone, label }: { tone: (typeof tones)[number]; label: string }) => <Badge tone={tone}>{label}</Badge>,
+    render: ({ tone, label }: { tone: (typeof tones)[number]; label: string }) => <Badge tone={unless(tone, "neutral")}>{label}</Badge>,
     states: tones.map((tone) => ({ label: tone, node: <Badge tone={tone}>Label</Badge> })),
     props: { tone: "neutral | good | warning" },
   },
@@ -140,8 +149,8 @@ export default [
     },
     slots: ["children"],
     // On a board it holds what was put in it, and nothing until then. In its tile and its details it shows a sample.
-    render: (values: StackValues, _set: unknown, slots: Slots, where: Where) => (
-      <Stack {...values}>
+    render: ({ direction, gap, padding, align, justify, surface, grow, fill }: StackValues, _set: unknown, slots: Slots, where: Where) => (
+      <Stack direction={unless(direction, "column")} gap={unless(gap, "medium")} padding={unless(padding, "none")} align={unless(align, "stretch")} justify={unless(justify, "start")} surface={unless(surface, "none")} grow={unless(grow, false)} fill={unless(fill, false)}>
         {slots.children ??
           (where === "board" ? null : (
             <>
@@ -159,7 +168,7 @@ export default [
     about: "Words in one of this app's type styles.",
     controls: { text: { type: "text", value: "Maple removal" }, variant: { type: "select", options: variants, value: "body" }, tone: { type: "select", options: textTones, value: "default" } },
     render: ({ text, variant, tone }: { text: string; variant: (typeof variants)[number]; tone: (typeof textTones)[number] }) => (
-      <Text variant={variant} tone={tone}>
+      <Text variant={unless(variant, "body")} tone={unless(tone, "default")}>
         {text}
       </Text>
     ),

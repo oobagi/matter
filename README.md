@@ -112,6 +112,25 @@ A screen in your app is components inside components, and a board builds one the
 
 Select a frame and switch **Page** on, then drag a stack into it and components into the stack. Drag inside a stack to change the order; a line shows where a thing would go. Layout is your own components all the way down: the gaps, the padding and the type styles on a page are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#components-that-hold-others).
 
+A page is also a file of your own code. Select the page, and next to **Export** choose **Copy** or **Download**:
+
+```tsx
+import { Button } from "@/ui/Button";
+import { Stack } from "@/ui/Stack";
+import { Text } from "@/ui/Text";
+
+export function Inbox() {
+  return (
+    <Stack padding="medium">
+      <Text variant="title">Open quotes</Text>
+      <Button kind="secondary">Follow up</Button>
+    </Stack>
+  );
+}
+```
+
+It is the same components with the same props, children and words, each imported from the module your definitions import it from. Matter never puts the file in your project: you do. What it leaves out is listed at the top of the file. More in [docs/components.md](docs/components.md#a-page-as-code).
+
 ### Component details
 
 Click a tile and that component's details open beside the Components panel, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. The board under the details still moves: scroll, pinch or drag it to look around, and the details stay open. A click on the board, or Escape, closes them.
@@ -204,7 +223,8 @@ On Windows and Linux, `Ctrl` stands in for `Cmd`.
 
 Matter stays small on purpose.
 
-- It does not change your code. The one exception is the one you ask for: Save in the Tokens panel writes the values you changed into the token stylesheets your config names.
+- It does not change your code. The one exception is the one you ask for: Save in the Tokens panel writes the values you changed into the token stylesheets your config names. An exported page is copied or downloaded, never written into the project.
+- The board is the source and the code comes from it. A change to the exported file does not come back to the board.
 - No accounts, no cloud, no multiplayer. It is one person on one machine.
 - No app to install. It is a local server and a browser tab.
 - Components need a Vite project with React. Notes, pictures and frames work in any folder.
