@@ -12,8 +12,8 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  */
 export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow" | "image";
 
-/** What the left panel shows: what is on the board, or the project's components. */
-export type LeftTab = "layers" | "components";
+/** What the left panel shows: what is on the board, the project's components, or its design tokens. */
+export type LeftTab = "layers" | "components" | "tokens";
 
 /** A token's value as changed here and not yet written to its file. */
 export interface TokenEdit {
@@ -28,8 +28,6 @@ export interface TokenEdit {
 }
 
 export interface TokensState {
-  /** The Tokens panel is showing. */
-  open: boolean;
   /** The token stylesheets as they are on disk. */
   files: readonly TokenFile[];
   /** Unsaved changes, by stylesheet and token key. */
@@ -79,6 +77,7 @@ export interface State {
   tool: Tool;
   camera: Camera;
   viewport: Size;
+  /** Which side panels are open. One that is not is rolled up into its header. */
   panels: { left: boolean; right: boolean };
   /** Everything of Matter's over the canvas is put away, to look at the board alone. It all comes back as it was. */
   bare: boolean;
@@ -174,7 +173,7 @@ let state: State = {
   pageColors: {},
   pageDark: {},
   styles: 0,
-  tokens: { open: false, files: [], edits: {}, saving: false },
+  tokens: { files: [], edits: {}, saving: false },
   problems: {},
   details: null,
   detailsTheme: null,

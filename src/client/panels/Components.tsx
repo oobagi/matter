@@ -13,7 +13,7 @@ import { foldOf } from "../app/sidebar.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
-import { EmptyState, GroupLabel, TextField, Tile, Tiles } from "../ui/index.ts";
+import { EmptyState, PanelBar, PanelSection, Scroll, TextField, Tile, Tiles } from "../ui/index.ts";
 
 /** How far a press on a tile travels before it becomes a drag. */
 const DRAG_THRESHOLD = 4;
@@ -229,28 +229,36 @@ export function Components({ host }: { host: HTMLElement }) {
     return [...byGroup].map(([group, definitions]) => [group, definitions.toSorted((a, b) => Number(isWide(a)) - Number(isWide(b)))] as const);
   }, [runtime.definitions, query]);
 
-  if (info?.configError) return <EmptyState>{info.configError}</EmptyState>;
-  if (info && !info.components) return <EmptyState>No components yet. Add a matter.config.ts to show yours.</EmptyState>;
-  if (runtime.status === "error" && runtime.definitions.length === 0) return <EmptyState>{runtime.message}</EmptyState>;
-  if (runtime.status === "loading") return <EmptyState>Loading components</EmptyState>;
+  const missing = info?.configError ?? (info && !info.components ? "No components yet. Add a matter.config.ts to show yours." : runtime.status === "error" && runtime.definitions.length === 0 ? runtime.message : runtime.status === "loading" ? "Loading components" : undefined);
+  if (missing !== undefined) {
+    return (
+      <Scroll>
+        <EmptyState>{missing}</EmptyState>
+      </Scroll>
+    );
+  }
 
   return (
     <>
-      <TextField search icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
-      {groups.map(([group, definitions]) => (
-        <div key={group} role="group" aria-label={group} style={{ display: "contents" }}>
-          {/* A group that is folded shut still shows what a search finds in it. */}
-          <GroupLabel fold={{ ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) }}>{group}</GroupLabel>
-          {(searching || !folded[`group:${group}`]) && (
-            <Tiles>
-              {definitions.map((definition) => (
-                <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
-              ))}
-            </Tiles>
-          )}
-        </div>
-      ))}
-      {groups.length === 0 && <EmptyState>No components match</EmptyState>}
+      <PanelBar>
+        <TextField search icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
+      </PanelBar>
+      <Scroll>
+        {groups.map(([group, definitions]) => {
+          // A group that is folded shut still shows what a search finds in it.
+          const fold = { ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) };
+          return (
+            <PanelSection key={group} title={group} fold={fold}>
+              <Tiles>
+                {definitions.map((definition) => (
+                  <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
+                ))}
+              </Tiles>
+            </PanelSection>
+          );
+        })}
+        {groups.length === 0 && <EmptyState>No components match</EmptyState>}
+      </Scroll>
     </>
   );
 }

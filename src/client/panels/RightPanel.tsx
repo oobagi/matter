@@ -1,4 +1,4 @@
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight, PanelRightClose } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight } from "lucide-react";
 import { isBox, linkedFrame, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
@@ -13,7 +13,7 @@ import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField, usePresence } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, SegmentedControl, Select, Swatches, Switch, TextField, usePresence } from "../ui/index.ts";
 
 const COLOR_NAMES: Readonly<Record<NoteColor, string>> = { yellow: "Yellow", pink: "Pink", blue: "Blue", green: "Green", purple: "Purple", gray: "Gray" };
 const COLORS = NOTE_COLORS.map((value) => ({ value, label: COLOR_NAMES[value], color: `var(--m-note-${value})` }));
@@ -298,7 +298,7 @@ function Arrange({ count }: { count: number }) {
   );
 }
 
-/** What can be changed about the selection, down the right side. It shows only while something is selected. */
+/** What can be changed about the selection, down the right side. It shows only while something is selected. Rolled up, it still says what that is. */
 export function RightPanel() {
   const open = useStore((state) => state.panels.right);
   const items = useStore((state) => state.items);
@@ -306,15 +306,8 @@ export function RightPanel() {
   const definitions = useStore((state) => state.runtime.definitions);
   const picked = useMemo(() => items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id)), [items, selection]);
   // What was last selected is kept for a moment after it is let go, so the panel is seen going.
-  const shown = usePresence(open && picked.length > 0 ? picked : null);
+  const shown = usePresence(picked.length > 0 ? picked : null);
 
-  if (!open) {
-    return (
-      <div className="m-ui m-surface m-collapsed" data-side="right">
-        <IconButton icon={PanelRight} label="Show properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />
-      </div>
-    );
-  }
   const chosen = shown.value;
   if (!chosen) return null;
 
@@ -326,42 +319,48 @@ export function RightPanel() {
   const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
 
   return (
-    <Panel side="right" title={title} leaving={shown.leaving} 
+    <Panel
+      side="right"
+      title={title}
+      open={open}
+      leaving={shown.leaving}
       actions={
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}
           {definition && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
-          <IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />
+          <IconButton icon={PanelRight} label={open ? "Hide properties" : "Show properties"} tooltipSide="bottom" onClick={() => togglePanel("right")} />
         </>
       }
     >
-      {only ? (
-        <>
-          <ItemProperties item={only} />
-          {!isHeld(only) && <Layout item={only} />}
-        </>
-      ) : (
-        <>
-          {free.length > 1 && <Arrange count={free.length} />}
-          {allNotes && (
-          <PanelSection>
-            <Property label="Color">
-              <Swatches
-                label="Color"
-                value={chosen.every((item) => "color" in item && item.color === (chosen[0] as { color?: NoteColor }).color) ? (chosen[0] as { color: NoteColor }).color : undefined}
-                options={COLORS}
-                onChange={(color) =>
-                  patchItems(
-                    chosen.map((item) => item.id),
-                    (item) => (item.type === "note" || item.type === "section" ? { ...item, color } : item),
-                  )
-                }
-              />
-            </Property>
-          </PanelSection>
-          )}
-        </>
-      )}
+      <Scroll>
+        {only ? (
+          <>
+            <ItemProperties item={only} />
+            {!isHeld(only) && <Layout item={only} />}
+          </>
+        ) : (
+          <>
+            {free.length > 1 && <Arrange count={free.length} />}
+            {allNotes && (
+            <PanelSection>
+              <Property label="Color">
+                <Swatches
+                  label="Color"
+                  value={chosen.every((item) => "color" in item && item.color === (chosen[0] as { color?: NoteColor }).color) ? (chosen[0] as { color: NoteColor }).color : undefined}
+                  options={COLORS}
+                  onChange={(color) =>
+                    patchItems(
+                      chosen.map((item) => item.id),
+                      (item) => (item.type === "note" || item.type === "section" ? { ...item, color } : item),
+                    )
+                  }
+                />
+              </Property>
+            </PanelSection>
+            )}
+          </>
+        )}
+      </Scroll>
     </Panel>
   );
 }

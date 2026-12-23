@@ -1,5 +1,5 @@
 /**
- * Colors as numbers, for the color picker in the Tokens panel. A browser
+ * Colors as numbers, for the color picker in the Tokens tab. A browser
  * reads any color a stylesheet can write; these functions turn what it read
  * into the picker's format and back into the format the token was written in.
  */

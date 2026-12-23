@@ -9,7 +9,7 @@ import type { DefinitionInfo } from "./definitions.ts";
 import type { CapturedPage, PageSource } from "./page-code.ts";
 import type { TreeNode } from "./tree.ts";
 
-/** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components panel. */
+/** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components tab. */
 export type Where = "board" | "details" | "tile";
 
 export interface InstanceProps {

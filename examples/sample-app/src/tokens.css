@@ -1,4 +1,4 @@
-/* The sample app's design tokens, light and dark. Matter's Tokens panel reads and writes this file. */
+/* The sample app's design tokens, light and dark. Matter's Tokens tab reads and writes this file. */
 @theme {
   /* Surfaces */
   --color-page: #f6f4ee;

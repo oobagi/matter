@@ -11,11 +11,11 @@ import { NO_THEME, usePaint } from "../app/page-theme.ts";
 import { startPlacing, type Look } from "../app/place.ts";
 import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
+import { PANEL_REACH } from "../app/sidebar.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { detailsTheme } from "../app/themes.ts";
-import { tokensPanelWidth } from "../app/tokens.ts";
-import { Button, EmptyState, IconButton, Property, usePresence } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, Property, Scroll, usePresence } from "../ui/index.ts";
 import { ControlField } from "./RightPanel.tsx";
 import { ThemeButton } from "./ThemeButton.tsx";
 
@@ -308,7 +308,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
   return (
     <>
       <Header name={definition.name} onPlace={(event) => place(definition, definition.live ? { state: undefined, values: own } : { state: firstState(definition) }, event)} />
-      <div className="m-details-body" data-drawn={drawn}>
+      <Scroll className="m-details-body" data-drawn={drawn}>
         {definition.live && (
           <div className="m-example-stage" data-live="true" style={paint}>
             <Example host={host} definition={definition} state={undefined} slot="matter:details:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
@@ -340,7 +340,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
             </dl>
           </section>
         )}
-      </div>
+      </Scroll>
     </>
   );
 }
@@ -359,22 +359,16 @@ const NARROWEST = 344;
 function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: boolean }) {
   const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
-  const leftOpen = useStore((state) => state.panels.left);
-  const tokensOpen = useStore((state) => state.tokens.open);
-  const selected = useStore((state) => state.panels.right && state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
+  const selected = useStore((state) => state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
   const theme = useStore(detailsTheme);
   // An example sits on the page's background in the theme the details are in, whatever the board's is.
   const pageColor = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
-  // The Tokens panel is as wide as its files need, so the details make room again when they are read.
-  useStore((state) => state.tokens.files);
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
   const definition = runtime.definitions.find((candidate) => candidate.id === id);
   const waiting = runtime.status === "loading";
-  const left = leftOpen ? 272 : 12;
-  // The panel on the right, for tokens or for the selection, keeps its place, and the details stop short of it.
-  const beside = tokensOpen ? tokensPanelWidth() : selected ? 248 : 0;
-  const right = beside ? `max(12px, min(${beside + 24}px, 100% - ${left + NARROWEST}px))` : "12px";
+  // The selection's panel keeps its place, and the details stop short of it. A panel that is rolled up still has its header there, so the details stay put as one is.
+  const right = selected ? `max(12px, min(${PANEL_REACH}px, 100% - ${PANEL_REACH + NARROWEST}px))` : "12px";
 
   /** The component whose details have drawn, and whether any have since these opened. */
   const [readyId, setReadyId] = useState<string>();
@@ -410,8 +404,7 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
         data-shown={shown}
         data-leaving={leaving}
         inert={leaving}
-        data-under={!leftOpen}
-        style={{ "--m-details-left": `${left}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
+        style={{ "--m-details-left": `${PANEL_REACH}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
       >
         {definition ? (
           <Page key={definition.id} definition={definition} host={host} page={page} onReady={onReady} />

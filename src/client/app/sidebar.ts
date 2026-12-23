@@ -6,6 +6,9 @@
  */
 import { get, set, type LeftTab } from "./store.ts";
 
+/** How much of its side of the window a panel takes: its width, 264, and 12 clear on both sides of it. The stylesheet has the same numbers. */
+export const PANEL_REACH = 288;
+
 function key(what: string): string {
   return `matter:${get().info?.project ?? ""}:${what}`;
 }
@@ -25,7 +28,7 @@ export function recallSidebar(): void {
     const folded = JSON.parse(localStorage.getItem(key("folded")) ?? "[]") as unknown;
     set({
       // A component's details are open beside its tile, so an address that opens them opens that tab.
-      leftTab: tab === "components" || get().details !== null ? "components" : "layers",
+      leftTab: get().details !== null || tab === "components" ? "components" : tab === "tokens" ? "tokens" : "layers",
       folded: Object.fromEntries((Array.isArray(folded) ? folded : []).filter((entry): entry is string => typeof entry === "string").map((entry) => [entry, true as const])),
     });
   } catch {

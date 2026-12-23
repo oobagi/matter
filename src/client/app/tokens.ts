@@ -1,27 +1,7 @@
 /** The project's design tokens: reading them, changing them on the page, and writing the changes back to their files. */
 import { PATHS, type TokenChange, type TokenFile } from "../../shared/bridge.ts";
-import type { Theme } from "../../shared/config.ts";
-import { isSafeValue, overrideCss, parseTokens, tokenTable, type Token } from "../../shared/tokens.ts";
+import { isSafeValue, overrideCss, parseTokens, type Token } from "../../shared/tokens.ts";
 import { get, set, toast, type TokenEdit, type TokensState } from "./store.ts";
-
-/** How wide the Tokens panel is with `columns` columns of values, in pixels. The canvas keeps clear of it. */
-export function tokensWidth(columns: number): number {
-  return 196 + Math.max(1, columns) * 132;
-}
-
-/** How many columns of values the project's token stylesheets have: the most of any one of them. */
-export function tokenColumns(files: readonly TokenFile[], themes: readonly Theme[]): number {
-  return Math.max(1, ...files.map((file) => (file.text === undefined ? 1 : tokenTable(parseTokens(file.text), themes).columns.length)));
-}
-
-let measured: { files: readonly TokenFile[]; width: number } | undefined;
-
-/** How wide the Tokens panel is for the files as they are now. Worked out once for each reading of the files. */
-export function tokensPanelWidth(): number {
-  const { files } = get().tokens;
-  if (measured?.files !== files) measured = { files, width: tokensWidth(tokenColumns(files, get().info?.themes ?? [])) };
-  return measured.width;
-}
 
 export function editKey(path: string, token: Pick<Token, "key">): string {
   return `${path}\u0000${token.key}`;
@@ -106,10 +86,6 @@ export async function loadTokens(): Promise<void> {
   } catch (error) {
     toast(`Could not read the tokens: ${error instanceof Error ? error.message : String(error)}`);
   }
-}
-
-export function toggleTokens(): void {
-  patch({ open: !get().tokens.open });
 }
 
 /** Change a token's value. The page shows it at once; its file is not touched until the changes are saved. */

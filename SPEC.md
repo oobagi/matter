@@ -10,7 +10,7 @@ A canvas that runs on your machine against one project. Boards hold notes, text,
 
 An earlier, much larger Matter tried to be a design tool that edits code, with multiplayer and a desktop app. This one drops all of that on purpose.
 
-- It never writes to your source code, with one exception: Save in the Tokens panel writes changed values into the token stylesheets the config names.
+- It never writes to your source code, with one exception: Save for the design tokens writes changed values into the token stylesheets the config names.
 - One person, one machine. No accounts, no server to host, no multiplayer.
 - No desktop app. A local server and a browser tab.
 - No layout or styling of its own on a page. A page is the project's components and their props and nothing else: no pixel gaps, paddings or sizes that only Matter knows. What cannot be written with the project's components cannot be on a page.
@@ -134,13 +134,13 @@ Nothing on the canvas can be selected as text, except in a text box.
 
 ### Component tiles
 
-A tile in the Components panel shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
+A tile in the Components tab shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
 
 ### Component details
 
-A click on a tile opens that component's details in a panel beside the Components panel, over the board (`panels/Details.tsx`). The panel is as tall as what it holds and ends above the toolbar. They are not another place to be: the canvas stays mounted under them, so closing them leaves the selection and everything else on the board as it was. They are made from the definitions the runtime already holds, so they have no file and no API of their own, and they change when the definitions do. Which component is open is one field in the store and one part of the address (`?component=button`, kept beside `?board=`). Opening one pushes a history entry, so the browser's Back button goes from one component to the last and back to the board alone (`app/details.ts`).
+A click on a tile opens that component's details in a panel beside the left panel, over the board (`panels/Details.tsx`). It is as tall as what it holds and ends above the toolbar. It keeps its place whether the panels beside it are open or rolled up. They are not another place to be: the canvas stays mounted under them, so closing them leaves the selection and everything else on the board as it was. They are made from the definitions the runtime already holds, so they have no file and no API of their own, and they change when the definitions do. Which component is open is one field in the store and one part of the address (`?component=button`, kept beside `?board=`). Opening one pushes a history entry, so the browser's Back button goes from one component to the last and back to the board alone (`app/details.ts`).
 
-Under open details the board is looked at, not changed. The shade around them takes no press, and a sheet inside the canvas keeps every press from the items, as it does for the tools that never touch one. The wheel and a pinch pan and zoom as always. A press is a gesture of its own (`look` in `canvas/gestures.ts`): once it has moved a few pixels it drags the view, as a drag does under Interact, and one that goes nowhere closes the details and is spent, so nothing under it is selected. The second press of a double press is spent too. The keys that move the view still work (zoom, fit, `H` and `V`, and Space while the pointer is over the board, which the canvas keeps track of), and the keys that change the board are off. A tool that draws or uses the board closes the details. The selection's panel is under the shade and takes no press either. The left panel, the Tokens panel and the toolbar are above it and work.
+Under open details the board is looked at, not changed. The shade around them takes no press, and a sheet inside the canvas keeps every press from the items, as it does for the tools that never touch one. The wheel and a pinch pan and zoom as always. A press is a gesture of its own (`look` in `canvas/gestures.ts`): once it has moved a few pixels it drags the view, as a drag does under Interact, and one that goes nowhere closes the details and is spent, so nothing under it is selected. The second press of a double press is spent too. The keys that move the view still work (zoom, fit, `H` and `V`, and Space while the pointer is over the board, which the canvas keeps track of), and the keys that change the board are off. A tool that draws or uses the board closes the details. The selection's panel is under the shade and takes no press either. The left panel, the Tokens tab and the toolbar are above it and work.
 
 Every example in the details is one more instance: an element in the page with a slot of its own, drawn by the runtime through the project's wrapper. None is `inert`: there is nothing to arrange, so each takes the pointer and the keyboard as it would in the app. An example is as wide as its definition asks, or as wide as it is found to be when the definition asks for nothing, and never wider than its place.
 
@@ -204,7 +204,7 @@ A toast or a menu that a component adds to `<body>` is outside every themed elem
 
 ### Tokens
 
-The Tokens panel reads the stylesheets the config names with a small parser of its own (`shared/tokens.ts`). It finds every custom property and where its value sits in the text, the blocks around it, and the comment that heads its group. The same parser runs in the browser, to show the table, and on the server, to write.
+The Tokens tab of the left panel (`panels/Tokens.tsx`) reads the stylesheets the config names with a small parser of its own (`shared/tokens.ts`). It finds every custom property and where its value sits in the text, the blocks around it, and the comment that heads its group. The same parser runs in the browser, to show the tokens, and on the server, to write. A token is its name with its values under it, one beside the other for two themes and one per line for more. A value that is the same everywhere takes the whole row.
 
 An unsaved change is shown by a style element at the end of `<head>` that gives the new value in the same blocks as the old one, marked important. Nothing is written until Save. Saving reads the file again, finds each token by its place in the file (its column, its name, and which it is of several alike) and replaces only the characters of its value, from the end of the file back, so nothing else moves. A value that could end its declaration early is refused, on the page and again on the server. Only a `.css` file named in the config is ever written.
 
@@ -251,13 +251,17 @@ See [docs/components.md](docs/components.md). A definition is a plain object, so
 
 ## Matter's interface
 
-Light, quiet, built from a small set of its own components (`src/client/ui`): buttons, fields, a menu, a select, a switch, tabs, panels and rows. Every control on screen is one of these. Styling is plain CSS in one file, with tokens as custom properties.
+Light, quiet, built from a small set of its own components (`src/client/ui`): buttons, fields, a menu, a select, a switch, tabs, panels, rows and one scrolling area. Every control on screen is one of these. Styling is plain CSS in one file, with tokens as custom properties.
 
-Every panel and the details open and close with one motion (`ui/presence.ts`): a panel that is closing stays mounted and inert, showing the last thing it held, until the motion ends.
+The details, and the right panel as things are selected and let go, come and go with one motion (`ui/presence.ts`): a panel that is closing stays mounted and inert, showing the last thing it held, until the motion ends.
+
+The side panels roll up into their own header (`ui/roll.ts`). Only the height moves: the header, its button and everything in the panel stay where they are and are covered from the bottom up, so nothing wraps anew, nothing else on screen moves, and the button that brings the panel back is under the pointer that put it away. The stylesheet says how tall a panel is each way, and the motion runs between the two heights it measures. Pressed again on the way, it turns back from where it is. Where the system asks for reduced motion it happens at once.
+
+What scrolls in a panel or in the details is one part, `Scroll` (`ui/scroll.tsx`). An edge it runs past fades out over 24 px, by how much is hidden there, and is sharp once there is nothing more. That takes the place of a line under a header or over a footer.
 
 ### The left panel
 
-Two tabs, Layers and Components (`panels/LeftPanel.tsx`). Layers holds the boards and a list of what is on the open one. Components holds the project's components. Only the tab in view is mounted, so the tiles cost nothing while they are not shown. The address of a component's details opens the Components tab.
+Three tabs, Layers, Components and Tokens (`panels/LeftPanel.tsx`). Layers holds the boards and a list of what is on the open one. Components holds the project's components. Tokens holds its design tokens, and is there only when the config names a stylesheet of them. While a token is unsaved its tab has a dot, and a footer on every tab says how many there are, with Revert and Save. Only the tab in view is mounted, so the tiles cost nothing while they are not shown. The address of a component's details opens the Components tab.
 
 The Layers list (`panels/Layers.tsx`, `app/layers.ts`) is worked out from the items each time, by the same geometry that decides what a section or a frame carries: an item is listed under the innermost section or frame that wholly holds it. A component with a `parent` is listed under that, in layout order, below whatever lies over the page. Rows otherwise run from the front to the back, in paint order.
 
@@ -267,7 +271,7 @@ A drag in the list makes two kinds of change, both of them plain changes to the 
 
 ### Folding
 
-Every section heading in a panel folds, and so do each group of components and each section or frame in the Layers list (`app/sidebar.ts`). What is folded, and which tab is showing, is kept in the browser for the project and not in a board. The panels list the project's things, which are the same on every board, and looking around must never change a board file. A search in Components shows its matches whatever is folded.
+Every section heading in a panel folds, and so do each group of components, each group of tokens and each section or frame in the Layers list (`app/sidebar.ts`). What is folded, and which tab is showing, is kept in the browser for the project and not in a board. The panels list the project's things, which are the same on every board, and looking around must never change a board file. A search in Components shows its matches whatever is folded.
 
 ## Later, maybe
 

@@ -55,7 +55,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 
 A project can have as many boards as you like. Changes save by themselves.
 
-The left panel has two tabs. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. Any section heading in a panel folds when you click it.
+The left panel has a tab for each thing a project brings. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way.
 
 The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back. A component can be linked to a frame: pick the frame beside **Link** in the right panel, and in Interact a click on the component goes there, so a few frames click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -139,7 +139,7 @@ It is the same components with the same props, children and words, each imported
 
 ### Component details
 
-Click a tile and that component's details open beside the Components panel, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. The board under the details still moves: scroll, pinch or drag it to look around, and the details stay open. A click on the board, or Escape, closes them.
+Click a tile and that component's details open beside the Components tab, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. The board under the details still moves: scroll, pinch or drag it to look around, and the details stay open. A click on the board, or Escape, closes them.
 
 **Place** at the top picks up the live component as you have set it, and the **Place** under a state picks up that state. The details close and the component follows the pointer at its real size. Click on the board to put it down there, or press Escape to cancel.
 
@@ -169,7 +169,7 @@ export default {
 
 With **themes**, the bar in the bottom right corner gets a theme button for the board: with two themes, one press goes from light to dark and back. A frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
 
-With **tokens**, the same bar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
+With **tokens**, the left panel gets a Tokens tab: every custom property in that stylesheet, grouped by the file's own comments, with its value in each theme. Colors have a swatch and a picker. A change shows on every component at once, and Save and Revert stay at the bottom of the panel, on every tab, until it is saved. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
 The whole format is in [docs/components.md](docs/components.md). There is nothing to install in your project: the config and the definitions are plain objects.
 
@@ -230,7 +230,7 @@ On Windows and Linux, `Ctrl` stands in for `Cmd`.
 
 Matter stays small on purpose.
 
-- It does not change your code. The one exception is the one you ask for: Save in the Tokens panel writes the values you changed into the token stylesheets your config names. An exported page is copied or downloaded, never written into the project.
+- It does not change your code. The one exception is the one you ask for: Save for the design tokens writes the values you changed into the token stylesheets your config names. An exported page is copied or downloaded, never written into the project.
 - The board is the source and the code comes from it. A change to the exported file does not come back to the board.
 - No accounts, no cloud, no multiplayer. It is one person on one machine.
 - No app to install. It is a local server and a browser tab.

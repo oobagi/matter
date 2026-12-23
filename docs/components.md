@@ -32,7 +32,7 @@ export default {
 
 Paths are relative to the config file. Package names work in `setup`.
 
-Every field is optional. With no config at all, Matter still opens and everything but the Components panel works.
+Every field is optional. With no config at all, Matter still opens and everything but the Components tab works.
 
 Save the config while Matter is running and the page reloads with the change.
 
@@ -166,7 +166,7 @@ A window, a card or a stack is a component other components go inside. A definit
 }
 ```
 
-On a board, a component dragged over this one goes into it: from the board, from the Components panel, or with Place. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
+On a board, a component dragged over this one goes into it: from the board, from the Components tab, or with Place. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
 
 - **`slots.<name>`** is what was put in that slot, in order, ready to hand to the component as a prop or as its children. A slot nothing is in is `undefined`, so `??` can show something else there.
 - **The first name is the usual one.** A component dropped on this one goes into it. With two or more slots, the properties panel has a Slot menu for the selected child.
@@ -363,7 +363,7 @@ Matter puts the theme's class on an element around each component, and gives a f
 
 ## Tokens
 
-Name the stylesheet that holds your design tokens, or a list of them, and Matter shows them in a Tokens panel:
+Name the stylesheet that holds your design tokens, or a list of them, and Matter shows them in a Tokens tab in the left panel:
 
 ```ts
 export default {
@@ -377,11 +377,11 @@ export default {
 };
 ```
 
-The Tokens button in the bottom right corner opens the panel. It lists every custom property in those files (`--color-ink: #17233b`), one row for each name and one column for each place the file gives it a value.
+The tab lists every custom property in those files (`--color-ink: #17233b`): each name, and under it its value in each place the file gives it one.
 
-**Columns.** Values set in `:root`, `html`, `:host`, `*` or Tailwind's `@theme` block (any form, such as `@theme static`) are the page's own, and go in the first column. Values set under another selector get a column for that selector. A column is named after the theme it belongs to: `.dark`, `:root.dark`, `html.dark` and `:where(.dark)` all belong to the theme whose class is `dark`, and the first column belongs to the theme whose class is empty. Any other selector, such as `[data-density="compact"]` or `.dark` inside an `@media` block, gets a column under its own text. An `@layer` block around the rules changes nothing.
+**Themes.** Values set in `:root`, `html`, `:host`, `*` or Tailwind's `@theme` block (any form, such as `@theme static`) are the page's own, and come first. Values set under another selector are kept apart from those. With two sets the values sit side by side in two columns, and with more they are listed one per line. A set is named after the theme it belongs to: `.dark`, `:root.dark`, `html.dark` and `:where(.dark)` all belong to the theme whose class is `dark`, and the page's own values belong to the theme whose class is empty. Any other selector, such as `[data-density="compact"]` or `.dark` inside an `@media` block, goes under its own text. An `@layer` block around the rules changes nothing.
 
-**Groups.** The rows are grouped by the file's own comments. A comment on a line of its own, directly above a token, heads the tokens that follow, until the next such comment or the end of the block. The heading is the comment's words up to the first period or colon. A comment after a value on the same line is a note about that one token.
+**Groups.** The tokens are grouped by the file's own comments, and a group folds when you click its heading. A comment on a line of its own, directly above a token, heads the tokens that follow, until the next such comment or the end of the block. The heading is the comment's words up to the first period or colon. A comment after a value on the same line is a note about that one token.
 
 ```css
 @theme {
@@ -399,7 +399,7 @@ That file gives two groups, "Surfaces" and "Text and line".
 
 **Editing.** A value that is a color, in any form the browser reads, including one that refers to another token, gets a swatch that opens a color picker. Every value can also be typed. The picker keeps how see-through the color is, and writes it the way the file does: hex stays hex, and `rgb()`, `hsl()` and `oklch()` stay as they are. Other values are text.
 
-A change shows at once on every component on the board, and in every theme it applies to. **Nothing is written to your file until you press Save.** Until then the changed values are marked, the panel says how many there are, and the Tokens button in the toolbar carries a dot. Unsaved changes are kept in the browser, so they survive a reload. Revert drops them all.
+A change shows at once on every component on the board, and in every theme it applies to. **Nothing is written to your file until you press Save.** Until then the changed values are marked, the Tokens tab carries a dot, and the bottom of the left panel says how many there are, with Save and Revert, whichever tab is showing. Unsaved changes are kept in the browser, so they survive a reload. Revert drops them all.
 
 **Save** writes each changed value into the file in the place of the old one. Comments, the order of things and the spacing stay exactly as they were, so the diff is the values you changed and nothing else. A value that would break the stylesheet (a stray `;` or `}`, a bracket or a quote left open) is refused.
 
@@ -407,7 +407,7 @@ Matter only ever writes to the stylesheets named in `tokens`, and only when you 
 
 ## The color behind a preview
 
-A tile in the Components panel and an example in a component's details are painted with the page's own background, in the theme they are shown in: what your stylesheet sets on `<body>`. That is right for most components. One that lives on another surface in your app, a field on a sheet, a row in a sidebar, reads wrong there, so its definition can name what is behind it:
+A tile in the Components tab and an example in a component's details are painted with the page's own background, in the theme they are shown in: what your stylesheet sets on `<body>`. That is right for most components. One that lives on another surface in your app, a field on a sheet, a row in a sidebar, reads wrong there, so its definition can name what is behind it:
 
 ```tsx
 { name: "Reply Box", background: "var(--color-sheet)", render: () => <ReplyBox /> }
@@ -435,7 +435,7 @@ It receives four props:
 | `children` | The component, in Matter's own box. Draw it once. |
 | `definition` | The definition exactly as your file exported it, fields Matter does not know included. Around a [page](#pages) it is `undefined`. |
 | `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
-| `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components panel. A component being placed counts as on a board. |
+| `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components tab. A component being placed counts as on a board. |
 
 Use it for providers: a router, a query client, whatever your components need around them to run. `definition` carries your own fields, so a provider can be given what one component needs.
 
@@ -458,7 +458,7 @@ export default function Wrapper({ children }) {
 
 ## Component details
 
-Click a component's tile in the Components panel and its details open in a panel beside it, with the board still in view. Or go straight to their address:
+Click a component's tile in the Components tab and its details open in a panel beside it, with the board still in view. Or go straight to their address:
 
 ```
 http://127.0.0.1:5300/?component=button

@@ -10,7 +10,7 @@ interface WrapperProps {
   /** The definition exactly as components.tsx wrote it, this app's own fields included. Around a page there is none. */
   definition: Record<string, unknown> | undefined;
   theme?: { name: string; class: string };
-  /** On a board, in a component's details, or in its tile in the Components panel. */
+  /** On a board, in a component's details, or in its tile in the Components tab. */
   where: "board" | "details" | "tile";
 }
 

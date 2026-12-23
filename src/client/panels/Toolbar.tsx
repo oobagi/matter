@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, SwatchBook, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
+import { PANEL_REACH } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
-import { toggleTokens } from "../app/tokens.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
 import { ThemeButton } from "./ThemeButton.tsx";
 
@@ -62,29 +62,19 @@ function Help() {
 
 const NO_THEMES: readonly Theme[] = [];
 
-/**
- * What the project's config adds to the view bar: the theme the board is shown
- * in, when it names more than one, and the Tokens panel, when it names a
- * token stylesheet. A project that names neither sees nothing here.
- */
-function Project() {
+/** The theme the board is shown in, in a project whose config names more than one. Any other project sees nothing here. */
+function BoardTheme() {
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const theme = useStore(currentBoardTheme);
-  const hasTokens = useStore((state) => (state.info?.tokens.length ?? 0) > 0);
-  const tokensOpen = useStore((state) => state.tokens.open);
-  const unsaved = useStore((state) => Object.keys(state.tokens.edits).length > 0);
-  if (themes.length < 2 && !hasTokens) return null;
+  if (themes.length < 2) return null;
   return (
     <>
       <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="end" />
-      {hasTokens && <IconButton size="large" icon={SwatchBook} label={unsaved ? "Tokens, with unsaved changes" : "Tokens"} pressed={tokensOpen} data-unsaved={unsaved} onClick={toggleTokens} />}
       <Separator direction="vertical" />
     </>
   );
 }
 
-/** How far the left panel reaches from the left edge of the window, with the room kept clear beside it. */
-const LEFT_PANEL_REACH = 268;
 /** The room kept clear between the two bars, and at both ends of the row they are in. */
 const GAP = 8;
 const EDGE = 12;
@@ -123,7 +113,7 @@ function Tools() {
   );
 }
 
-/** How the board is looked at, in the bottom right corner: the zoom, the project's themes and tokens, and the shortcuts. */
+/** How the board is looked at, in the bottom right corner: the zoom, the project's themes, and the shortcuts. */
 function View() {
   const zoom = useStore((state) => state.camera.z);
   return (
@@ -149,7 +139,7 @@ function View() {
       </Menu>
       <IconButton size="large" icon={Plus} label="Zoom in" shortcut="mod+=" onClick={() => zoomStep(1)} />
       <Separator direction="vertical" />
-      <Project />
+      <BoardTheme />
       <Help />
     </div>
   );
@@ -174,7 +164,7 @@ export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
       if (room < tools.scrollWidth + GAP + view.offsetWidth) return onFit("stacked");
       const share = (room - tools.offsetWidth - 2 * GAP) / 2;
       const before = share >= view.offsetWidth ? share : room - tools.offsetWidth - view.offsetWidth - 2 * GAP;
-      onFit(EDGE + before + GAP < LEFT_PANEL_REACH ? "lifted" : "wide");
+      onFit(EDGE + before + GAP < PANEL_REACH ? "lifted" : "wide");
     };
     const observer = new ResizeObserver(fit);
     for (const watched of [element, tools, view]) observer.observe(watched);

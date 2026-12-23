@@ -1,36 +1,48 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { cx } from "./basics.tsx";
+import { useRoll } from "./roll.ts";
 
 interface PanelProps {
   side: "left" | "right";
   title: string;
-  /** Buttons at the end of the header, such as the one that folds the panel away. */
+  /** What the header says instead while the panel is rolled up. */
+  shutTitle?: string;
+  /** Rolled up, a panel is only its header, in the same place, with the same buttons in it. */
+  open: boolean;
+  /** Buttons at the end of the header. The one that rolls the panel up goes last, so it is under the pointer that pressed it either way. */
   actions?: ReactNode;
-  /** What sits under the header and stays there while the rest scrolls, such as the panel's tabs. */
-  bar?: ReactNode;
   /** True while the panel is on its way out: it is drawn going, and takes no press. See `usePresence`. */
   leaving?: boolean;
   /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
   footer?: ReactNode;
-  /** In pixels, for a panel that needs more room than the usual 248. */
-  width?: number;
+  /** What stays under the header, in a `PanelBar`, and then what scrolls, in a `Scroll`. */
   children: ReactNode;
 }
 
-/** A panel that floats over one side of the canvas. It comes in from its side as it opens, and goes back the same way. */
-export function Panel({ side, title, actions, bar, leaving = false, footer, width, children }: PanelProps) {
+/** A panel that floats over one side of the canvas. It comes in from its side, and goes back the same way. Its button rolls it up into its header and down again, and nothing around it moves. */
+export function Panel({ side, title, shutTitle, open, actions, leaving = false, footer, children }: PanelProps) {
+  const box = useRoll(open);
   return (
-    <section className="m-ui m-surface m-panel" data-side={side} data-leaving={leaving} inert={leaving} aria-label={title} style={width ? { width } : undefined}>
+    <section ref={box} className="m-ui m-surface m-panel" data-side={side} data-open={open} data-leaving={leaving} inert={leaving} aria-label={title}>
       <header className="m-panel-header">
-        <h2 className="m-panel-title">{title}</h2>
+        <h2 className="m-panel-title" data-swaps={shutTitle !== undefined}>
+          <span aria-hidden={shutTitle !== undefined && !open}>{title}</span>
+          {shutTitle !== undefined && <span aria-hidden={open}>{shutTitle}</span>}
+        </h2>
         {actions}
       </header>
-      {bar && <div className="m-panel-bar">{bar}</div>}
-      <div className="m-panel-body">{children}</div>
-      {footer && <footer className="m-panel-footer">{footer}</footer>}
+      <div className="m-panel-body" inert={!open}>
+        {children}
+        {footer && <footer className="m-panel-footer">{footer}</footer>}
+      </div>
     </section>
   );
+}
+
+/** What stays in place while the rest of a panel scrolls under it: its tabs, a search field, the names of columns. */
+export function PanelBar({ children }: { children: ReactNode }) {
+  return <div className="m-panel-bar">{children}</div>;
 }
 
 /** What makes a part of a panel one that folds shut: whether it is open now, and what a press on its name does. */
@@ -41,11 +53,17 @@ export interface Folding {
 
 /** The name over a part of a panel. Given `fold`, it is a button that folds that part shut and opens it again. */
 function Heading({ title, fold }: { title: string; fold: Folding | undefined }) {
-  if (!fold) return <span className="m-heading">{title}</span>;
+  if (!fold) {
+    return (
+      <span className="m-heading">
+        <span className="m-heading-name">{title}</span>
+      </span>
+    );
+  }
   return (
     <button type="button" className="m-heading m-fold" aria-expanded={fold.open} onClick={fold.onToggle}>
+      <span className="m-heading-name">{title}</span>
       <ChevronRight size={12} strokeWidth={2} aria-hidden="true" className="m-fold-mark" />
-      {title}
     </button>
   );
 }
@@ -53,17 +71,15 @@ function Heading({ title, fold }: { title: string; fold: Folding | undefined }) 
 interface PanelSectionProps {
   title?: string;
   actions?: ReactNode;
-  /** Take the room that is left, and scroll inside it. */
-  fill?: boolean;
   /** Given with a title, the section folds shut under it. */
   fold?: Folding;
   children: ReactNode;
 }
 
-export function PanelSection({ title, actions, fill = false, fold, children }: PanelSectionProps) {
+export function PanelSection({ title, actions, fold, children }: PanelSectionProps) {
   const open = !title || !fold || fold.open;
   return (
-    <div className="m-panel-section" data-fill={fill && open} data-folded={!open}>
+    <div className="m-panel-section" data-named={title !== undefined}>
       {title && (
         <div className="m-panel-section-header">
           <Heading title={title} fold={fold} />
@@ -78,12 +94,29 @@ export function PanelSection({ title, actions, fill = false, fold, children }: P
 interface TabsProps<T extends string> {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  /** A tab that is `marked` carries a dot: something in it is waiting. `note` says what, for a screen reader. */
+  options: readonly { value: T; label: string; marked?: boolean; note?: string }[];
   onChange: (value: T) => void;
 }
 
-/** The few things one panel can show, side by side, one of them on. The arrow keys go from one to the next. */
+/** The few things one panel can show, side by side across its whole width. A white pill marks the one that is on, and slides to the next. The arrow keys go from one to the next. */
 export function Tabs<T extends string>({ label, value, options, onChange }: TabsProps<T>) {
+  const list = useRef<HTMLDivElement>(null);
+  // The pill is laid over the tab that is on, before the first paint and whenever a tab changes size.
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const place = () => {
+      const on = element.querySelector<HTMLElement>("[aria-selected='true']");
+      element.style.setProperty("--m-tab-at", `${on?.offsetLeft ?? 0}px`);
+      element.style.setProperty("--m-tab-width", `${on?.offsetWidth ?? 0}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    // One that comes or goes changes the size of the others.
+    for (const watched of [element, ...element.children]) observer.observe(watched);
+    return () => observer.disconnect();
+  }, [value]);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (step === 0) return;
@@ -96,21 +129,24 @@ export function Tabs<T extends string>({ label, value, options, onChange }: Tabs
     (event.currentTarget.querySelector(`[data-tab="${next.value}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="m-tabs" onKeyDown={onKeyDown}>
+    <div ref={list} role="tablist" aria-label={label} className="m-tabs" onKeyDown={onKeyDown}>
+      <span className="m-tab-pill" />
       {options.map((option) => (
-        <button key={option.value} type="button" role="tab" className="m-tab" data-tab={option.value} aria-selected={option.value === value} tabIndex={option.value === value ? 0 : -1} onClick={() => onChange(option.value)}>
-          {option.label}
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          className="m-tab"
+          data-tab={option.value}
+          data-marked={option.marked ?? false}
+          aria-label={option.marked && option.note ? `${option.label}, ${option.note}` : undefined}
+          aria-selected={option.value === value}
+          tabIndex={option.value === value ? 0 : -1}
+          onClick={() => onChange(option.value)}
+        >
+          <span className="m-tab-label">{option.label}</span>
         </button>
       ))}
-    </div>
-  );
-}
-
-/** What a folded panel leaves behind: the button that brings it back, and maybe a title. */
-export function Collapsed({ side, children }: { side: "left" | "right"; children: ReactNode }) {
-  return (
-    <div className="m-ui m-surface m-collapsed" data-side={side}>
-      {children}
     </div>
   );
 }
@@ -193,13 +229,4 @@ export function Tile({ label, grab = false, wide = false, current = false, paint
 /** Tiles side by side, two to a row, or one where a tile is wide. */
 export function Tiles({ children }: { children: ReactNode }) {
   return <div className="m-tiles">{children}</div>;
-}
-
-/** The name over a group in a list. Given `fold`, it is a button that folds the group shut and opens it again. */
-export function GroupLabel({ children, fold }: { children: string; fold?: Folding }) {
-  return (
-    <span className="m-group-label">
-      <Heading title={children} fold={fold} />
-    </span>
-  );
 }

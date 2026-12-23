@@ -11,6 +11,6 @@ export default {
     { name: "Light", class: "" },
     { name: "Dark", class: "dark" },
   ],
-  // The stylesheet that holds the design tokens, for the Tokens panel.
+  // The stylesheet that holds the design tokens, for the Tokens tab.
   tokens: "./src/tokens.css",
 };
