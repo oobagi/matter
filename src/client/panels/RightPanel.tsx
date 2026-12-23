@@ -298,9 +298,12 @@ function ItemProperties({ item }: { item: BoxItem }) {
             />
           </Property>
           <ThemeProperty item={item} />
-          <Property label="Page">
-            <Switch label="Page" checked={item.page === true} onChange={(page) => setPage(item.id, page)} />
-          </Property>
+          {/* A page stays a page: turned back into a plain frame it would drop everything it holds onto the board, out of its layout. */}
+          {item.page !== true && (
+            <Property label="Page">
+              <Switch label="Page" checked={false} onChange={() => setPage(item.id, true)} />
+            </Property>
+          )}
           {item.page === true && (
             <Property label="Export">
               <Button onClick={() => void copyPage(item.id)}>Copy</Button>

@@ -184,7 +184,7 @@ render: (values, set, slots, where) => (
 
 ### Pages
 
-A frame can be a **page**: select it and switch Page on in the properties panel. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. Switching it on takes in the components already lying wholly inside the frame, in reading order. Switching it off puts them back on the board where they were drawn.
+A frame can be a **page**: select it and switch Page on in the properties panel. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. Switching it on takes in the components already lying wholly inside the frame, in reading order. A page stays a page: the switch is gone once it is on, and Undo takes it back.
 
 A page is made only of your components. Notes, connectors and pictures can still lie over it, as over any frame, but they are not part of it. So everything about a page can be written with your own components and their props, and nothing in it is a size or a gap that only Matter knows.
 
