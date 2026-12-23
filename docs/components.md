@@ -73,7 +73,7 @@ export default [
 | `controls` | The things to play with. See below. |
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
-| `props` | Prop names and their types in a few words, shown for reference. |
+| `props` | Prop names and a line about each, shown for reference. See below. |
 | `width` | How wide the live component starts, in pixels. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. |
 | `height` | How tall the live component starts, in pixels. Leave it out and it is as tall as it draws. |
 
@@ -121,6 +121,30 @@ For `show`, Matter wraps the state in an element with the class `show-hover`, `s
   background: var(--button-hover);
 }
 ```
+
+### Props
+
+`props` is for reading, and nothing checks it against the component. Each prop is its name and one line:
+
+```ts
+props: {
+  kind: "primary | secondary | quiet = primary: which one it is",
+  "icon?": "icon name: shown before the label",
+  onChange: "(value) => void",
+  items: "{ id, label, count? }[]",
+  children: "the label",
+},
+```
+
+| You write | It is shown as |
+|---|---|
+| `type` | The type, in a code font, with each part in its own color. |
+| `type: what it is for` | The type, and the rest as plain text. |
+| `type = value` | The type and its default. |
+| Only what it is for | Plain text, with no type. |
+| A `?` after the name | An optional prop. |
+
+Matter takes as a type what is written like one: `string`, `boolean`, `function`, a name such as `ReactNode`, choices with `|` between them, a function with `=>`, an object in `{ }`, and any of these with `[]` after it. A word or two before a colon counts as the type as well, so `icon name: shown before the label` reads as it was meant. Words after a type and a comma, as in `number, or a list of them`, go with what the prop is for. Anything else is what the prop is for.
 
 ## The box: size and resizing
 
@@ -175,7 +199,7 @@ export default {
 | `name` | What the theme is called in Matter and in board files. |
 | `class` | The class that turns it on. Empty for the look your page has with no class. Several classes, separated by spaces, work too. |
 
-The first theme is the one a board starts in. The toolbar's Theme button sets the theme of the whole board, and a frame or a section can name its own in its properties, so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
+The first theme is the one a board starts in. The toolbar's theme button sets the theme of the whole board. With two themes it is a toggle: it shows a sun in a light theme and a moon in a dark one, and a press goes to the other. With more than two it opens the list, since one press could not say where it leads. A frame or a section can name its own theme in its properties, which also offers "Same as board", so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
 
 Matter puts the theme's class on an element around each component, and gives a frame the page background of its theme. For that to work, your CSS has to answer to the class **on any element**, not only on `<html>`:
 
@@ -300,7 +324,7 @@ The details show, from the definition alone:
 - the live component, from `render`;
 - its `about`, and a field for each of its `controls`;
 - every one of its `states` at once, each under its `label`;
-- its `props`, name and type.
+- its [`props`](#props): each name, its type, its default and what it is for.
 
 There is no file behind them and nothing to keep up to date. Save the definitions file and the open details change with it.
 
@@ -308,9 +332,10 @@ Each component in the details is drawn the way one on a board is: by your projec
 
 While the details are open:
 
-- the board stays where it was under them. Close them, with the cross, Escape, or a click beside them, and it is exactly as you left it;
+- the board under them still moves. Scroll or pinch over it, drag it, hold Space and drag, or use the hand tool and the zoom buttons, and the details stay open where they are. Scrolling over the details scrolls the details;
+- nothing on the board can be changed until they are closed. A click on the board closes them and does nothing else, the way a click beside a menu closes the menu. So do the cross, Escape, and picking a tool that draws;
 - a click on another tile shows that component, and the search still narrows the tiles;
-- the theme picker in the details changes the details and nothing else. It follows the board's theme until you pick one, and your pick is kept in the browser, so looking at a component in dark never changes a board.
+- the theme button in the details changes the details and nothing else. They follow the board's theme until you change it there, and your choice is kept in the browser, so looking at a component in dark never changes a board.
 
 **Place** at the top picks up the live component with its controls as you have set them, or the first state of a component that has no `render`. The same button under a state picks up that state. The details close and the component follows the pointer, drawn at the size it will have on the board. Click on the board and it goes down there, selected and ready to move. Escape cancels, and Enter puts it down where it is.
 

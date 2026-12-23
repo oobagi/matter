@@ -97,7 +97,7 @@ A component on the board sits in a box you can resize from its edges and corners
 
 ### Component details
 
-Click a tile and that component's details open beside the Components panel, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. Close the details and the board is as you left it.
+Click a tile and that component's details open beside the Components panel, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. The board under the details still moves: scroll, pinch or drag it to look around, and the details stay open. A click on the board, or Escape, closes them.
 
 **Place** at the top picks up the live component as you have set it, and the **Place** under a state picks up that state. The details close and the component follows the pointer at its real size. Click on the board to put it down there, or press Escape to cancel.
 
@@ -125,7 +125,7 @@ export default {
 };
 ```
 
-With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a picker of their own: looking at a component in dark never changes a board.
+With **themes**, the toolbar gets a theme button for the board: with two themes, one press goes from light to dark and back. A frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
 
 With **tokens**, the toolbar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
