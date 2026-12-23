@@ -6,7 +6,8 @@ import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { pickImages } from "../app/shortcuts.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
-import { boardTheme } from "../app/themes.ts";
+import { setLibraryTheme } from "../app/library.ts";
+import { viewTheme } from "../app/themes.ts";
 import { toggleTokens } from "../app/tokens.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
 
@@ -64,11 +65,13 @@ const NO_THEMES: readonly Theme[] = [];
 /**
  * What the project's config adds to the toolbar: the theme the board is shown
  * in, when it names more than one, and the Tokens panel, when it names a
- * token stylesheet. A project that names neither sees nothing here.
+ * token stylesheet. A project that names neither sees nothing here. With the
+ * Library open the theme is the Library's own, so looking around changes no board.
  */
 function Project() {
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
-  const theme = useStore((state) => boardTheme(state.info?.themes ?? NO_THEMES, state.theme));
+  const theme = useStore(viewTheme);
+  const library = useStore((state) => state.library !== null);
   const hasTokens = useStore((state) => (state.info?.tokens.length ?? 0) > 0);
   const tokensOpen = useStore((state) => state.tokens.open);
   const unsaved = useStore((state) => Object.keys(state.tokens.edits).length > 0);
@@ -78,7 +81,7 @@ function Project() {
       {themes.length > 1 && (
         <Menu side="top" align="center" trigger={(props) => <IconButton size="large" icon={SunMoon} label="Theme" {...props} />}>
           {themes.map((choice) => (
-            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => setBoardTheme(choice.name)}>
+            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => (library ? setLibraryTheme(choice.name) : setBoardTheme(choice.name))}>
               {choice.name}
             </MenuItem>
           ))}
@@ -97,6 +100,17 @@ export function Toolbar() {
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
   const zoom = useStore((state) => state.camera.z);
+  const library = useStore((state) => state.library !== null);
+
+  // The Library has no board under it, so the tools for one are put away.
+  if (library) {
+    return (
+      <div className="m-ui m-surface m-toolbar" role="toolbar" aria-label="Tools">
+        <Project />
+        <Help />
+      </div>
+    );
+  }
 
   return (
     <div className="m-ui m-surface m-toolbar" role="toolbar" aria-label="Tools">

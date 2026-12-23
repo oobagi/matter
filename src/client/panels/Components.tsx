@@ -5,11 +5,12 @@ import type { Theme } from "../../shared/config.ts";
 import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { fitScale, toWorld } from "../../shared/geometry.ts";
 import { addComponent, freeSpot } from "../app/actions.ts";
+import { libraryHref, openLibrary } from "../app/library.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
 import { get, set, useStore } from "../app/store.ts";
-import { boardTheme } from "../app/themes.ts";
+import { viewTheme } from "../app/themes.ts";
 import { EmptyState, GroupLabel, TextField, Tile, Tiles } from "../ui/index.ts";
 
 /** How far a press on a tile travels before it becomes a drag. */
@@ -62,7 +63,7 @@ interface PictureProps {
   definition: DefinitionInfo;
   host: HTMLElement;
   page: PageStyle;
-  /** The board's theme, which the tiles are shown in too. */
+  /** The theme of what is on screen, which the tiles are shown in too. */
   theme: Theme | undefined;
 }
 
@@ -159,8 +160,28 @@ function Picture({ definition, host, page, theme }: PictureProps) {
   );
 }
 
-function ComponentTile({ definition, host, page, theme }: PictureProps) {
+function ComponentTile({ definition, host, page, theme, library }: PictureProps & { library: string | null }) {
   const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
+
+  // With the Library open there is no board to drop onto, and a tile is the link to its component's page.
+  if (library !== null) {
+    return (
+      <Tile
+        label={definition.name}
+        wide={isWide(definition)}
+        href={libraryHref(definition.id, location.href)}
+        current={library === definition.id}
+        onFollow={(event) => {
+          // A click with a key held is the browser's: a new tab, a new window.
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openLibrary(definition.id);
+        }}
+      >
+        <Picture definition={definition} host={host} page={page} theme={theme} />
+      </Tile>
+    );
+  }
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -198,11 +219,12 @@ function ComponentTile({ definition, host, page, theme }: PictureProps) {
   );
 }
 
-/** The project's components as tiles, each one showing the component itself. A click or a drag puts one on the board. */
+/** The project's components as tiles, each one showing the component itself. A click or a drag puts one on the board. With the Library open, a click opens its page. */
 export function Components({ host }: { host: HTMLElement }) {
   const info = useStore((state) => state.info);
   const runtime = useStore((state) => state.runtime);
-  const theme = useStore((state) => boardTheme(state.info?.themes ?? [], state.theme));
+  const theme = useStore(viewTheme);
+  const library = useStore((state) => state.library);
   const [query, setQuery] = useState("");
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
@@ -229,7 +251,7 @@ export function Components({ host }: { host: HTMLElement }) {
           <GroupLabel>{group}</GroupLabel>
           <Tiles>
             {definitions.map((definition) => (
-              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} />
+              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} library={library} />
             ))}
           </Tiles>
         </div>

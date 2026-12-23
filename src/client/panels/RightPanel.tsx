@@ -55,7 +55,8 @@ function Layout({ item }: { item: BoxItem }) {
   );
 }
 
-function ControlField({ name, control, value, onChange }: { name: string; control: Control; value: unknown; onChange: (value: unknown) => void }) {
+/** One of a live component's controls, as the control its type asks for. */
+export function ControlField({ name, control, value, onChange }: { name: string; control: Control; value: unknown; onChange: (value: unknown) => void }) {
   switch (control.type) {
     case "select":
       return <Select label={name} value={String(value)} options={control.options.map((option) => ({ value: option, label: option }))} onChange={onChange} />;

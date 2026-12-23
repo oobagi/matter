@@ -45,6 +45,13 @@ export function attachShortcuts(): () => void {
     const key = event.key.toLowerCase();
     const state = get();
     const handled = () => event.preventDefault();
+    // With the Library open the board is not on screen, so the keys that change it are off. A key pressed in a component there is the component's.
+    if (state.library !== null) {
+      if (isTyping(event) || inComponent(event)) return;
+      if (mod && key === "\\") return handled(), togglePanel("left");
+      if (event.key === "?") return handled(), set({ help: !state.help });
+      return;
+    }
     const inUse = componentsInUse();
     const inside = inUse && inComponent(event);
 
@@ -137,7 +144,7 @@ export function attachShortcuts(): () => void {
   const hasTextSelection = () => (document.getSelection()?.toString() ?? "") !== "";
 
   const onCopy = (event: ClipboardEvent) => {
-    if (isTyping(event) || hasTextSelection() || componentsInUse()) return;
+    if (get().library !== null || isTyping(event) || hasTextSelection() || componentsInUse()) return;
     const text = copyText();
     if (!text) return;
     event.clipboardData?.setData("text/plain", text);
@@ -146,7 +153,7 @@ export function attachShortcuts(): () => void {
   };
 
   const onPaste = (event: ClipboardEvent) => {
-    if (isTyping(event) || componentsInUse()) return;
+    if (get().library !== null || isTyping(event) || componentsInUse()) return;
     const data = event.clipboardData;
     if (!data) return;
     const pictures = [...data.files].filter((file) => file.type.startsWith("image/"));

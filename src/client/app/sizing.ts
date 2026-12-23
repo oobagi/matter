@@ -73,9 +73,21 @@ export function knownToFill(component: string, state: string | undefined): boole
   return known.get(lookKey(component, state));
 }
 
+/** How wide the ones with a size of their own have drawn, by component and state. */
+const drawnWidths = new Map<string, number>();
+
+export function rememberDrawnWidth(component: string, state: string | undefined, width: number): void {
+  drawnWidths.set(lookKey(component, state), width);
+}
+
+export function drawnWidth(component: string, state: string | undefined): number | undefined {
+  return drawnWidths.get(lookKey(component, state));
+}
+
 /** The definitions were read again, and any of them may draw differently now. */
 export function forgetFills(): void {
   known.clear();
+  drawnWidths.clear();
 }
 
 /** The width a component in `state` starts at when nobody has sized it: its definition's, or the standing one when it is known to take the room it is given. */

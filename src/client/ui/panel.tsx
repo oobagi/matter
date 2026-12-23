@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
 import { cx } from "./basics.tsx";
 
 interface PanelProps {
@@ -87,13 +87,32 @@ interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "child
   grab?: boolean;
   /** True for a picture that needs the whole row. */
   wide?: boolean;
+  /** Where the tile goes, for one that is a link to a page. Left out, the tile is a button. */
+  href?: string;
+  /** Called when a link tile is followed. */
+  onFollow?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /** True for the link tile of the page that is showing. */
+  current?: boolean;
   /** The picture. */
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** One tile of a grid: a picture with its name under it. The tile is a button. */
-export function Tile({ label, grab = false, wide = false, className, children, ref, ...rest }: TileProps) {
+/** One tile of a grid: a picture with its name under it. The tile is a button, or a link when it has somewhere to go. */
+export function Tile({ label, grab = false, wide = false, href, onFollow, current = false, className, children, ref, ...rest }: TileProps) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // The tile of the page that is showing stays in sight as the pages are gone through.
+  useEffect(() => {
+    if (current) link.current?.scrollIntoView({ block: "nearest" });
+  }, [current]);
+  if (href !== undefined) {
+    return (
+      <a ref={link} href={href} className={cx("m-tile", className)} data-wide={wide} aria-current={current ? "page" : undefined} draggable={false} onClick={onFollow}>
+        <span className="m-tile-picture">{children}</span>
+        <span className="m-tile-label">{label}</span>
+      </a>
+    );
+  }
   return (
     <button ref={ref} type="button" className={cx("m-tile", className)} data-grab={grab} data-wide={wide} {...rest}>
       <span className="m-tile-picture">{children}</span>

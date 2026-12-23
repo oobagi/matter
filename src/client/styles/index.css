@@ -92,6 +92,8 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
+    /* What shows around the Library's page, where there is no board to paint it. */
+    background-color: var(--m-bg);
   }
 
   /* Everything that floats over the canvas: panels, the toolbar, menus, tooltips. */
@@ -650,6 +652,214 @@
     font-weight: 500;
   }
 
+  /* Library: one component's page, where the board would be. It ends above the toolbar, as the right-hand panels do. */
+  .m-library {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    bottom: 76px;
+    left: 272px;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--m-radius-panel);
+    overflow: hidden;
+  }
+  .m-library-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    height: 56px;
+    /* The title starts where the page's column does. The cross ends where the column does in a page that has no room to spare. */
+    padding: 0 18px 0 max(24px, (100% - 1200px) / 2);
+  }
+  .m-library-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* What is on the page goes by its width, not the window's: the panels beside it take room of their own. It is one column, at most 1200 wide, so in a large window the live component keeps its shape and a line of props stays readable. */
+  .m-library-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 28px;
+    min-height: 0;
+    padding: 0 max(24px, (100% - 1200px) / 2) 32px;
+    overflow-y: auto;
+    container-type: inline-size;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+  /* Not `visibility`, which the project's components would inherit. */
+  .m-library-body[data-drawn="false"] {
+    opacity: 0;
+  }
+  .m-library-about {
+    flex: none;
+    max-width: 560px;
+    color: var(--m-text-2);
+    text-wrap: pretty;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-library-section {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 8px;
+  }
+  .m-library-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+  }
+  .m-library-heading > h2 {
+    flex: 1;
+    font-weight: 600;
+  }
+  /* The live component, and beside it the controls that change it. */
+  .m-playground {
+    display: flex;
+    gap: 24px;
+  }
+  .m-playground > .m-example-stage {
+    flex: 1;
+    min-width: 0;
+    min-height: 240px;
+  }
+  .m-playground-controls {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 2px;
+    width: 248px;
+  }
+  /* The controls line up with the page's column, and names from code run longer than the panels' own. */
+  .m-playground-controls > .m-property {
+    padding: 0;
+  }
+  .m-playground-controls .m-property-label {
+    width: 100px;
+  }
+  /* Too narrow for both side by side: the controls go under the component, in as many columns as fit. */
+  @container (max-width: 679px) {
+    .m-playground {
+      flex-direction: column;
+      gap: 12px;
+    }
+    .m-playground > .m-example-stage {
+      flex: none;
+    }
+    .m-playground-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      column-gap: 24px;
+      width: auto;
+    }
+  }
+  /* Columns at least 240 wide with 12 between, the numbers app/library.ts counts a row's columns with. */
+  .m-examples {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  /* A picture and, under it, its name. The two share the rows of the whole grid, so the pictures in a row are one height and their names start on one line, however long a name runs. */
+  .m-example {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    row-gap: 2px;
+    min-width: 0;
+    margin: 0;
+  }
+  .m-example[data-span="2"] {
+    grid-column: span 2;
+  }
+  .m-example[data-span="row"] {
+    grid-column: 1 / -1;
+  }
+  /* An example sits on the page's own background, in the theme it is shown in, 16 clear on every side. */
+  .m-example-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 96px;
+    padding: 16px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-page, #fff);
+    box-shadow: inset 0 0 0 1px var(--m-line);
+  }
+  /* A state that cannot get as narrow as its place scrolls inside it, and does not push the page sideways or cover the one beside it. The live component is let out, so a menu it opens is not cut off. */
+  .m-example > .m-example-stage {
+    justify-content: safe center;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+  /* The box a component is drawn in: the size it would start at on a board, and never wider than the room there is. */
+  .m-example-box {
+    position: relative;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    cursor: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-example-caption {
+    display: flex;
+    align-items: flex-start;
+    min-height: 28px;
+    padding-left: 8px;
+    color: var(--m-text-2);
+  }
+  .m-example-label {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-library-props {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    column-gap: 24px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-library-props > div {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    padding: 8px 0;
+  }
+  .m-library-props > div + div {
+    border-top: 1px solid var(--m-line);
+  }
+  .m-library-props dt {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .m-library-props dd {
+    color: var(--m-text-2);
+    overflow-wrap: anywhere;
+  }
+  /* With no page to show, what it says sits in the middle, the header's height taken off the bottom too. */
+  .m-library > .m-empty {
+    margin: auto;
+    padding: 0 24px 56px;
+  }
+
   .m-collapsed {
     position: absolute;
     top: 12px;
@@ -732,6 +942,25 @@
   }
   .m-tile[data-wide="true"] {
     grid-column: 1 / -1;
+  }
+  /* A tile that is a link, to a component's page in the Library. */
+  a.m-tile {
+    color: inherit;
+    text-decoration: none;
+    outline: none;
+    -webkit-user-drag: none;
+    /* The current one is scrolled into sight, and keeps clear of the panel's edge when it is. */
+    scroll-margin-block: 12px;
+  }
+  /* The tile of the page that is showing. As on a swatch, a light line inside the dark one keeps it in sight on a dark page. */
+  .m-tile[aria-current="page"] > .m-tile-picture::after {
+    box-shadow:
+      inset 0 0 0 2px var(--m-text),
+      inset 0 0 0 4px var(--m-surface);
+  }
+  .m-tile[aria-current="page"] > .m-tile-label {
+    color: var(--m-text);
+    font-weight: 500;
   }
   .m-tile[data-grab="true"] {
     cursor: grab;

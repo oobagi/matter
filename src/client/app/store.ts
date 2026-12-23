@@ -69,6 +69,10 @@ export interface State {
   /** Goes up when the page's stylesheets change, so a color read from them is read again. */
   styles: number;
   tokens: TokensState;
+  /** The id of the component whose Library page is showing in place of the board, or null for the board. */
+  library: string | null;
+  /** The name of the theme the Library is shown in, or null for the project's first. It is the Library's own, so looking around never changes a board. */
+  libraryTheme: string | null;
 }
 
 export interface Overlay {
@@ -114,6 +118,8 @@ let state: State = {
   pageColors: {},
   styles: 0,
   tokens: { open: false, files: [], edits: {}, saving: false },
+  library: null,
+  libraryTheme: null,
 };
 
 const listeners = new Set<() => void>();

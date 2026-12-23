@@ -208,12 +208,22 @@ function show(name: string, items: Item[], id: string, theme: string | null = nu
   const url = new URL(location.href);
   url.searchParams.set("board", id);
   window.history.replaceState(null, "", url);
-  document.title = `${name} · Matter`;
   const camera = recallCamera(id);
+  fitWaiting = !camera;
   if (camera) set({ camera });
   // Pictures and text report their sizes after they are drawn, so fit once they have.
-  else setTimeout(() => zoomToFit(), 120);
+  else setTimeout(fitIfWaiting, 120);
   sizeComponents();
+}
+
+/** A board opened with no view of its own to go back to is shown whole, once it is on screen. */
+let fitWaiting = false;
+
+/** Fit the board to the view if it has yet to be, and is on screen to be measured. Behind the Library it waits. */
+export function fitIfWaiting(): void {
+  if (!fitWaiting || get().library !== null) return;
+  fitWaiting = false;
+  zoomToFit();
 }
 
 export async function openBoard(id: string): Promise<void> {
@@ -274,7 +284,6 @@ export async function renameBoard(id: string, name: string): Promise<void> {
     const url = new URL(location.href);
     url.searchParams.set("board", renamed.id);
     window.history.replaceState(null, "", url);
-    document.title = `${clean} · Matter`;
     rememberCamera();
   }
   set({ boards: await api.boards() });
@@ -320,7 +329,6 @@ export function onServerEvent(event: ServerEvent): void {
     const ids = new Set(board.items.map((item) => item.id));
     const { selection, editing } = get();
     set({ name: board.name, theme: board.theme ?? null, items: board.items, selection: selection.filter((id) => ids.has(id)), editing: editing && ids.has(editing) ? editing : null });
-    document.title = `${board.name} · Matter`;
     syncHistory();
     sizeComponents();
     if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);

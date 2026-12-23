@@ -114,13 +114,15 @@ export function freeSpot(size: Size, alsoTaken: readonly BoxItem[] = []): Point 
  * Put a component on the board, at the size its definition or its state asks
  * for. With no width named it is as wide as it draws. One that has not been
  * seen yet is looked at once it is on the board, and widened then if it
- * turns out to take whatever room it is given.
+ * turns out to take whatever room it is given. With no `look` it starts the
+ * way its tile shows it: live when it can be, or else in its first state.
  */
-export function addComponent(definition: DefinitionInfo, point: Point, stateLabel?: string): void {
-  const state = stateLabel ?? firstState(definition);
+export function addComponent(definition: DefinitionInfo, point: Point, look?: { state: string | undefined; values?: Record<string, unknown> | undefined }): void {
+  const state = look ? look.state : firstState(definition);
   const w = startWidth(definition, state);
   const h = startSize(definition, state).height;
-  addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }]);
+  const values = state === undefined && look?.values && Object.keys(look.values).length > 0 ? look.values : undefined;
+  addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }]);
 }
 
 export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {

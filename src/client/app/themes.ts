@@ -3,10 +3,16 @@ import type { BoxItem, Item } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { contains, type Rect } from "../../shared/geometry.ts";
 import { boundsOf, type Measure } from "./items.ts";
+import type { State } from "./store.ts";
 
 /** The theme a board is in: the one its file names, or else the project's first. */
 export function boardTheme(themes: readonly Theme[], name: string | null | undefined): Theme | undefined {
   return themes.find((theme) => theme.name === name) ?? themes[0];
+}
+
+/** The theme of what is on screen: the Library's own while it is open, or else the board's. */
+export function viewTheme(state: Pick<State, "info" | "theme" | "library" | "libraryTheme">): Theme | undefined {
+  return boardTheme(state.info?.themes ?? [], state.library === null ? state.theme : state.libraryTheme);
 }
 
 /**
