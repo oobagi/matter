@@ -176,6 +176,18 @@ export function firstState(definition: DefinitionInfo): string | undefined {
   return definition.live ? undefined : definition.states[0]?.label;
 }
 
+/**
+ * The text control that holds exactly these words, so words drawn on a board
+ * can be typed where they are. When two controls hold the same words there is
+ * no telling which were drawn, so neither is named.
+ */
+export function textControl(controls: Record<string, Control>, own: Record<string, unknown> | undefined, words: string): string | undefined {
+  if (words === "") return undefined;
+  const values = controlValues(controls, own);
+  const names = Object.keys(controls).filter((name) => controls[name]?.type === "text" && values[name] === words);
+  return names.length === 1 ? names[0] : undefined;
+}
+
 /** A live component's starting values, with an item's own values on top. */
 export function controlValues(controls: Record<string, Control>, own?: Record<string, unknown>): Record<string, unknown> {
   const values: Record<string, unknown> = {};

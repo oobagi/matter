@@ -9,6 +9,7 @@ import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
 import { ItemView } from "./items.tsx";
 import { Arrows, Overlay } from "./overlay.tsx";
+import { WordEditor } from "./WordEditor.tsx";
 
 /** The dots behind the board, painted again whenever the view moves. */
 function Grid() {
@@ -42,6 +43,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const editing = useStore((state) => state.editing);
+  const wording = useStore((state) => state.wording);
   const camera = useStore((state) => state.camera);
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
@@ -70,7 +72,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const ordered = useMemo(() => paintOrder(items), [items]);
   const held = useMemo(() => keptTrees(items), [items]);
   // Something held that is open for use opens all of what it is in: one tree is drawn together.
-  const inUse = useMemo(() => (editing === null ? null : rootOf(items, editing)), [items, editing]);
+  // One whose words are being typed where they are is not in use: the typing is Matter's, over it.
+  const inUse = useMemo(() => (editing === null || wording !== null ? null : rootOf(items, editing)), [items, editing, wording]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
@@ -87,6 +90,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
           <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
         <Arrows items={items} selection={chosen} />
+        {editing !== null && wording !== null && <WordEditor key={`${editing} ${wording.control} ${wording.x} ${wording.y}`} id={editing} wording={wording} host={host} canvas={ref} />}
       </div>
       <Overlay />
       {capture && <div className="m-ui m-capture" data-cursor={capture} />}

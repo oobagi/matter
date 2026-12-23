@@ -31,8 +31,8 @@ export function setTool(tool: Tool): void {
 
 /** The component that is open for use while the board is being arranged, if one is. */
 export function componentInUse(): string | undefined {
-  const { editing, items } = get();
-  return editing !== null && items.some((item) => item.id === editing && item.type === "component") ? editing : undefined;
+  const { editing, wording, items } = get();
+  return editing !== null && wording === null && items.some((item) => item.id === editing && item.type === "component") ? editing : undefined;
 }
 
 export function select(selection: string[]): void {
@@ -47,6 +47,12 @@ export function selectAll(): void {
 export function startEditing(id: string): void {
   sealHistory();
   set({ editing: id, selection: [id] });
+}
+
+/** Type a component's own words where it draws them: the ones its text control `control` holds, found at this point on the board. */
+export function startWording(id: string, control: string, at: Point): void {
+  sealHistory();
+  set({ editing: id, wording: { control, x: at.x, y: at.y }, selection: [id] });
 }
 
 export function stopEditing(): void {

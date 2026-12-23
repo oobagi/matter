@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlValues, describe as describeDefinition, filledSides, findDefinitions, firstState, startSize, type Definition } from "../src/shared/definitions.ts";
+import { controlValues, describe as describeDefinition, filledSides, findDefinitions, firstState, startSize, textControl, type Control, type Definition } from "../src/shared/definitions.ts";
 
 const button: Definition = {
   name: "Split Button",
@@ -127,5 +127,36 @@ describe("filledSides", () => {
   it("are none for a state, which is drawn as it is written, whatever width it has", () => {
     expect(filledSides(header, "Title")).toEqual([]);
     expect(filledSides(describeDefinition({ name: "Picture", width: 320, states: [{ label: "Only", node: null }] }), undefined)).toEqual([]);
+  });
+});
+
+describe("textControl", () => {
+  const controls: Record<string, Control> = {
+    title: { type: "text", value: "Maple removal" },
+    body: { type: "text", value: "Quote sent Tuesday." },
+    tone: { type: "select", options: ["good", "Maple removal"], value: "good" },
+    count: { type: "number", value: 3 },
+  };
+
+  it("is the text control that holds exactly these words", () => {
+    expect(textControl(controls, undefined, "Maple removal")).toBe("title");
+    expect(textControl(controls, undefined, "Quote sent Tuesday.")).toBe("body");
+  });
+
+  it("goes by an item's own value over the control's starting one", () => {
+    expect(textControl(controls, { title: "Oak pruning" }, "Oak pruning")).toBe("title");
+    expect(textControl(controls, { title: "Oak pruning" }, "Maple removal")).toBeUndefined();
+  });
+
+  it("is none for words no text control holds, for part of them, and for no words", () => {
+    expect(textControl(controls, undefined, "Follow up")).toBeUndefined();
+    expect(textControl(controls, undefined, "Maple")).toBeUndefined();
+    expect(textControl(controls, { title: "" }, "")).toBeUndefined();
+    expect(textControl(controls, { tone: "Maple removal", title: "x" }, "Maple removal")).toBeUndefined();
+    expect(textControl(controls, undefined, "3")).toBeUndefined();
+  });
+
+  it("is none when two text controls hold the same words, since either could have drawn them", () => {
+    expect(textControl(controls, { body: "Maple removal" }, "Maple removal")).toBeUndefined();
   });
 });

@@ -52,6 +52,15 @@ export interface Placing {
   held: boolean;
 }
 
+/** Words of a component being typed where they are drawn. */
+export interface Wording {
+  /** The text control that holds them. */
+  control: string;
+  /** Where on the board they were found, to tell them from the same words drawn elsewhere in the component. */
+  x: number;
+  y: number;
+}
+
 export interface State {
   info: ProjectInfo | null;
   boards: BoardInfo[];
@@ -63,6 +72,8 @@ export interface State {
   selection: string[];
   /** The item that is open: a note or text whose words are being typed, or a component in use. */
   editing: string | null;
+  /** The text control whose words are being typed where the component in `editing` draws them. Null while that component is open for use instead. */
+  wording: Wording | null;
   /** The board whose name is being typed in the list. */
   renaming: string | null;
   tool: Tool;
@@ -135,6 +146,7 @@ let state: State = {
   items: [],
   selection: [],
   editing: null,
+  wording: null,
   renaming: null,
   tool: "select",
   camera: { x: 0, y: 0, z: 1 },
@@ -169,7 +181,8 @@ export function get(): State {
 }
 
 export function set(patch: Partial<State>): void {
-  state = { ...state, ...patch };
+  // Words are typed in the item that is open, so whatever opens or closes one ends them unless it says otherwise.
+  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...patch };
   for (const listener of listeners) listener();
 }
 

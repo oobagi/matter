@@ -1511,6 +1511,50 @@
     color: rgba(20, 20, 15, 0.35);
   }
 
+  /*
+   * A component's own words while they are typed where they are drawn. The component goes on drawing them;
+   * this is a text box over them, set in the same type (canvas/WordEditor.tsx copies it) and with no ink,
+   * so all it adds is the caret and the selection. One line is as wide as its words; more keep the width they run to.
+   */
+  .m-wording {
+    position: absolute;
+    display: grid;
+    min-width: 2px;
+    color: transparent;
+    white-space: pre;
+  }
+  .m-wording[data-wraps="true"] {
+    white-space: pre-wrap;
+  }
+  .m-wording::after {
+    content: attr(data-value) " ";
+    grid-area: 1 / 1;
+    visibility: hidden;
+    white-space: inherit;
+  }
+  .m-wording textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    resize: none;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    white-space: inherit;
+    overflow-wrap: inherit;
+    word-break: inherit;
+    word-spacing: inherit;
+    text-transform: inherit;
+    text-indent: inherit;
+    text-align: inherit;
+    text-rendering: inherit;
+  }
+  .m-wording textarea::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--m-accent) 30%, transparent);
+  }
+
   /* Note */
   .m-note {
     display: flex;

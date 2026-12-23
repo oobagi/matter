@@ -57,7 +57,7 @@ A project can have as many boards as you like. Changes save by themselves.
 
 The left panel has two tabs. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. Any section heading in a panel folds when you click it.
 
-The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back.
+The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
 As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
@@ -187,6 +187,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
 | Type in the selected note or text, use the selected component, or choose a file for the selected empty picture | `Enter`, or double click |
+| Type a component's words where they are | Double click the words |
 | Nudge, or step a component in a page or a stack past its neighbor | Arrow keys, with `Shift` for 10 |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Leave a dragged component on the board, over a page or a stack | Hold `Cmd` as you let go |

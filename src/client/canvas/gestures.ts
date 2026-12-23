@@ -7,19 +7,23 @@
  * A component takes the pointer itself in two cases only: under the Interact
  * tool, and while it is the one opened for use by a double click. The rest of
  * the time it is shut to the pointer (see `ComponentView`), and a press on it
- * is a press on an item like any other.
+ * is a press on an item like any other. A double click on words a text
+ * control holds does not open it: the words are typed where they are (see
+ * `WordEditor`).
  */
 import { isBox, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, select, startEditing, stopEditing } from "../app/actions.ts";
+import { textControl } from "../../shared/definitions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
 import { dropUnder, heldAt } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
+import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
 const DRAG_THRESHOLD = 3;
@@ -176,6 +180,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
     if (event.button !== 0) return;
+    // A press in the box a component's words are being typed in is the box's: it moves the caret.
+    if (state.wording !== null && isTextBox(path[0])) return;
     if (closedBy(event)) return event.preventDefault();
     if (state.details !== null) {
       // Under a component's details the board is looked at, not changed. A drag moves the view, as it does under Interact, and a press that goes nowhere closes them, as one beside a menu does.
@@ -236,7 +242,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     if (target.id) {
       let id = target.id;
       // What is open keeps the press: the words being typed, or the component in use, with everything drawn along with it. Its label still picks it up.
-      if (state.editing !== null && rootOf(state.items, state.editing) === id && target.part !== "label") return;
+      if (state.editing !== null && state.wording === null && rootOf(state.items, state.editing) === id && target.part !== "label") return;
       // A page, or a component that holds others, is one element on the canvas. Which of the things in it was pressed is read from where they are.
       const deep = target.part === "label" || target.part === "edge" ? undefined : heldAt(id, world);
       let inside: string | undefined;
@@ -510,18 +516,33 @@ export function attachGestures(canvas: HTMLElement): () => void {
     set({ overlay: NO_OVERLAY });
   };
 
+  /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */
+  const wordsUnder = (event: MouseEvent, within: string): { id: string; control: string } | undefined => {
+    const found = root.host instanceof HTMLElement ? wordsAt(root.host, within, event.clientX, event.clientY) : undefined;
+    if (!found) return undefined;
+    const state = get();
+    const owner = state.items.find((candidate) => candidate.id === found.owner);
+    if (owner?.type !== "component" || owner.state !== undefined) return undefined;
+    const definition = state.runtime.definitions.find((candidate) => candidate.id === owner.component);
+    const control = definition && textControl(definition.controls, owner.values, found.words);
+    return control === undefined ? undefined : { id: owner.id, control };
+  };
+
   const onDoubleClick = (event: MouseEvent) => {
     const state = get();
     if (state.tool !== "select") return;
     if (closedBy(event)) return;
     const target = hitAt(event.clientX, event.clientY);
     // Inside something that is open for use, a double click is the component's own.
-    if (state.editing !== null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
+    if (state.editing !== null && state.wording === null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
     const deep = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? heldAt(target.id, worldPoint(event)) : undefined;
     const item = state.items.find((candidate) => candidate.id === (deep ?? target.id));
     if (!item || state.editing === item.id) return;
     // On an empty image it goes for the picture.
     if (emptyImage(item.id)) return chooseImage(item.id);
+    // On a component's own words, when a text control holds them, it types them where they are.
+    const words = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? wordsUnder(event, target.id) : undefined;
+    if (words) return startWording(words.id, words.control, worldPoint(event));
     // A double click goes in: to the words of a note or a text, to a name, or to a component, which is then used like the real thing.
     if (item.type === "note" || item.type === "text" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
   };

@@ -87,7 +87,7 @@ A definition needs a `name` and at least a `render` or one state.
 | | |
 |---|---|
 | `{ type: "select", options: [...], value }` | One of a few choices. |
-| `{ type: "text", value }` | A line of text. |
+| `{ type: "text", value }` | A line of text. Drawn as it is, it can also be typed right on the board, where it is drawn. |
 | `{ type: "toggle", value }` | On or off. |
 | `{ type: "number", value, min?, max?, step? }` | A number. |
 
@@ -464,6 +464,7 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
 - **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app, or double click one to use just that one. `Escape` goes back.
 - **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
+- **Words from a text control are typed where they are drawn.** A double click on them puts a caret in them, and each keystroke is the control's value. Matter finds them by looking for text that reads exactly what the control holds, so draw the value as it is: `{label}`, not `` {`${label}!`} `` or `{label.trim()}`. When two text controls of one component hold the same words, Matter cannot tell which were drawn, and the double click opens the component for use as it does anywhere else on it.
 
 ## When something is off
 
