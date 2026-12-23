@@ -8,13 +8,28 @@ Use it for mood boards, inspiration, wireframes, notes, and for sketching a scre
 
 ## Start
 
-Matter needs Node 22 or newer. Until it is on npm, run it from a clone:
+Matter needs Node 22 or newer. Until it is on npm, add it to your project from GitHub, at a commit you choose:
+
+```sh
+pnpm add -D "github:oobagi/matter#<commit>"
+pnpm exec matter
+```
+
+It builds itself as it installs. pnpm runs a build from a git address only when you allow it, so put this in `pnpm-workspace.yaml` first:
+
+```yaml
+allowBuilds:
+  "matter-canvas@git+https://github.com/oobagi/matter.git": true
+```
+
+With npm the same address works: `npm install -D "github:oobagi/matter#<commit>"`.
+
+Or run it from a clone, on any folder:
 
 ```sh
 git clone https://github.com/oobagi/matter
 cd matter
 pnpm install
-pnpm build
 node bin/matter.js ../your-project
 ```
 
@@ -24,7 +39,7 @@ It prints a link, `http://127.0.0.1:5300` by default. Open it.
 matter [folder] [--port 5300] [--open]
 ```
 
-To look around without a project of your own, `pnpm sample` opens the small app in `examples/sample-app`.
+To look around without a project of your own, `pnpm sample` in a clone opens the small app in `examples/sample-app`.
 
 ## What is on a board
 
@@ -80,6 +95,18 @@ Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind,
 
 A component on the board sits in a box you can resize from its edges and corners. A component that fills its container follows the box, and one with its own size keeps it. Resizing reflows it and never scales it.
 
+### The Library
+
+Every component also has a page of its own, made from its definition: what it is for, the live component with its controls, every state at once with its name, and its props. Open it with the Library button in the Components panel. While it is open, the tiles go from page to page.
+
+Each page has its own link, so you can send one or bookmark it:
+
+```
+http://127.0.0.1:5300/?component=button
+```
+
+Add to board puts the live component as you have set it, or any one state, onto the board you came from. There is nothing to keep up to date: change the definitions file and the pages change with it.
+
 ### Themes and tokens
 
 Two more lines in the config bring in your themes and your design tokens:
@@ -96,7 +123,7 @@ export default {
 };
 ```
 
-With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side.
+With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side. The Library has the same picker, and it is the Library's own: looking at a page in dark never changes a board.
 
 With **tokens**, the toolbar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
@@ -166,7 +193,7 @@ How it is built, and why, is in [SPEC.md](SPEC.md).
 ## Working on Matter
 
 ```sh
-pnpm install
+pnpm install   # also builds dist/
 pnpm check     # types, lint and tests
 pnpm sample    # build, then open the sample app
 ```

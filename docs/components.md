@@ -69,7 +69,7 @@ export default [
 | `name` | What it is called in the panel. Required. |
 | `id` | What board files call it. Leave it out and it is the name in lowercase with dashes. |
 | `group` | The heading it is listed under. |
-| `about` | A sentence or two, shown when an instance is selected. |
+| `about` | A sentence or two, shown when an instance is selected and at the top of the component's page in [the Library](#the-library). |
 | `controls` | The things to play with. See below. |
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
@@ -284,6 +284,35 @@ export default function Wrapper({ children, definition }) {
 - Matter's box takes `width: 100%` and `height: 100%` of whatever is around it, and centers the component.
 - So a wrapper with one element around `children`, padded or not, needs nothing more. If it nests more elements, each one has to pass the size down (`height: 100%`, or a flex or grid parent that stretches its child), or the component cannot follow the box's height.
 
+## The Library
+
+Every definition gets a page of its own, where the board would be. Open it with the Library button in the Components panel, or go straight to its address:
+
+```
+http://127.0.0.1:5300/?component=button
+```
+
+The name after `component=` is the definition's `id`. The address keeps the board you were on (`?board=inbox&component=button`), and the browser's Back and Forward buttons go from page to page.
+
+A page shows, from the definition alone:
+
+- its `name` and `about`;
+- the live component, from `render`, with a field for each of its `controls`;
+- every one of its `states` at once, each under its `label`;
+- its `props`, name and type.
+
+There is no file behind a page and nothing to keep up to date. Save the definitions file and the open page changes with it.
+
+Each component on a page is drawn the way one on a board is: by your project, through your [wrapper](#the-wrapper), on the page's own background, at the size it would start at on a board. A state too wide for one column takes two columns or the whole row, so a wide one is never squeezed. Nothing on a page is arranged, so every component on it works as it does in your app: a state that is a closed menu can be opened.
+
+While the Library is open:
+
+- the tiles in the Components panel are links from page to page, and the search still narrows them;
+- the theme picker in the toolbar changes the Library and nothing else. The Library has its own theme, kept in the browser, so looking at a page in dark never changes a board;
+- the Tokens panel works as it does on a board.
+
+**Add to board** on the live component puts it on the board you came from, with its controls as you have set them. The same button under a state puts that state there. Either way you are back on the board with the new component selected, ready to move.
+
 ## Types, if you want them
 
 The objects above are all Matter needs. If you would like your editor to check them and Matter is installed in your project, it exports helpers:
@@ -303,6 +332,8 @@ component({
 ## A project that already has a gallery
 
 If your app already keeps a list of component examples for a gallery page, point `components` at it. Matter reads any export that is a list of objects with a `name` and a `render` or `states`, and ignores fields it does not know. You may not need to write anything new.
+
+[The Library](#the-library) can then stand in for the gallery page itself: it gives every component a page with its own link, drawn through your wrapper, so the app can keep the list of definitions and drop the page that showed them.
 
 ## How components are drawn, and what that means
 

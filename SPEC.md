@@ -30,6 +30,8 @@ examples/sample-app  a small app to try it on
 
 The build makes four files: `dist/cli.js` and `dist/index.js` for Node, `dist/client/matter.js` for Matter's interface with its CSS inside, and `dist/runtime.js` for the runtime.
 
+`dist/` is not in the repository. The build runs as the package's `prepare` script, so `pnpm install` in a clone makes it, and so does installing Matter into a project from a git address: the package manager installs Matter's own build tools in a temporary folder, runs the build, and keeps only the files the package lists.
+
 ## The server
 
 `matter [folder]` loads **the project's own Vite**, found from the project's folder, and calls `createServer` with the project's config plus one plugin. If the project has no Vite, Matter's bundled copy is used. It listens on `127.0.0.1` only, port 5300 by default, with its own cache folder so it never disturbs the project's dev server.
@@ -127,6 +129,18 @@ Nothing on the canvas can be selected as text, except in a text box.
 ### Component tiles
 
 A tile in the Components panel shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
+
+### The Library
+
+The Library is a view, not a board: one component's page, shown where the canvas would be (`panels/Library.tsx`). It is made from the definitions the runtime already holds, so it has no file and no API of its own, and it changes when the definitions do. Which page is open is one field in the store and one part of the address (`?component=button`, kept beside `?board=`). Opening a page pushes a history entry, so the browser's Back button goes from page to page and back to the board (`app/library.ts`).
+
+Every example on a page is one more instance: an element in the page with a slot of its own, drawn by the runtime through the project's wrapper, in the Library's theme. None is `inert`: there is nothing to arrange on a page, so each takes the pointer and the keyboard as it would in the app. An example is as wide as it would start on a board, found the same way, and never wider than its place on the page.
+
+How many columns a state takes goes by how wide it starts and how wide the columns are. One whose definition names no width is measured once it has drawn. Where each example goes depends on those sizes, so a page is shown once its examples have drawn, and nothing on it moves after that.
+
+The canvas is not mounted while a page shows. Adding from a page first goes back to the board, waits for the canvas to measure itself, and then places the new component at a free spot in view.
+
+The Library keeps its own theme, apart from any board's, so that looking around never writes to a board file.
 
 ### A component's box
 
