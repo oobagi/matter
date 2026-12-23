@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
-import { PATHS, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
+import { PATHS, SCREEN_ATTRIBUTE, SCREEN_ROOT, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
 import { applyTokenChanges } from "../shared/tokens.ts";
 import { entrySource, loadConfig, type LoadedConfig } from "./config.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
@@ -52,6 +52,30 @@ function pageHtml(project: string): string {
   <body></body>
 </html>
 `;
+}
+
+/**
+ * The page one screen is run in. It is the project's page and nothing else: the root an app would draw
+ * into, as tall as the window, and the module that loads the project's components. The few rules are in
+ * Matter's layer, first in the page, so anything the project says of <body> wins.
+ */
+function screenHtml(): string {
+  return `<!doctype html>
+<html lang="en" ${SCREEN_ATTRIBUTE}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Screen · Matter</title>
+    <style>@layer matter { html, body, #${SCREEN_ROOT} { height: 100%; } body { margin: 0; } #${SCREEN_ROOT} { display: block; box-sizing: border-box; } }</style>
+  </head>
+  <body><div id="${SCREEN_ROOT}"></div></body>
+</html>
+`;
+}
+
+/** The module that loads the project's components goes in after Vite has been through the page, as Matter's own script does. */
+function withEntry(html: string): string {
+  return html.replace("</body>", `  <script type="module" src="${PATHS.entry}"></script>\n  </body>`);
 }
 
 /**
@@ -249,6 +273,19 @@ export function matterPlugin(options: MatterOptions): Plugin {
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");
           response.end(html);
+        })
+        .catch(next);
+      return;
+    }
+
+    if (request.method === "GET" && pathname === PATHS.screen) {
+      server
+        .transformIndexHtml("/", screenHtml())
+        .then((transformed) => {
+          response.statusCode = 200;
+          response.setHeader("Content-Type", "text/html; charset=utf-8");
+          response.setHeader("Cache-Control", "no-store");
+          response.end(withEntry(transformed));
         })
         .catch(next);
       return;

@@ -79,6 +79,16 @@ export const LINK_ATTRIBUTE = "data-matter-link";
 /** On Matter's own element in the page while the board is under Interact, which is when a link is followed. */
 export const PLAY_ATTRIBUTE = "data-matter-play";
 
+/**
+ * On the root element of a screen's own document. Under Interact each screen is run in a document of its own,
+ * so the window a component sees is the screen: a menu on <body>, a dialog in the top layer and `100vw` all
+ * come out inside it. The runtime reads this to leave out what is only for a board.
+ */
+export const SCREEN_ATTRIBUTE = "data-matter-screen";
+
+/** The element in a screen's document that the screen is drawn into, as an app's root element. */
+export const SCREEN_ROOT = "matter-screen";
+
 export type InstanceStatus = { kind: "ok" } | { kind: "missing"; message: string } | { kind: "error"; message: string };
 
 export interface InstanceCallbacks {
@@ -130,6 +140,8 @@ export const RUNTIME_EVENT = "matter:runtime";
 /** Paths the server answers on. Everything of Matter's own sits under one prefix. */
 export const PATHS = {
   client: "/__matter/client/",
+  /** The page a screen is run in, in a frame of its own. */
+  screen: "/__matter/screen",
   assets: "/__matter/assets/",
   api: "/__matter/api/",
   entry: "/@matter/entry.js",

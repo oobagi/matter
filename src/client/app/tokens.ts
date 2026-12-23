@@ -39,9 +39,24 @@ let sheet: HTMLStyleElement | undefined;
 let settling: Record<string, TokenEdit> = {};
 const SETTLE_MS = 1500;
 
+/** The values laid over the project's stylesheets now, as CSS. */
+let shown = "";
+const watchers = new Set<(css: string) => void>();
+
+/** Be told the values laid over the project's stylesheets, now and each time they change. A screen run in a document of its own shows them with this. Returns a way to stop. */
+export function watchTokenCss(watcher: (css: string) => void): () => void {
+  watchers.add(watcher);
+  watcher(shown);
+  return () => watchers.delete(watcher);
+}
+
 /** Put the unsaved values over the stylesheet's own, so every component on the page shows them. */
 function show(edits: Readonly<Record<string, TokenEdit>>): void {
   const css = overrideCss([...Object.values(settling), ...Object.values(edits)]);
+  if (css !== shown) {
+    shown = css;
+    for (const watcher of watchers) watcher(css);
+  }
   if (!sheet) {
     if (!css) return;
     sheet = document.createElement("style");

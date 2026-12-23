@@ -5,7 +5,7 @@
  */
 import { Component, createContext, createElement, useContext, useEffect, useLayoutEffect, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ATTRIBUTE, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { TreeNode } from "../shared/tree.ts";
@@ -458,7 +458,8 @@ export const runtime: MatterRuntime = {
   capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy }),
 };
 
-markEmpties();
+// A screen run in a document of its own is the app, not a board: an empty container there is as empty as it is in the app.
+if (!document.documentElement.hasAttribute(SCREEN_ATTRIBUTE)) markEmpties();
 fillNamedSides();
 pointAtLinks();
 

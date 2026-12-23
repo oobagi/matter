@@ -6,10 +6,16 @@ import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Composer } from "@/ui/Composer";
+import { ConfirmDialog } from "@/ui/Dialog";
 import { Field } from "@/ui/Field";
+import { Menu } from "@/ui/Menu";
+import { Select } from "@/ui/Select";
+import { Sheet } from "@/ui/Sheet";
 import { Stack, type Space } from "@/ui/Stack";
 import { Switch } from "@/ui/Switch";
 import { Text } from "@/ui/Text";
+import { ToastButton } from "@/ui/Toast";
+import { Tooltip } from "@/ui/Tooltip";
 import { TopBar } from "@/ui/TopBar";
 
 const kinds = ["primary", "secondary", "quiet"] as const;
@@ -20,6 +26,7 @@ const justifies = ["start", "center", "end", "between"] as const;
 const surfaces = ["none", "page", "card"] as const;
 const variants = ["title", "heading", "body", "small"] as const;
 const textTones = ["default", "muted", "brand"] as const;
+const sorts = ["Newest first", "Oldest first", "By customer"] as const;
 
 /**
  * A prop at the value the component already starts from is left out. What
@@ -173,5 +180,64 @@ export default [
     ),
     states: variants.map((variant) => ({ label: variant, node: <Text variant={variant}>Maple removal</Text> })),
     props: { variant: "title | heading | body | small", tone: "default | muted | brand", children: "the words" },
+  },
+  // Things that open over the page. Each is opened the way a real app does it: on <body>, placed from the
+  // window's corner, or in the browser's own top layer. Try them on a screen under Interact.
+  {
+    name: "Menu",
+    group: "Overlays",
+    about: "A button that opens a short list of actions under it.",
+    controls: { label: { type: "text", value: "More" } },
+    render: ({ label }: { label: string }) => <Menu label={label} items={["Duplicate", "Archive", "Delete"]} />,
+    props: { label: "string", items: "string[]" },
+  },
+  {
+    name: "Select",
+    group: "Overlays",
+    about: "A choice of one from a list that opens under it.",
+    controls: { label: { type: "text", value: "Sort" }, value: { type: "select", options: sorts, value: "Newest first" } },
+    // `set` writes the choice back, so picking one on the canvas picks it.
+    render: ({ label, value }: { label: string; value: (typeof sorts)[number] }, set: (patch: { value: string }) => void) => <Select label={label} options={sorts} value={value} onChange={(next) => set({ value: next })} />,
+    props: { label: "string", options: "string[]", value: "string", onChange: "(value) => void" },
+  },
+  {
+    name: "Tooltip",
+    group: "Overlays",
+    about: "A few words about what the pointer is on.",
+    controls: { text: { type: "text", value: "Sends the quote by email" }, label: { type: "text", value: "Send" } },
+    render: ({ text, label }: { text: string; label: string }) => (
+      <Tooltip text={text}>
+        <Button>{label}</Button>
+      </Tooltip>
+    ),
+    props: { text: "string", children: "what it is about" },
+  },
+  {
+    name: "Toast",
+    group: "Overlays",
+    about: "A button whose press is answered by a short message at the bottom of the window.",
+    controls: { label: { type: "text", value: "Save" }, message: { type: "text", value: "Saved" } },
+    render: ({ label, message }: { label: string; message: string }) => <ToastButton label={label} message={message} />,
+    props: { label: "string", message: "string" },
+  },
+  {
+    name: "Dialog",
+    group: "Overlays",
+    about: "A button that asks before it acts, in the middle of the window.",
+    controls: { label: { type: "text", value: "Delete job" }, title: { type: "text", value: "Delete this job?" }, body: { type: "text", value: "The quote and its photos go with it." } },
+    render: ({ label, title, body }: { label: string; title: string; body: string }) => <ConfirmDialog label={label} title={title} body={body} />,
+    props: { label: "string", title: "string", body: "string" },
+  },
+  {
+    name: "Sheet",
+    group: "Overlays",
+    about: "A button that opens a panel down the side of the window, over a shade that covers the rest.",
+    controls: { label: { type: "text", value: "Filters" }, title: { type: "text", value: "Filters" } },
+    render: ({ label, title }: { label: string; title: string }) => (
+      <Sheet label={label} title={title}>
+        <Switch checked label="Only unpaid" onChange={() => {}} />
+      </Sheet>
+    ),
+    props: { label: "string", title: "string", children: "what the panel holds" },
   },
 ];

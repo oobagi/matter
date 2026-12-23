@@ -1,11 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Image as ImageIcon, TriangleAlert } from "lucide-react";
 import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type ShapeItem, type ShapeKind, type TextItem } from "../../shared/board.ts";
 import type { InstanceStatus, MatterRuntime, TreeCallbacks } from "../../shared/bridge.ts";
 import { fitDashes } from "../../shared/arrow-look.ts";
 import type { Theme } from "../../shared/config.ts";
 import { startSize } from "../../shared/definitions.ts";
-import type { Size } from "../../shared/geometry.ts";
+import { intersects, type Rect, type Size } from "../../shared/geometry.ts";
 import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts";
 import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
@@ -18,6 +18,7 @@ import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from ".
 import { get, reportProblem, reportSize, useStore, type State } from "../app/store.ts";
 import { Button } from "../ui/index.ts";
 import { useHeldPlaces } from "./held.ts";
+import { ScreenFrame } from "./Screen.tsx";
 
 interface ViewProps<T> {
   item: T;
@@ -384,6 +385,23 @@ function SectionView({ item, selected, editing }: ViewProps<SectionItem>) {
  */
 const PAGE_STYLE = "display:block;box-sizing:border-box;position:relative;transform:translate(0);width:100%;height:100%;-webkit-user-select:none;user-select:none";
 
+/** How long a screen's own frame is waited for before the copy on the board is used after all. */
+const FRAME_WAIT_MS = 10_000;
+
+/** Where a screen's own frame is under Interact: not painted yet, painted, or given up on. */
+type FrameState = "waiting" | "drawn" | "failed";
+
+/** Leave an element where it is, unseen, or show it again. */
+function setUnseen(element: HTMLElement, unseen: boolean): void {
+  if (unseen) element.style.setProperty("visibility", "hidden");
+  else element.style.removeProperty("visibility");
+}
+
+/** True when any of a box on the board is in the window. */
+function inWindow({ camera, viewport }: Pick<State, "camera" | "viewport">, box: Rect): boolean {
+  return intersects({ x: -camera.x / camera.z, y: -camera.y / camera.z, w: viewport.w / camera.z, h: viewport.h / camera.z }, box);
+}
+
 /**
  * A frame that is a page. The components put in it are drawn by the
  * project's React as one tree, in the order they are in, and the project's
@@ -393,17 +411,47 @@ const PAGE_STYLE = "display:block;box-sizing:border-box;position:relative;transf
 function PageView({ item, selected, editing, using, host, theme, held }: ViewProps<FrameItem> & { using: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
   const ref = useRef<HTMLDivElement>(null);
   const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
-  const inUse = useStore((state) => state.tool === "interact") || using;
+  const interact = useStore((state) => state.tool === "interact");
+  // Under Interact a screen in view is run in a frame of its own, where the window its components see is the screen (see `ScreenFrame`).
+  const inView = useStore((state) => state.tool === "interact" && inWindow(state, item));
+  const [framed, setFramed] = useState(false);
+  const [frame, setFrame] = useState<FrameState>("waiting");
+  // A screen has its frame from when it is first in view until Interact is left, so what was done in it is kept while the board is moved about.
+  if (!interact) {
+    if (framed) setFramed(false);
+    if (frame !== "waiting") setFrame("waiting");
+  } else if (inView && !framed && frame !== "failed") setFramed(true);
+  const drawn = frame === "drawn";
+  const failed = frame === "failed";
+  const onDrawn = useCallback((is: boolean) => setFrame((before) => (is ? "drawn" : before === "drawn" ? "waiting" : before)), []);
+  // A frame that never draws gives the screen back to the copy on the board, which can then be used as it was before there were frames.
+  useEffect(() => {
+    if (!framed || drawn) return;
+    const timer = setTimeout(() => {
+      setFramed(false);
+      setFrame("failed");
+    }, FRAME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [framed, drawn]);
+  // The copy on the board stays as it was drawn until the frame has painted, and is unseen after. It is never the one that is used, unless the frame failed.
+  const inUse = (interact && failed) || using;
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
   const props = useMemo(() => ({ nodes: Object.values(held ?? {}).flat(), ...(theme ? { theme } : {}) }), [held, theme]);
   const instance = useLive(host, slot, PAGE_STYLE, props, inUse, (runtime, element, first) => runtime.mountTree(element, first, HELD));
   useHeldPlaces(item.id, held !== undefined, ref, instance);
+  useEffect(() => {
+    const element = instance.current;
+    if (!element) return;
+    setUnseen(element, drawn);
+    return () => setUnseen(element, false);
+  }, [instance, drawn]);
   const problem = useHeldProblem(held) ?? (held ? runtimeError : undefined);
   return (
     <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-open={using} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <div className="m-live" data-part="live">
         <slot name={slot} />
+        {framed && <ScreenFrame title={item.title} props={props} onDrawn={onDrawn} />}
         {problem && (
           <div className="m-ui m-problem" data-part="label">
             <TriangleAlert size={14} strokeWidth={1.75} aria-hidden="true" />

@@ -20,7 +20,8 @@ import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
 import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
@@ -693,11 +694,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   /**
-   * Under Interact a link wins. A press or a click on a linked component, or on anything it holds, goes to
-   * the link's frame and does nothing else: clicking through a prototype must never change the design.
-   * So it is stopped here on its way down, before the project's React hears it. The component's own
-   * handlers do not run, it takes no focus, and nothing is written to the board. Which held component
-   * it was on is read from the mark on what it drew. A component with no link keeps the pointer.
+   * Under Interact a link wins (see `takeLinked`). Which held component a press was on is read from the
+   * mark on what it drew. A component with no link keeps the pointer.
    */
   const linkedUnder = (event: Event): string | undefined => {
     if (get().tool !== "interact") return undefined;
@@ -711,19 +709,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
   const onLinked = (event: Event) => {
     const id = linkedUnder(event);
-    if (id === undefined) return;
-    event.stopPropagation();
-    if (event.type === "focusin") {
-      const [focused] = event.composedPath();
-      if (focused instanceof HTMLElement) focused.blur();
-      return;
-    }
-    // No focus, no selected words, no box ticked by the browser itself.
-    if (event.type === "mousedown" || event.type === "click" || event.type === "dblclick") event.preventDefault();
-    if (event.type === "click" && (event as MouseEvent).button === 0) followLink(id);
+    if (id !== undefined) takeLinked(event, id);
   };
-  /** Everything a press is made of, and the focus it would give. */
-  const LINKED = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "focusin", "focusout"] as const;
 
   /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */
   const wordsUnder = (event: MouseEvent, within: string): { id: string; control: string } | undefined => {
