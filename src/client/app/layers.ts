@@ -218,7 +218,7 @@ interface Plan {
 }
 
 /** What a drop would do, or nothing when it cannot be done. */
-function plan(items: readonly Item[], tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): Plan | undefined {
+function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): Plan | undefined {
   const moving = outermost(tree, ids);
   if (moving.length === 0) return undefined;
   const target = drop.parent === null ? undefined : find(tree, drop.parent);
@@ -262,7 +262,7 @@ function plan(items: readonly Item[], tree: readonly Layer[], ids: ReadonlySet<s
 
 /** True when the layers `ids` can be let go at `drop`. */
 export function canDropLayers(items: readonly Item[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): boolean {
-  return plan(items, layerTree(items, measure), ids, drop, measure) !== undefined;
+  return plan(layerTree(items, measure), ids, drop, measure) !== undefined;
 }
 
 /**
@@ -276,7 +276,7 @@ export function canDropLayers(items: readonly Item[], ids: ReadonlySet<string>, 
  */
 export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): Item[] {
   const tree = layerTree(items, measure);
-  const planned = plan(items, tree, ids, drop, measure);
+  const planned = plan(tree, ids, drop, measure);
   if (!planned) return items;
   const { moving, shifts } = planned;
 
