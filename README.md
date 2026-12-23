@@ -60,7 +60,7 @@ Select a note, a text, a shape, a connector or a section and a small bar appears
 
 The left panel has a tab for each thing a project brings. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
-The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, select it and double click it. `Escape` goes back. Interact is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved, and back in Edit everything is as you designed it. In Interact each screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. `Escape` closes what is open in the screen first. A component can be linked to a frame: pick the frame beside **Link** in the right panel, and in Interact a click on the component goes there, so a few frames click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
+The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. Using a component is what Interact is for: in Edit a double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words. `Escape` goes back to Edit. Interact is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved, and back in Edit everything is as you designed it. In Interact each screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. `Escape` closes what is open in the screen first. A component can be linked to a frame: pick the frame beside **Link** in the right panel, and in Interact a click on the component goes there, so a few frames click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
@@ -169,6 +169,18 @@ http://127.0.0.1:5300/?component=button
 
 There is nothing to keep up to date: change the definitions file and the details change with it.
 
+### Looking inside a component
+
+A component on a board stays locked, and you can always go in and look. Select it and double click: the selection goes to the **part** under the pointer, which is another of your components that this one draws, such as a Card in a Job List. Double click again for the Button in that Card. `Escape` comes back out a level at a time, `Tab` goes to the part beside, and `Cmd` click goes straight to the deepest part. Pointing shows what the next click or double click would pick.
+
+A part has a purple line and a lock on its name, because it is read and never changed: it is set in your component's code. The right panel says what it is part of and the values it was given, as plain text, and **Details** opens that component's details (`Alt O`). Delete, a drag and the arrow keys do nothing, and say why: "Card is part of Job List".
+
+The Layers list has the same parts under each component, folded shut until you open them, each with its name and what it says: "Button Unpaid", "Card Maple removal". A long run of one component shows five and then "35 more".
+
+A component's details have a **Made of** list: each of your other components it draws, with a press to go to that one's details.
+
+Only components that have a definition count as parts. Helpers, wrappers, links and providers are passed over, and what is in them moves up a level. There is nothing to set up, and nothing about parts is saved in the board file. More in [docs/components.md](docs/components.md#parts-looking-inside-a-component).
+
 ### Themes and tokens
 
 Two more lines in the config bring in your themes and your design tokens:
@@ -229,12 +241,13 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Undo, redo | `Cmd Z`, `Shift Cmd Z` |
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
-| Type in the selected note or text, use the selected component, or choose a file for the selected empty picture | `Enter`, or double click |
-| Go into what is selected, one layer at a time | `Enter`, or double click |
+| Type in the selected note or text, or choose a file for the selected empty picture | `Enter`, or double click |
+| Go into what is selected, one layer at a time, and on into the parts a component draws | `Enter`, or double click |
 | Go out to what holds it | `Shift Enter`, `Escape` |
 | The next one beside it, the one before | `Tab`, `Shift Tab` |
 | Pick the deepest thing under the pointer | `Cmd` click |
 | Type a component's words where they are | Double click the words |
+| Open the details of the selected component, or of the selected part's component | `Alt O` |
 | Nudge, or step a component along the stack it is in | Arrow keys, with `Shift` for 10 |
 | Wrap the selection in a stack, unwrap a stack | `Shift A`, `Alt Shift A` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |

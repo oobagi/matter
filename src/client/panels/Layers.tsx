@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Columns2, Component, Image, Monitor, Rows2, SquareDashed, StickyNote, Type } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Columns2, Component, Diamond, Image, Monitor, Rows2, SquareDashed, StickyNote, Type } from "lucide-react";
 import type { Item } from "../../shared/board.ts";
+import type { Part } from "../../shared/bridge.ts";
 import type { Layout } from "../../shared/layout.ts";
+import { partRows, RUN_MORE } from "../../shared/parts.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
 import { containerValues, isContainer, layoutFor } from "../app/layout.ts";
 import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, type DropTarget, type Layer } from "../app/layers.ts";
 import { takesComponents } from "../app/nesting.ts";
+import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
 import { EmptyState, ListRow, TextField, type IconType } from "../ui/index.ts";
@@ -19,6 +22,11 @@ function iconOf(item: Item, layout: Layout | undefined): IconType {
   if (item.type === "shape") return SHAPE_ICONS[item.shape];
   if (item.type === "arrow") return LINE_ICONS[item.line ?? "straight"];
   return ICONS[item.type];
+}
+/** What a part's row says after its name: its first words, and for a Row or a Column, the names of what is in it. */
+function partWords(part: Part): string | undefined {
+  if (partDirection(part) === undefined) return part.says || undefined;
+  return [...new Set(part.parts.map(partName))].join(", ") || undefined;
 }
 /** How far the pointer travels before a press on a row counts as a drag. */
 const DRAG_THRESHOLD = 3;
@@ -37,7 +45,9 @@ interface Drag {
  * What is on the board, as a list: the front-most thing first, and what a
  * section, a frame or a component holds under it. A press picks a thing and brings it into
  * sight, a double press renames it, and a drag moves it in front of or behind
- * its neighbors, or into or out of a section or a frame.
+ * its neighbors, or into or out of a section or a frame. Under a component
+ * are the parts it draws, shut to start with. Those are only looked at: a
+ * press picks one, and nothing renames or moves it.
  */
 export function Layers() {
   const items = useStore((state) => state.items);
@@ -45,9 +55,15 @@ export function Layers() {
   const definitions = useStore((state) => state.runtime.definitions);
   const folded = useStore((state) => state.folded);
   const layout = useStore(layoutFor);
+  const trail = useStore((state) => state.part);
+  const partsOpen = useStore((state) => state.partsOpen);
   // What a section or a frame holds goes by sizes read from the screen, so the list is read again when one changes.
   useStore((state) => state.measured);
-  const rows = layerRows(layerTree(items, measure, takesComponents), (id) => folded[layerFoldKey(id)] === true);
+  // The parts of a component are read from what the project drew, so they are read again when that changes.
+  useStore((state) => state.drawn);
+  const looking = selectedPart({ selection, part: trail });
+  const tree = layerTree(items, measure, takesComponents);
+  const rows = layerRows(tree, (id) => folded[layerFoldKey(id)] === true);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -68,8 +84,24 @@ export function Layers() {
     return () => cancelAnimationFrame(frame);
   }, [last]);
 
+  // A part that is picked is shown here too: the rows down to it are opened as it is picked, and its row is brought into sight.
+  const lookedAt = looking ? partsKey(looking.item, looking.path) : undefined;
+  const lookedIn = looking?.item;
+  useEffect(() => {
+    if (lookedAt === undefined || lookedIn === undefined) return;
+    if (get().folded[layerFoldKey(lookedIn)]) toggleFold(layerFoldKey(lookedIn), false);
+    const frame = requestAnimationFrame(() => list.current?.querySelector(`[data-part-row="${CSS.escape(lookedAt)}"]`)?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [lookedAt, lookedIn]);
+
   // The pointer may leave the list without leaving a row, when the list is taken away under it.
-  useEffect(() => () => set({ hovered: null }), []);
+  useEffect(
+    () => () => {
+      set({ hovered: null });
+      pointAtPart(null);
+    },
+    [],
+  );
 
   /** Where the pointer would let go: the row it is over, how far down that row, and how far in. */
   const targetAt = (event: { clientX: number; clientY: number }, ids: readonly string[]): DropTarget | undefined => {
@@ -148,6 +180,9 @@ export function Layers() {
     }
     const index = rows.indexOf(layer);
     const mark = drag?.target?.row === index ? drag.target : undefined;
+    // A component that holds nothing put there folds the parts it draws, which start shut. One that does shows them after what it holds.
+    const parts = item.type === "component" ? shapeOf(item.id) : [];
+    const ownParts = parts.length > 0 && layer.children.length === 0;
     return (
       <div key={item.id} className="m-layer-row" data-layer={item.id} data-drop={mark?.edge} data-moving={drag?.ids.includes(item.id) ?? false} style={mark ? { "--m-drop-depth": mark.depth } as never : undefined}>
         <ListRow
@@ -156,8 +191,9 @@ export function Layers() {
           icon={iconOf(item, layout)}
           // A container goes by the way it lays out and the name it was given.
           note={isContainer(item, layout) ? undefined : layerWords(item, definitions)}
-          selected={selection.includes(item.id)}
-          {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : {})}
+          // With one of its parts selected, the part's row is the one that is marked.
+          selected={selection.includes(item.id) && looking?.item !== item.id}
+          {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : ownParts ? { fold: { open: partsOpen[partsKey(item.id)] !== undefined, onToggle: () => toggleParts(partsKey(item.id)) } } : {})}
           onPointerDown={onPointerDown(item.id)}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -177,9 +213,62 @@ export function Layers() {
     );
   };
 
+  /** The rows for the parts in one holder: a component, or one of its parts. */
+  const partList = (item: string, parts: readonly Part[], base: readonly number[], depth: number): ReactNode[] => {
+    const chosen = looking?.item === item ? looking.path : undefined;
+    const holder = partsKey(item, base);
+    // The selected part, or the part it is in, shows whatever a long run would cut.
+    const keep = chosen && chosen.length > base.length && base.every((index, level) => index === chosen[level]) ? chosen[base.length] : undefined;
+    return partRows(parts, (run) => partsOpen[runKey(holder, run)] ?? 0, keep).flatMap((entry) => {
+      if (entry.kind === "more") {
+        return [
+          <div key={runKey(holder, entry.run)} className="m-layer-row">
+            <ListRow more depth={depth} onClick={() => showMoreParts(runKey(holder, entry.run), RUN_MORE)}>
+              {entry.count} more
+            </ListRow>
+          </div>,
+        ];
+      }
+      const path = [...base, entry.index];
+      const key = partsKey(item, path);
+      const open = partsOpen[key] !== undefined;
+      const direction = partDirection(entry.part);
+      return [
+        <div key={key} className="m-layer-row" data-part-row={key}>
+          <ListRow
+            locked
+            depth={depth}
+            icon={direction === undefined ? Diamond : direction === "row" ? Columns2 : Rows2}
+            note={partWords(entry.part)}
+            selected={chosen !== undefined && chosen.length === path.length && path.every((index, level) => index === chosen[level])}
+            {...(entry.part.parts.length > 0 ? { fold: { open, onToggle: () => toggleParts(key) } } : {})}
+            onPointerEnter={() => pointAtPart(item, path)}
+            onPointerLeave={() => pointAtPart(null)}
+            onClick={() => {
+              if (selectPart(item, path)) showPart(item, path);
+            }}
+          >
+            {partName(entry.part)}
+          </ListRow>
+        </div>,
+        ...(open ? partList(item, entry.part.parts, path, depth + 1) : []),
+      ];
+    });
+  };
+
+  /** A layer's row, the rows of what it holds, and the rows of the parts it draws. */
+  const branch = (layer: Layer): ReactNode[] => {
+    const id = layer.item.id;
+    const parts = layer.item.type === "component" ? shapeOf(id) : [];
+    const shut = folded[layerFoldKey(id)] === true;
+    const held = layer.children.length > 0;
+    const showParts = parts.length > 0 && (held ? !shut : partsOpen[partsKey(id)] !== undefined);
+    return [row(layer), ...(shut ? [] : layer.children.flatMap(branch)), ...(showParts ? partList(id, parts, [], layer.depth + 1) : [])];
+  };
+
   return (
     <div ref={list} className="m-layers" role="list" aria-label="Layers" data-dragging={drag !== null}>
-      {rows.map(row)}
+      {tree.flatMap(branch)}
     </div>
   );
 }

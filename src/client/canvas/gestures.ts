@@ -4,12 +4,12 @@
  * a project component starts in the page's own DOM, which Matter's React does
  * not own, and reaches the canvas only as a native event.
  *
- * A component takes the pointer itself in two cases only: under the Interact
- * tool, and while it is the one opened for use by a double click. The rest of
- * the time it is shut to the pointer (see `ComponentView`), and a press on it
- * is a press on an item like any other. A double click on words a text
- * control holds does not open it: the words are typed where they are (see
- * `WordEditor`).
+ * A component takes the pointer itself only under the Interact tool. The
+ * rest of the time it is shut to the pointer (see `ComponentView`), and a
+ * press on it is a press on an item like any other. A double click on words
+ * a text control holds types them where they are (see `WordEditor`), and
+ * anywhere else on a component it goes in to look at the parts it draws
+ * (see `app/parts.ts`).
  */
 import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem, type Item, type Side } from "../../shared/board.ts";
 import { nearestAlong } from "../../shared/connector.ts";
@@ -29,6 +29,7 @@ import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { createScreen, frameKind } from "../app/layout.ts";
 import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
+import { partIsReadOnly, partUnder, pointAtPart, selectedPart, selectPart } from "../app/parts.ts";
 import { get, measure, NO_OVERLAY, set, usedInRun, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
@@ -62,7 +63,9 @@ type Gesture =
   /** A stretch of an elbow moved sideways: across for one that runs up and down, and up or down for one that runs across. */
   | { kind: "bend"; id: string; axis: "x" | "y"; origin: Item[] }
   /** The words on an arrow, moved along its line. */
-  | { kind: "label"; id: string; start: Point; origin: Item[]; moved: boolean };
+  | { kind: "label"; id: string; start: Point; origin: Item[]; moved: boolean }
+  /** A press on a part of a component. A part cannot be moved, so a drag from one says so, once, and moves nothing. */
+  | { kind: "part"; start: Point; told: boolean };
 
 interface Hit {
   id?: string;
@@ -319,6 +322,17 @@ export function attachGestures(canvas: HTMLElement): () => void {
         if (outer) inside = deep;
         id = outer ? holder : deep;
       }
+      // A part of a component is picked once its component is: by a press beside the part that is selected, or with Command or Control, which goes to the deepest thing there.
+      // Shift adds to what is selected, which is never a part.
+      const within = under ?? holder;
+      if (!event.shiftKey && target.part !== "label" && target.part !== "edge" && (deepKey(event) || selectedPart(state)?.item === within)) {
+        const picks = partUnder(within, world, deepKey(event) ? "deepest" : "click");
+        if (picks) {
+          settle();
+          selectPart(within, picks);
+          return begin(event, { kind: "part", start: point, told: false });
+        }
+      }
       if (target.part === "tag") {
         // The words on an arrow: a press picks the arrow, and a drag moves them along its line.
         settle();
@@ -359,12 +373,38 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
   /** Where the pointer last was over the board with nothing held down, so what is marked can follow a key. */
   let lastOver: { clientX: number; clientY: number } | null = null;
+  /**
+   * The part of the component under the pointer that the next press would pick, to mark it. With a part selected, the one a
+   * click picks. With the component selected, a click on it changes nothing, so it is the part a double click would go in to:
+   * that is how it shows there is something inside. Over words the component itself holds there is none, since a double click
+   * there types. With Command or Control, the deepest part there.
+   */
+  const partToPoint = (holder: string, within: string, at: { clientX: number; clientY: number }, deep: boolean): number[] | undefined => {
+    const state = get();
+    const world = worldPoint(at);
+    const chosen = selectedPart(state);
+    if (chosen?.item === within && !deep) {
+      const path = partUnder(within, world, "click");
+      return path && (path.length !== chosen.path.length || path.some((index, level) => index !== chosen.path[level])) ? path : undefined;
+    }
+    if (!deep && !(state.selection.length === 1 && state.selection[0] === within)) return undefined;
+    const path = partUnder(within, world, deep ? "deepest" : "drill");
+    if (!path || deep) return path;
+    return wordsUnder(at, holder) ? undefined : path;
+  };
   const hoverOn = (target: Hit, at: { clientX: number; clientY: number }, deep: boolean) => {
     const state = get();
-    if (state.tool !== "select" || state.placing || state.details !== null || state.editing !== null || state.spaceHeld) return mark(null);
-    const under = target.id && target.part !== "label" && target.part !== "edge" && target.part !== "action" ? heldAt(target.id, worldPoint(at)) : undefined;
+    if (state.tool !== "select" || state.placing || state.details !== null || state.editing !== null || state.spaceHeld) {
+      pointAtPart(null);
+      return mark(null);
+    }
+    const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge" && target.part !== "action";
+    const under = inRoom ? heldAt(target.id as string, worldPoint(at)) : undefined;
     const picked = under === undefined || target.id === undefined ? undefined : pickUnder(target.id, under, deep ? "deepest" : "click");
     mark(picked === undefined || picked === target.id ? null : picked);
+    const within = inRoom ? (under ?? (target.id as string)) : undefined;
+    const path = within === undefined ? undefined : partToPoint(target.id as string, within, at, deep);
+    pointAtPart(path ? (within as string) : null, path);
   };
   const hover = (event: PointerEvent) => {
     lastOver = { clientX: event.clientX, clientY: event.clientY };
@@ -526,6 +566,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
         change((items) => items.map((item) => (item.id === id && item.type === "arrow" ? { ...item, bend } : item)));
         break;
       }
+      case "part":
+        // A part stays where its component draws it. The component is not moved in its place: moving something other than what is selected would be a surprise.
+        if (!gesture.told && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= DRAG_THRESHOLD) {
+          gesture.told = true;
+          partIsReadOnly();
+        }
+        break;
       case "label": {
         if (!gesture.moved) {
           if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
@@ -652,6 +699,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const onPointerLeave = () => {
     // Only what the board marked is the board's to let go: by now the Layers list may have marked the row the pointer went to.
     if (pointed !== null && get().hovered === pointed) set({ hovered: null });
+    pointAtPart(null);
     pointed = null;
     lastOver = null;
     rememberPointer(null);
@@ -683,7 +731,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       else cancelPlacing();
       return;
     }
-    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look") return;
+    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look" || gesture.kind === "part") return;
     if (gesture.kind === "carry" && !gesture.moved) return;
     event.stopPropagation();
     event.preventDefault();
@@ -713,7 +761,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */
-  const wordsUnder = (event: MouseEvent, within: string): { id: string; control: string } | undefined => {
+  const wordsUnder = (event: { clientX: number; clientY: number }, within: string): { id: string; control: string } | undefined => {
     const found = root.host instanceof HTMLElement ? wordsAt(root.host, within, event.clientX, event.clientY) : undefined;
     if (!found) return undefined;
     const state = get();
@@ -752,8 +800,15 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // On a component's own words, when a text control holds them, it types them where they are.
     const words = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? wordsUnder(event, target.id) : undefined;
     if (words) return startWording(words.id, words.control, worldPoint(event));
-    // A double click goes in: to the words of a note, a text, a shape or an arrow, to a name, or to a component, which is then used like the real thing.
-    if (item.type === "note" || item.type === "text" || item.type === "shape" || item.type === "arrow" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
+    // A component is not opened for use: that is what Interact is for. A double click goes in to look at the parts it draws, one level at a time,
+    // and with Command or Control to the deepest. On the deepest one, and on a component that draws none, it does nothing.
+    if (item.type === "component") {
+      const path = target.part === "label" || target.part === "edge" ? undefined : partUnder(item.id, worldPoint(event), deepKey(event) ? "deepest" : "drill");
+      if (path) selectPart(item.id, path);
+      return;
+    }
+    // A double click goes in: to the words of a note, a text, a shape or an arrow, or to a name.
+    if (item.type === "note" || item.type === "text" || item.type === "shape" || item.type === "arrow" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
   };
 
   /** True when something of the project's under the pointer can scroll the way the wheel is turning. */

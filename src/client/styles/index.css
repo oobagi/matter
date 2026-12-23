@@ -1411,6 +1411,20 @@
     background: var(--m-accent-soft);
     font-weight: 400;
   }
+  /* A part of a component: the purple of what is only looked at, in its icon, and behind it when it is selected. */
+  .m-row[data-part="true"] .m-row-icon {
+    color: var(--m-strong-purple);
+  }
+  .m-row[data-tree="true"][data-part="true"][data-selected="true"] {
+    background: color-mix(in srgb, var(--m-strong-purple) 10%, transparent);
+  }
+  /* The row that stands for the rest of a long run has no icon, and its words are quiet. They start where the icons over them do. */
+  .m-row[data-more="true"] .m-row-name {
+    color: var(--m-text-2);
+  }
+  .m-row[data-more="true"]:hover .m-row-name {
+    color: var(--m-text);
+  }
   .m-row-fold {
     display: flex;
     align-items: center;
@@ -1607,6 +1621,26 @@
   .m-property-control > :is(.m-field, .m-select) {
     flex: 1 1 0;
     width: auto;
+  }
+  /* A value that is only read: words, as many lines as they need up to six, on the line a field's box would start on. The label is on the first of them. */
+  .m-property:has(> .m-property-control > .m-property-value) {
+    align-items: flex-start;
+  }
+  .m-property:has(> .m-property-control > .m-property-value) > .m-property-label {
+    line-height: 28px;
+  }
+  .m-property-value {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    flex: 1;
+    min-width: 0;
+    margin: 5px 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
   }
   .m-empty {
     display: block;
@@ -2416,6 +2450,63 @@
   /* What would take a dragged component. Only a line, so what is in it keeps its own colors. */
   .m-outline[data-target="drop"] {
     box-shadow: 0 0 0 2px var(--m-accent);
+  }
+  /* A name on the corner of an outline. */
+  .m-drop-name {
+    position: absolute;
+    display: block;
+    translate: -2px calc(-100% - 2px);
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--m-accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  /*
+   * Looking inside a component. A part has a purple line and never a blue
+   * one: it can be read and not changed. "part" is the one selected, "over"
+   * the one under the pointer, and "around" the component on the board that
+   * it is all in. That one is dashed, as what holds something always is, and
+   * stands 2 clear, so it is still seen where a part fills the whole component.
+   */
+  .m-outline[data-look="part"] {
+    box-shadow: 0 0 0 1.5px var(--m-strong-purple);
+  }
+  .m-outline[data-look="over"] {
+    box-shadow: 0 0 0 1px var(--m-strong-purple);
+  }
+  .m-outline[data-look="around"] {
+    box-shadow: none;
+    outline: 1px dashed var(--m-strong-purple);
+    outline-offset: 2px;
+  }
+  .m-drop-name[data-look] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    translate: -1.5px calc(-100% - 1.5px);
+    background: var(--m-strong-purple);
+  }
+  .m-drop-name[data-look="over"] {
+    translate: -1px calc(-100% - 1px);
+    background: var(--m-surface);
+    box-shadow: 0 0 0 1px var(--m-strong-purple);
+    color: var(--m-strong-purple);
+  }
+  /* No room over it in the window: the tag goes inside, in the same corner. */
+  .m-drop-name[data-look][data-inside="true"] {
+    translate: 0 0;
+  }
+  /* While a part is pointed at or selected, the component around it does not also show its own blue line and name under the pointer. */
+  .m-canvas[data-looking="true"] .m-component:hover > .m-live {
+    outline: none;
+  }
+  .m-canvas[data-looking="true"] .m-component:not([data-selected="true"]) > .m-component-label {
+    opacity: 0;
+    pointer-events: none;
   }
   /* Where a dragged component would go among what a page or another component holds. */
   .m-drop-line {

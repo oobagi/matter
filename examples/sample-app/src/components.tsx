@@ -8,6 +8,7 @@ import { Card } from "@/ui/Card";
 import { Composer } from "@/ui/Composer";
 import { ConfirmDialog } from "@/ui/Dialog";
 import { Field } from "@/ui/Field";
+import { JOB_FILTERS, JOB_SORTS, JobList, type JobFilter, type JobSort } from "@/ui/JobList";
 import { Menu } from "@/ui/Menu";
 import { Select } from "@/ui/Select";
 import { Sheet } from "@/ui/Sheet";
@@ -185,6 +186,24 @@ export default [
     ),
     states: variants.map((variant) => ({ label: variant, node: <Text variant={variant}>Maple removal</Text> })),
     props: { variant: "title | heading | body | small", tone: "default | muted | brand", children: "the words" },
+  },
+  // A component built from the others. On a board it is one thing, and a double click goes in to look at the Text, the Select, the Buttons and the Cards it draws.
+  {
+    name: "Job List",
+    group: "Lists",
+    about: "The jobs that need an answer, newest first.",
+    width: 360,
+    controls: {
+      title: { type: "text", value: "Inbox" },
+      sort: { type: "select", options: JOB_SORTS, value: "Newest first" },
+      filter: { type: "select", options: JOB_FILTERS, value: "All" },
+      grow: { type: "toggle", value: false },
+    },
+    // `set` writes the choices back, so sorting or narrowing the list on the canvas does it.
+    render: ({ title, sort, filter, grow }: { title: string; sort: JobSort; filter: JobFilter; grow: boolean }, set: (patch: { sort?: JobSort; filter?: JobFilter }) => void) => (
+      <JobList title={title} sort={unless(sort, "Newest first")} filter={unless(filter, "All")} grow={unless(grow, false)} onSort={(next) => set({ sort: next })} onFilter={(next) => set({ filter: next })} />
+    ),
+    props: { title: "string", sort: "Newest first | Oldest first | By job", filter: "All | Unpaid | Booked", grow: "boolean", onSort: "(sort) => void", onFilter: "(filter) => void" },
   },
   // Things that open over the page. Each is opened the way a real app does it: on <body>, placed from the
   // window's corner, or in the browser's own top layer. Try them on a screen under Interact.

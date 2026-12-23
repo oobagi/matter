@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { isBox, type ArrowEnd, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../shared/bridge.ts";
 import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
+import type { PartStep } from "../../shared/parts.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 
 /**
@@ -73,6 +74,18 @@ export interface State {
   theme: string | null;
   items: Item[];
   selection: string[];
+  /**
+   * The part of the one selected component that is being looked at: where it is among the component's parts,
+   * level by level. A part is one of the project's own components that the component draws. It is looked at and
+   * never changed, and nothing about it is in the board's file. Null when the selection is the thing itself.
+   */
+  part: readonly PartStep[] | null;
+  /** The part the pointer is over, on the board or in the Layers list: the one the next press would pick. */
+  overPart: { item: string; path: readonly number[] } | null;
+  /** The lists of parts that are open in Layers, and how many more of a long run of one kind are shown, by key. They start shut and are not kept. */
+  partsOpen: Readonly<Record<string, number>>;
+  /** Goes up when what the project's components drew changes, so what is read from it is read again. */
+  drawn: number;
   /** The item that is open: a note or text whose words are being typed, or a component in use. */
   editing: string | null;
   /** The text control whose words are being typed where the component in `editing` draws them. Null while that component is open for use instead. */
@@ -172,6 +185,10 @@ let state: State = {
   theme: null,
   items: [],
   selection: [],
+  part: null,
+  overPart: null,
+  partsOpen: {},
+  drawn: 0,
   editing: null,
   wording: null,
   renaming: null,
@@ -231,11 +248,27 @@ function endRun(): Partial<State> {
   return ended;
 }
 
+/** True from when the selection fell back by itself, because the part that was selected went away, until it is next picked by hand. */
+let fellBack = false;
+
+/** Whether what is selected got there by itself, when a part went away. A Delete meant for the part must not take the component around it. */
+export function selectionFellBack(): boolean {
+  return fellBack;
+}
+
+/** Note that the selection has just fallen back by itself. */
+export function noteFellBack(): void {
+  fellBack = true;
+}
+
 export function set(patch: Partial<State>): void {
   // Interact is a run of the screen, so whatever leaves it, or goes to another board, ends the run.
   const leaving = state.tool === "interact" && ((patch.tool !== undefined && patch.tool !== "interact") || (patch.boardId !== undefined && patch.boardId !== state.boardId));
+  // A part is in the one thing selected, so whatever selects something is on the thing itself unless it says otherwise.
+  const whole = "selection" in patch && !("part" in patch) && state.part !== null ? { part: null } : {};
+  if ("selection" in patch) fellBack = false;
   // Words are typed in the item that is open, so whatever opens or closes one ends them unless it says otherwise.
-  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...patch, ...(leaving ? endRun() : {}) };
+  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...whole, ...patch, ...(leaving ? endRun() : {}) };
   for (const listener of listeners) listener();
 }
 
@@ -334,7 +367,9 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastCount = 0;
 
 /** Say one short thing at the bottom of the screen for a few seconds. */
-export function toast(text: string): void {
+export function toast(text: string, once = false): void {
+  // Said again while it is still up, as by a key held down, the one that is there stays.
+  if (once && state.toast?.text === text) return;
   clearTimeout(toastTimer);
   toastCount += 1;
   set({ toast: { id: toastCount, text } });

@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { TriangleAlert, X } from "lucide-react";
+import { Columns2, Diamond, Rows2, TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
-import { closeDetails, exampleSpan } from "../app/details.ts";
+import { madeOf } from "../../shared/parts.ts";
+import { closeDetails, exampleSpan, openDetails } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME, usePaint } from "../app/page-theme.ts";
+import { partDirection, partName } from "../app/parts.ts";
 import { startPlacing, type Look } from "../app/place.ts";
 import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
@@ -15,7 +17,7 @@ import { panelReach } from "../app/sidebar.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
-import { EmptyState, IconButton, Property, Scroll, usePresence } from "../ui/index.ts";
+import { EmptyState, IconButton, ListRow, Property, Scroll, usePresence } from "../ui/index.ts";
 import { attachPickUp } from "./pick-up.ts";
 import { ControlField } from "./RightPanel.tsx";
 
@@ -204,6 +206,10 @@ function Stage({ host, definition, look, live, paint, children }: StageProps) {
   );
 }
 
+/** The names the examples are shown through: the live one, and each state. */
+const LIVE_SLOT = "matter:details:live";
+const stateSlot = (index: number): string => `matter:details:state:${index}`;
+
 interface StatesProps {
   definition: DefinitionInfo;
   host: HTMLElement;
@@ -242,7 +248,7 @@ function States({ definition, ...shared }: StatesProps) {
   }, []);
   return (
     <div ref={grid} className="m-examples">
-      {room > 0 && definition.states.map((state, index) => <State key={state.label} {...shared} definition={definition} label={state.label} slot={`matter:details:state:${index}`} room={room} />)}
+      {room > 0 && definition.states.map((state, index) => <State key={state.label} {...shared} definition={definition} label={state.label} slot={stateSlot(index)} room={room} />)}
     </div>
   );
 }
@@ -284,6 +290,37 @@ function PropRow({ prop }: { prop: Prop }) {
       )}
       {prop.about && <dd className="m-prop-about">{prop.about}</dd>}
     </div>
+  );
+}
+
+/**
+ * What a component is made of: one row for each kind of the project's components it draws itself, with what each of
+ * that kind says. A press goes to that component's details. It is read from the live example, and from the first
+ * state when there is no live one, so it is whatever the component draws right now. With none, there is no section.
+ */
+function MadeOf({ definition, host }: { definition: DefinitionInfo; host: HTMLElement }) {
+  // Read again whenever what the project drew changes.
+  useStore((state) => state.drawn);
+  const example = host.querySelector(`:scope > [slot="${definition.live ? LIVE_SLOT : stateSlot(0)}"]`);
+  const runtime = getRuntime();
+  const parts = example instanceof HTMLElement && typeof runtime?.parts === "function" ? runtime.parts(example, undefined, true) : [];
+  const kinds = madeOf(parts);
+  if (kinds.length === 0) return null;
+  return (
+    <section className="m-details-section" aria-label="Made of">
+      <h2 className="m-details-heading">Made of</h2>
+      <div role="list">
+        {kinds.map((kind) => {
+          const first = parts.find((part) => part.component === kind.component);
+          const direction = first && partDirection(first);
+          return (
+            <ListRow key={kind.component} locked icon={direction === undefined ? Diamond : direction === "row" ? Columns2 : Rows2} note={kind.says.join(", ") || undefined} onClick={() => openDetails(kind.component)}>
+              {first ? partName(first) : kind.component}
+            </ListRow>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -345,7 +382,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
       <Scroll className="m-details-body" data-drawn={drawn}>
         {definition.live && (
           <Stage host={host} definition={definition} look={look} live paint={paint}>
-            <Example host={host} definition={definition} state={undefined} slot="matter:details:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
+            <Example host={host} definition={definition} state={undefined} slot={LIVE_SLOT} values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
           </Stage>
         )}
         {definition.about && <p className="m-details-about">{definition.about}</p>}
@@ -364,6 +401,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
             <States definition={definition} host={host} page={page} theme={theme} onDrawn={onDrawn} />
           </section>
         )}
+        <MadeOf definition={definition} host={host} />
         {props.length > 0 && (
           <section className="m-details-section" aria-label="Props">
             <h2 className="m-details-heading">Props</h2>

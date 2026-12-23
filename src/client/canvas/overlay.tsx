@@ -1,14 +1,17 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock } from "lucide-react";
 import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
 import { DEFAULTS, endItem, isBox, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
 import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
+import type { Part } from "../../shared/bridge.ts";
+import { partAt } from "../../shared/parts.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 import { childrenOf, isHeld } from "../../shared/tree.ts";
 import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor } from "../app/layout.ts";
+import { partName, partsOf, selectedPart } from "../app/parts.ts";
 import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
@@ -224,6 +227,24 @@ function gapStyle(camera: Camera, gap: GapGuide) {
   return gap.axis === "x" ? { left: from, width: length, top: gap.at * camera.z + camera.y } : { top: from, height: length, left: gap.at * camera.z + camera.x };
 }
 
+/** How much of the window a name tag needs over what it names. With less, it goes inside the corner. */
+const TAG_ROOM = 20;
+
+/** A part of a component: the purple line of what is only looked at, and its name on the corner. The one selected has a lock before its name. */
+function PartMark({ look, part, camera }: { look: "part" | "over"; part: Part; camera: Camera }) {
+  if (!part.box) return null;
+  const rect = rectToScreen(camera, part.box);
+  return (
+    <>
+      <span className="m-outline" data-look={look} style={boxStyle(rect)} />
+      <span className="m-drop-name" data-look={look} data-inside={rect.y < TAG_ROOM || undefined} style={{ left: rect.x, top: rect.y }}>
+        {look === "part" && <Lock size={10} strokeWidth={2} aria-hidden="true" />}
+        {partName(part)}
+      </span>
+    </>
+  );
+}
+
 /** Everything drawn over the canvas in screen space: the selection, its grips, and whatever a drag is drawing. */
 export function Overlay() {
   const items = useStore((state) => state.items);
@@ -239,7 +260,11 @@ export function Overlay() {
   const layout = useStore(layoutFor);
   // While an edge between two things is dragged, the line is around the one being sized, and what is selected shows nothing of its own.
   const sizing = useSizeDrag() !== null;
+  const part = useStore((state) => state.part);
+  const overPart = useStore((state) => state.overPart);
   useStore((state) => state.measured);
+  // The parts are read from what the project drew, so they are read again when that changes.
+  useStore((state) => state.drawn);
 
   const find = boxFinder(items);
   const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
@@ -250,7 +275,11 @@ export function Overlay() {
   const group = union(rects);
   // While something would take what is dragged, the grips, the size and the name tag give way to the marks that show where it goes.
   const taking = overlay.taking;
-  const quiet = editing !== null || tool !== "select";
+  // A part of a component is looked at and never changed: the component around it has a dashed purple line, and nothing to drag.
+  const looking = placing || sizing ? undefined : selectedPart({ selection, part });
+  const looked = looking ? partAt(partsOf(looking.item), looking.path) : undefined;
+  const pointedPart = overPart && !placing && !dragging && !(looking?.item === overPart.item && looking.path.length === overPart.path.length && looking.path.every((index, level) => index === overPart.path[level])) ? partAt(partsOf(overPart.item), overPart.path) : undefined;
+  const quiet = editing !== null || tool !== "select" || looking !== undefined;
   const handles = quiet || taking ? [] : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
   // A size is worth reading on things that are sized by hand: not on a note, a shape or a line of text.
@@ -274,7 +303,7 @@ export function Overlay() {
   // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
   const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
   // One container chosen on its own shows what it lays out: a dashed line around each thing straight in it, which shows its gap and its padding too.
-  const laid = chosen.length === 1 && selection.length === 1 && !dragging && !taking && isContainer(chosen[0], layout) ? childrenOf(items, (chosen[0] as BoxItem).id).filter((item) => hasPlace(item, measure)) : [];
+  const laid = chosen.length === 1 && selection.length === 1 && !dragging && !taking && !looking && isContainer(chosen[0], layout) ? childrenOf(items, (chosen[0] as BoxItem).id).filter((item) => hasPlace(item, measure)) : [];
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
@@ -285,8 +314,10 @@ export function Overlay() {
         <span key={item.id} className="m-outline" data-part="held" style={boxStyle(screenBox(item))} />
       ))}
       {rects.map((rect, index) => (
-        <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} style={boxStyle(rect)} />
+        <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} data-look={looking ? "around" : undefined} style={boxStyle(rect)} />
       ))}
+      {pointedPart && <PartMark look="over" part={pointedPart} camera={camera} />}
+      {looked && <PartMark look="part" part={looked} camera={camera} />}
       {group && chosen.length > 1 && <span className="m-outline" style={boxStyle(group)} />}
       {pointed && <span className="m-outline" data-pointed="true" data-kind={pointed.type} style={boxStyle(screenBox(pointed))} />}
       {targets.map((target) => (

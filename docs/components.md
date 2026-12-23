@@ -568,6 +568,44 @@ Without a mouse, Tab to a picture and press Enter. The component starts in the m
 
 A drag from a tile does the same without opening the details: the component in its tile follows the pointer, drawn as it will be on the board, and goes down where you let go.
 
+## Parts: looking inside a component
+
+A component on a board is one thing, and Matter still shows what it is built from. Select it and double click, and the selection goes to the **part** under the pointer: another of your components that this one draws, such as the Cards in a Job List, and then the Button in a Card. The same parts are under the component in the Layers list, and each component's details have a **Made of** list of them. A part is read and never changed, since it is set in your code. There is nothing to set up.
+
+**What counts as a part.** A component that has a definition, drawn anywhere inside the component on the board. Everything else is passed over, and what it draws moves up a level: plain elements, helpers with no definition, links and context providers. A component in `memo` or `forwardRef` counts as itself.
+
+**How Matter tells which component is which.** By the component itself, not by its name. Matter learns each definition's component from what its `render` and its `states` return: the first of your components in there, looking past plain elements and providers that hold one thing.
+
+```tsx
+{ name: "Button", render: (values) => <Button {...values} /> }             // Button
+{ name: "Card", render: () => <div className="p-4"><Card title="Hi" /></div> }  // Card
+```
+
+Three things follow:
+
+- A definition whose `render` returns only plain elements has no component to learn, so it is never found as a part. Give what it draws a component of its own.
+- When two definitions show the same component (a "Primary Button" and a "Button", both `<Button>`), its parts are named after the first of them, unless one is named after the component.
+- To learn this before anything is on a board, Matter calls each `render` once, off screen, with its controls as they start. A `render` should have no side effects, as in any React code.
+
+**What a part shows.** Its definition's name, and what it says: the first words it draws, or else its placeholder, `aria-label` or `alt`. The right panel lists the props it was given, as plain text:
+
+| A prop that is | Reads |
+|---|---|
+| Words or a number | As they are |
+| One of the options of that component's select control | As words: `secondary` reads "Secondary" |
+| `true` or `false` | "On", "Off" |
+| `children` that are words | Named "Text" |
+| `children` or any other prop that holds components | Their names: "Badge, Button". For `children` the row is named "Main" |
+| A list | Its first words, up to five, or else "40 items" |
+| An object | Its `label`, `title` or `name`, when it has one |
+| A function, `style`, `className`, `ref`, `key`, or nothing | Left out |
+
+**What is not a part.** Only what is drawn: a closed menu or dialog has no parts until it opens. A component you put into another on the board is an item of the board, not a part: it stays blue, and you edit it as always.
+
+**A long list.** Many rows of one component are each a part, with its own words. Layers shows the first five of a run and then one row for the rest.
+
+**Nothing is saved.** Parts are read from the page as React draws it and are never written to the board file. Matter reads them from React's own records of what it drew, which are not a public API. If a later React moves them, components show no parts and everything else works as before.
+
 ## Types, if you want them
 
 The objects above are all Matter needs. If you would like your editor to check them and Matter is installed in your project, it exports helpers:
@@ -607,9 +645,9 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **A frame is not a real screen.** A component inside a phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
 - **Menus, dialogs and toasts stay in the screen when you use it.** In Interact, each screen (a frame that is a page) is run in a document of its own, the size of its device. What your components put over the page (a portal to `<body>`, `showModal`, a popover, `position: fixed`, `100vw`) stays inside the screen, is scaled with the board and wears the screen's theme. Your components need no change for this. A component put straight on the board, outside a screen, still opens them over the window, not scaled, and in the board's theme. So does any component in Edit, where a click selects and opens nothing.
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
-- **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app, or select one and double click it to use just that one. `Escape` goes back. Nothing done in Interact is saved.
+- **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app. `Escape` goes back. Nothing done in Interact is saved. A double click in Edit never uses a component: it goes in to look at its [parts](#parts-looking-inside-a-component), or types its words.
 - **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
-- **Words from a text control are typed where they are drawn.** A double click on them puts a caret in them, and each keystroke is the control's value. Matter finds them by looking for text that reads exactly what the control holds, so draw the value as it is: `{label}`, not `` {`${label}!`} `` or `{label.trim()}`. When two text controls of one component hold the same words, Matter cannot tell which were drawn, and the double click opens the component for use as it does anywhere else on it.
+- **Words from a text control are typed where they are drawn.** A double click on them puts a caret in them, and each keystroke is the control's value. Matter finds them by looking for text that reads exactly what the control holds, so draw the value as it is: `{label}`, not `` {`${label}!`} `` or `{label.trim()}`. When two text controls of one component hold the same words, Matter cannot tell which were drawn, and the double click goes in to the component's parts as it does anywhere else on it.
 
 ## When something is off
 

@@ -5,11 +5,13 @@
  */
 import { Component, createContext, createElement, useContext, useEffect, useLayoutEffect, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ATTRIBUTE, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ATTRIBUTE, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type Part, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
+import type { Rect } from "../shared/geometry.ts";
 import type { TreeNode } from "../shared/tree.ts";
 import { capture } from "./capture.ts";
+import { drawnNodes, learn, noKinds, oneLine, partsUnder, type Fiber, type Kinds, type PartsHost } from "./parts.ts";
 
 interface Loaded {
   definition: Definition;
@@ -60,6 +62,7 @@ export function load(module: Record<string, unknown>, options: LoadOptions = {})
   loaded = next;
   if ("wrapper" in options) wrapper = typeof options.wrapper === "function" ? (options.wrapper as Wrapper) : undefined;
   generation += 1;
+  learnKinds([...next.values()]);
   if (next.size === 0) {
     const where = options.exportName ? `the export "${options.exportName}"` : "the file's exports";
     publish({ status: "error", message: `No component definitions were found in ${where}.`, definitions: [] });
@@ -104,7 +107,57 @@ interface LiveProps {
 function Live({ definition, values, set, slots, where, onDrawn }: LiveProps): ReactNode {
   const node = definition.render ? definition.render(values as Record<string, never>, set, slots, where) : null;
   onDrawn?.(node);
+  const id = idOf.get(definition);
+  if (id !== undefined) learn(kinds, id, node);
   return node;
+}
+
+/**
+ * Which of the project's components each definition is the one of, so a
+ * component drawn inside another can be told to be a Button or a Card (see
+ * `parts.ts`). Read again each time the definitions are.
+ */
+let kinds: Kinds = noKinds();
+const idOf = new WeakMap<Definition, string>();
+const NOTHING = (): void => {};
+
+/** Calls a definition's `render` as a component, for the component it returns, and draws nothing. */
+function Learn({ entry, into }: { entry: Loaded; into: Kinds }): ReactNode {
+  const { definition, info } = entry;
+  learn(into, info.id, definition.render?.(controlValues(info.controls) as Record<string, never>, NOTHING, {}, "tile"));
+  return null;
+}
+
+/** Tells its root it has been drawn, once. */
+function Drawn({ done }: { done: () => void }): ReactNode {
+  useEffect(done, [done]);
+  return null;
+}
+
+/**
+ * A state is the component as an element already, so it is read as it is.
+ * `render` has to be called, and may use hooks, so each is called once as a
+ * component in a root that is in no page, and nothing it returns is drawn.
+ * A `render` that cannot be called there is learned when it is first drawn.
+ */
+function learnKinds(entries: Loaded[]): void {
+  const into = noKinds();
+  kinds = into;
+  for (const { definition, info } of entries) {
+    idOf.set(definition, info.id);
+    for (const state of definition.states ?? []) learn(into, info.id, state.node);
+  }
+  const live = entries.filter((entry) => entry.definition.render);
+  if (live.length === 0) return;
+  try {
+    const root = createRoot(document.createElement("div"));
+    const done = () => void setTimeout(() => root.unmount());
+    let node: ReactNode = [...live.map((entry) => createElement(Boundary, { key: entry.info.id, onError: NOTHING }, createElement(Learn, { entry, into }))), createElement(Drawn, { key: "", done })];
+    if (wrapper) node = createElement(wrapper, { definition: undefined, theme: undefined, where: "tile" }, node);
+    root.render(createElement(Boundary, { onError: done }, node));
+  } catch {
+    // Without them a part is still found once its component has been drawn on a board or in its tile.
+  }
 }
 
 /**
@@ -131,12 +184,6 @@ const CONTENTS: CSSProperties = { display: "contents" };
  * not a public part of React, so when it cannot be read Matter falls back to
  * an element of its own around each one (`wrapped`).
  */
-interface Fiber {
-  type: unknown;
-  return: Fiber | null;
-  memoizedProps: unknown;
-}
-
 const FIBER = /^__react(Fiber|InternalInstance)\$/;
 let fiberKey: string | undefined;
 
@@ -398,6 +445,7 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
   };
 
   mounted.add(draw);
+  placed.set(element, () => props.component);
   draw();
   return {
     update(next) {
@@ -406,6 +454,7 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
     },
     unmount() {
       mounted.delete(draw);
+      placed.delete(element);
       root.unmount();
     },
   };
@@ -447,6 +496,179 @@ function drawnBy(node: TreeNode): { node: ReactNode } | { problem: string } {
   return last ? { node: last.node } : { problem: `Left out: ${entry.info.name} could not be drawn.` };
 }
 
+/** The component `mount` drew in each place, by its definition's id. */
+const placed = new WeakMap<HTMLElement, () => string>();
+const CONTAINER = /^__reactContainer\$/;
+
+/** The top of what React drew in a place, as it is now. React keeps two copies of its record and swaps them, so the one in use is asked for. */
+function topOf(place: HTMLElement): Fiber | undefined {
+  const own = place as unknown as Record<string, Fiber | undefined>;
+  const key = Object.keys(place).find((name) => CONTAINER.test(name));
+  let top = key === undefined ? undefined : own[key];
+  if (!top) {
+    const walker = document.createTreeWalker(place, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node && !top; node = walker.nextNode()) top = fiberOf(node as Element);
+    while (top?.return) top = top.return;
+  }
+  return (top?.stateNode as { current?: Fiber } | null | undefined)?.current ?? top;
+}
+
+/** The held components under each top that has been asked about, until the page next has a moment: a list of layers asks about every one in a row. */
+let heldUnder: Map<Fiber, Map<string, Fiber>> | undefined;
+
+/** The record of one held component, wherever it is under `top`. */
+function heldFiber(top: Fiber, id: string): Fiber | undefined {
+  if (!heldUnder) {
+    heldUnder = new Map();
+    queueMicrotask(() => (heldUnder = undefined));
+  }
+  let found = heldUnder.get(top);
+  if (!found) {
+    found = new Map();
+    const open: Fiber[] = [top];
+    for (let at = open.pop(); at; at = open.pop()) {
+      if (at.type === Held) found.set((at.memoizedProps as { node: TreeNode }).node.id, at);
+      if (at.sibling) open.push(at.sibling);
+      if (at.child) open.push(at.child);
+    }
+    heldUnder.set(top, found);
+  }
+  return found.get(id);
+}
+
+/** True for an element that draws no box of its own. */
+const isContents = (element: Element): boolean => getComputedStyle(element).display === "contents";
+
+/** The boxes an element shows: its own, or when it draws none, those of what is in it. */
+function boxesOf(node: Node, out: DOMRect[]): void {
+  if (node instanceof Element && !isContents(node)) out.push(node.getBoundingClientRect());
+  else if (node instanceof Element) for (const child of node.childNodes) boxesOf(child, out);
+  else if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    out.push(range.getBoundingClientRect());
+  }
+}
+
+/** The first words in something drawn, or what it says of itself with none: a placeholder, then a label or what a picture is of. */
+function saysOf(nodes: readonly Node[]): string {
+  for (const node of nodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.textContent?.trim()) return oneLine(node.textContent);
+      continue;
+    }
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const within = text.parentElement?.localName;
+      if (within !== "script" && within !== "style" && text.textContent?.trim()) return oneLine(text.textContent);
+    }
+  }
+  for (const names of [["placeholder"], ["aria-label", "alt"]]) {
+    const selector = names.map((name) => `[${name}]`).join(", ");
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      const found = node.matches(selector) ? node : node.querySelector(selector);
+      const said = found && names.map((name) => found.getAttribute(name)).find((value) => value?.trim());
+      if (said) return oneLine(said);
+    }
+  }
+  return "";
+}
+
+/** How a place is looked at: where things in it are, cut to what the lists they are in leave in sight. */
+function lookIn(place: HTMLElement, bare: boolean): PartsHost["look"] {
+  /** The room each element leaves in sight for what is in it: its own box when it cuts off what runs over, within what its own holders leave. */
+  const rooms = new Map<Element, Rect | null>();
+  const roomIn = (element: Element | null): Rect | null => {
+    if (!element || element === place || !place.contains(element)) return null;
+    const known = rooms.get(element);
+    if (known !== undefined) return known;
+    const outer = roomIn(element.parentElement);
+    const style = getComputedStyle(element);
+    let room = outer;
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      const box = element.getBoundingClientRect();
+      const own = { x: box.left, y: box.top, w: box.width, h: box.height };
+      room = outer ? cut(own, outer) : own;
+    }
+    rooms.set(element, room);
+    return room;
+  };
+  return (found) => {
+    const nodes = found.filter((node): node is Node => node instanceof Node);
+    if (bare) return { says: saysOf(nodes) };
+    const boxes: DOMRect[] = [];
+    for (const node of nodes) boxesOf(node, boxes);
+    const shown = boxes.filter((box) => box.width > 0 || box.height > 0);
+    const says = saysOf(nodes);
+    if (shown.length === 0) return { says };
+    const left = Math.min(...shown.map((box) => box.left));
+    const top = Math.min(...shown.map((box) => box.top));
+    const all = { x: left, y: top, w: Math.max(...shown.map((box) => box.right)) - left, h: Math.max(...shown.map((box) => box.bottom)) - top };
+    const room = roomIn(nodes[0]?.parentElement ?? null);
+    const box = room ? cut(all, room) : all;
+    return box.w > 0 && box.h > 0 ? { box, says } : { says };
+  };
+}
+
+/** The part of one box that is in another. */
+function cut(box: Rect, room: Rect): Rect {
+  const x = Math.max(box.x, room.x);
+  const y = Math.max(box.y, room.y);
+  return { x, y, w: Math.max(0, Math.min(box.x + box.w, room.x + room.w) - x), h: Math.max(0, Math.min(box.y + box.h, room.y + room.h) - y) };
+}
+
+/** The parts of what is drawn in a place, and with `seen`, the record React keeps of each. */
+function readParts(place: HTMLElement, held: string | undefined, bare = false, seen?: (part: Part, fiber: Fiber) => void): Part[] {
+  // Without React's own record there is no telling what drew what.
+  if (wrapped) return [];
+  try {
+    const top = topOf(place);
+    const from = top && held !== undefined ? heldFiber(top, held) : top;
+    if (!from) return [];
+    const self = held !== undefined ? (from.memoizedProps as { node: TreeNode }).node.component : placed.get(place)?.();
+    return partsUnder(from, self, {
+      kinds,
+      isHeld: (fiber) => fiber.type === Held,
+      heldName: (element) => (element.type === Held ? (loaded.get((element.props as { node: TreeNode }).node.component)?.info.name ?? "") : undefined),
+      nameFor: (id) => loaded.get(id)?.info.name,
+      look: lookIn(place, bare),
+      ...(seen ? { seen } : {}),
+    });
+  } catch {
+    // React's record is not a public part of it. When it cannot be read, a component is as closed as it was before.
+    return [];
+  }
+}
+
+/** Scroll what a part is in, and nothing outside its place, until the part is in sight. */
+function showPart(place: HTMLElement, held: string | undefined, path: readonly number[]): void {
+  const fibers = new Map<Part, Fiber>();
+  let parts = readParts(place, held, true, (part, fiber) => fibers.set(part, fiber));
+  let part: Part | undefined;
+  for (const index of path) {
+    part = parts[index];
+    if (!part) return;
+    parts = part.parts;
+  }
+  const fiber = part && fibers.get(part);
+  const first = fiber && drawnNodes(fiber).find((node): node is Node => node instanceof Node);
+  const element = first instanceof Element ? first : first?.parentElement;
+  if (!element) return;
+  for (let holder = element.parentElement; holder && holder !== place && place.contains(holder); holder = holder.parentElement) {
+    const style = getComputedStyle(holder);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const room = holder.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    // The zoom of the board is in both boxes, and not in how far a list has scrolled.
+    const zoom = holder.offsetWidth > 0 ? room.width / holder.offsetWidth : 1;
+    if (box.top < room.top) holder.scrollTop -= (room.top - box.top) / zoom;
+    else if (box.bottom > room.bottom) holder.scrollTop += Math.min(box.bottom - room.bottom, box.top - room.top) / zoom;
+    if (box.left < room.left) holder.scrollLeft -= (room.left - box.left) / zoom;
+    else if (box.right > room.right) holder.scrollLeft += Math.min(box.right - room.right, box.left - room.left) / zoom;
+  }
+}
+
 export const runtime: MatterRuntime = {
   snapshot: () => snapshot,
   subscribe(listener) {
@@ -456,6 +678,8 @@ export const runtime: MatterRuntime = {
   mount,
   mountTree,
   capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy }),
+  parts: (place, held, bare) => readParts(place, held, bare),
+  showPart,
 };
 
 // A screen run in a document of its own is the app, not a board: an empty container there is as empty as it is in the app.

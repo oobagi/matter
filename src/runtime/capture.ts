@@ -8,6 +8,7 @@
 import { Fragment, isValidElement, Profiler, StrictMode, Suspense, type ReactElement, type ReactNode } from "react";
 import type { CapturedPage, ComponentRef, PageNode, PageValue } from "../shared/page-code.ts";
 import type { TreeNode } from "../shared/tree.ts";
+import { nameOf } from "./parts.ts";
 
 export interface CaptureHost {
   /** The component an element of Matter's own stands for: one that something holds. */
@@ -29,15 +30,6 @@ type Props = Record<string, unknown>;
 function isComponent(value: unknown): boolean {
   if (typeof value === "function") return true;
   return typeof value === "object" && value !== null && "$$typeof" in value && !isValidElement(value);
-}
-
-/** What React calls a component. Empty when it has no name. */
-function nameOf(type: unknown, depth = 0): string {
-  if ((typeof type !== "function" && typeof type !== "object") || type === null || depth > 3) return "";
-  const named = type as { displayName?: unknown; name?: unknown; render?: unknown; type?: unknown };
-  if (typeof named.displayName === "string" && named.displayName) return named.displayName;
-  if (typeof named.name === "string" && named.name) return named.name;
-  return nameOf(named.render, depth + 1) || nameOf(named.type, depth + 1);
 }
 
 function keysOf(value: object): string[] {

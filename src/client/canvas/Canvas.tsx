@@ -8,6 +8,7 @@ import { toWorld } from "../../shared/geometry.ts";
 import { isPutTool } from "../app/actions.ts";
 import { footprint, paintOrder } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
+import { attachParts, redrawn } from "../app/parts.ts";
 import { withPlayed } from "../app/play.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
@@ -101,6 +102,7 @@ function Footprint() {
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
+  const board = useRef<HTMLDivElement>(null);
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const editing = useStore((state) => state.editing);
@@ -115,6 +117,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const themeName = useStore((state) => state.theme);
   const played = useStore((state) => state.played);
   const runs = useStore((state) => state.runs);
+  // A part of a component is selected or pointed at: its purple line is the only one the component shows.
+  const looking = useStore((state) => state.part !== null || state.overPart !== null);
   // What a section or frame holds goes by sizes read from the screen, so each item's theme is asked for again when one changes.
   useStore((state) => (themes.length > 0 ? state.measured : 0));
 
@@ -130,6 +134,13 @@ export function Canvas({ host }: { host: HTMLElement }) {
       detach();
     };
   }, []);
+
+  // What the project's components draw is watched, so the parts read from it are read again when it changes.
+  useEffect(() => (board.current ? attachParts(host, board.current) : undefined), [host]);
+  // Nothing is read while the board is in use, so it is read once that ends.
+  useEffect(() => {
+    if (tool !== "interact") redrawn();
+  }, [tool]);
 
   // The page is told when the board is under Interact, so a linked component can show the pointer a link does.
   useEffect(() => {
@@ -154,9 +165,9 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : details ? (panning ? "grabbing" : "look") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool}>
+    <div ref={ref} className="m-canvas" data-tool={tool} data-looking={looking || undefined}>
       <Grid />
-      <div className="m-world" style={world}>
+      <div ref={board} className="m-world" style={world}>
         {ordered.map((item) => (
           <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}

@@ -1,10 +1,11 @@
 import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { pickFrameTool, unwrapSelection, wrapSelection } from "./layout.ts";
-import { get, set, type Tool } from "./store.ts";
+import { get, selectionFellBack, set, type Tool } from "./store.ts";
 
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", r: "shape", s: "section", f: "frame", a: "arrow", i: "image" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
@@ -52,8 +53,12 @@ function viewKey(event: KeyboardEvent): boolean {
     else return false;
   } else if (event.altKey || !event.shiftKey) return false;
   else if (event.code === "Digit1") zoomToFit();
-  else if (event.code === "Digit2") zoomToSelection();
-  else return false;
+  else if (event.code === "Digit2") {
+    // To the part that is being looked at, when one is.
+    const part = selectedPartBox();
+    if (part) zoomToFit(part);
+    else zoomToSelection();
+  } else return false;
   event.preventDefault();
   return true;
 }
@@ -117,16 +122,18 @@ export function attachShortcuts(): () => void {
       if (key === "z") return handled(), event.shiftKey ? redo() : undo();
       if (key === "y") return handled(), redo();
       if (key === "a") return inUse ? undefined : (handled(), selectAll());
-      if (key === "d") return inUse ? undefined : (handled(), duplicateSelection());
+      if (key === "d") return inUse ? undefined : (handled(), partIsReadOnly() || duplicateSelection());
       if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
       return;
     }
     // Shift A wraps what is selected in a container, and with Option takes the container away again.
-    if (event.shiftKey && event.code === "KeyA") return inUse ? undefined : (handled(), event.altKey ? unwrapSelection() : wrapSelection());
+    if (event.shiftKey && event.code === "KeyA") return inUse ? undefined : (handled(), partIsReadOnly() || (event.altKey ? unwrapSelection() : wrapSelection()));
     if (event.altKey) {
+      // Option O opens what there is to know about the selected component, or about the component a selected part is one of.
+      if (event.code === "KeyO" && !event.shiftKey && !inUse) return openSelectedDetails() ? handled() : undefined;
       const to = ALIGN_KEYS[event.code];
       if (!to || inUse) return;
-      return handled(), align(to);
+      return handled(), partIsReadOnly() || align(to);
     }
 
     if (event.code === "Space") return holdSpace(event);
@@ -140,26 +147,34 @@ export function attachShortcuts(): () => void {
     switch (key) {
       case "backspace":
       case "delete":
-        return handled(), deleteSelection();
+        handled();
+        // A part is its component's to draw. And when the part that was selected has just gone away by itself, the key was meant for it: the component left selected stays.
+        if (partIsReadOnly() || selectionFellBack()) return;
+        return deleteSelection();
       case "escape":
         if (state.editing) stopEditing();
         else if (state.tool !== "select") setTool("select");
-        // Out of the selection one level at a time: to what holds it, then to the page, then to nothing.
-        else stepOutSelection();
+        // Out of the selection one level at a time: from a part to its component, to what holds it, then to the page, then to nothing.
+        else if (!stepOutOfPart()) stepOutSelection();
         return;
       case "tab":
         // Tab walks the things beside the selected one, but only while the keyboard is on the board. From a button or a field it moves on to the next control, as it does everywhere.
-        if (onBoard(event) && stepBesideSelection(event.shiftKey)) handled();
+        if (onBoard(event) && (stepBesidePart(event.shiftKey) || stepBesideSelection(event.shiftKey))) handled();
         return;
       case "enter": {
         const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
         // Shift Enter goes out to what holds the selection, and Enter on something that holds others goes in to the first of them, as in Figma.
         if (event.shiftKey) {
+          if (stepOutOfPart()) return handled();
           if (!only || !isHeld(only)) return;
           handled();
           return stepOutSelection();
         }
-        if (only?.type === "component" && stepInSelection()) return handled();
+        // On a component it goes in: to the first thing put in it, or else to the first part it draws. One with neither stays as it is: a component is used under Interact.
+        if (only?.type === "component") {
+          if ((selectedPart() === undefined && stepInSelection()) || stepIntoPart()) handled();
+          return;
+        }
         if (only && emptyImage(only.id)) {
           handled();
           chooseImage(only.id);
@@ -170,17 +185,17 @@ export function attachShortcuts(): () => void {
         return;
       }
       case "arrowleft":
-        return handled(), nudge(event.shiftKey ? -10 : -1, 0);
+        return handled(), partIsReadOnly() || nudge(event.shiftKey ? -10 : -1, 0);
       case "arrowright":
-        return handled(), nudge(event.shiftKey ? 10 : 1, 0);
+        return handled(), partIsReadOnly() || nudge(event.shiftKey ? 10 : 1, 0);
       case "arrowup":
-        return handled(), nudge(0, event.shiftKey ? -10 : -1);
+        return handled(), partIsReadOnly() || nudge(0, event.shiftKey ? -10 : -1);
       case "arrowdown":
-        return handled(), nudge(0, event.shiftKey ? 10 : 1);
+        return handled(), partIsReadOnly() || nudge(0, event.shiftKey ? 10 : 1);
       case "]":
-        return bringTo("front");
+        return void (partIsReadOnly() || bringTo("front"));
       case "[":
-        return bringTo("back");
+        return void (partIsReadOnly() || bringTo("back"));
     }
     if (tool) pick(tool);
   };
@@ -197,6 +212,8 @@ export function attachShortcuts(): () => void {
 
   const onCopy = (event: ClipboardEvent) => {
     if (get().details !== null || isTyping(event) || hasTextSelection() || componentsInUse()) return;
+    // A part is not on the board to be copied or cut from it.
+    if (partIsReadOnly()) return event.preventDefault();
     const text = copyText();
     if (!text) return;
     event.clipboardData?.setData("text/plain", text);

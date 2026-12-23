@@ -5,7 +5,7 @@
  * browser's Back button goes from one to the last.
  */
 import { setLeftTab } from "./sidebar.ts";
-import { get, set } from "./store.ts";
+import { get, set, type LeftTab } from "./store.ts";
 
 const PARAM = "component";
 
@@ -43,8 +43,24 @@ export function exampleSpan(width: number | undefined, room = FOUR_COLUMNS): 1 |
   return columns === 4 && width <= 2 * column + GAP - 2 * INSET + 0.5 ? 2 : "row";
 }
 
-/** Open a component's details over the board. It is a new step for the Back button. */
-export function openDetails(id: string): void {
+/** The tab the left panel was on when details were opened from the board, to put back when they close. */
+let tabBefore: LeftTab | null = null;
+
+/** Put the left panel back on the tab it was on before the details took it to Components. */
+function backToTab(): void {
+  if (tabBefore !== null) setLeftTab(tabBefore);
+  tabBefore = null;
+}
+
+/**
+ * Open a component's details over the board. It is a new step for the Back button. With `atTile`, the left panel
+ * goes to the Components tab, where the component's tile is, and comes back to the tab it was on when they close.
+ */
+export function openDetails(id: string, atTile = false): void {
+  if (atTile && get().leftTab !== "components") {
+    tabBefore ??= get().leftTab;
+    setLeftTab("components");
+  }
   if (id === get().details) return;
   // Whatever was on its way to the board is given up, and nothing on the board stays open under the details.
   set({ details: id, editing: null, placing: null });
@@ -55,6 +71,7 @@ export function openDetails(id: string): void {
 export function closeDetails(): void {
   if (get().details === null) return;
   set({ details: null });
+  backToTab();
   window.history.pushState(null, "", detailsHref(null, location.href));
 }
 
@@ -67,6 +84,7 @@ export function followAddress(): () => void {
     set(details === null ? { details, placing: null } : { details, editing: null, placing: null });
     // A component's details open beside its tile, which is on the Components tab.
     if (details !== null) setLeftTab("components");
+    else backToTab();
   };
   read();
   window.addEventListener("popstate", read);

@@ -1,9 +1,11 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Columns2, Info, PanelRight, Rows2, Ungroup } from "lucide-react";
 import { isBox, linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
+import type { Part } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
 import { ACROSS, ALONG, layoutControls, type Layout as LayoutComponent } from "../../shared/layout.ts";
+import { partAt, valueName, valueWords } from "../../shared/parts.ts";
 import { bodyOf } from "../../shared/pick.ts";
 import { childrenOf, isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
@@ -12,6 +14,7 @@ import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { containerValues, isContainer, layoutFor, setControl, setLayout, sizingOf, unwrapSelection } from "../app/layout.ts";
 import { slotsFor, takesComponents } from "../app/nesting.ts";
+import { openPartDetails, partName, partWhere, selectedPart, shapeOf } from "../app/parts.ts";
 import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
@@ -341,6 +344,35 @@ function ItemProperties({ item }: { item: BoxItem }) {
   }
 }
 
+/**
+ * A part of a component: what it is part of, the values it was given, and the way to its own component. All of it is
+ * read and none of it is set: a part is changed in the project's code. The values are plain words, with no box around them.
+ */
+function PartProperties({ item, path, part }: { item: string; path: readonly number[]; part: Part }) {
+  const controls = useStore((state) => state.runtime.definitions.find((candidate) => candidate.id === part.component)?.controls);
+  return (
+    <PanelSection>
+      <Property label="Part of">
+        <span className="m-property-value">{partWhere(item, path)}</span>
+      </Property>
+      {part.values.map(({ name, value }) => {
+        const control = controls?.[name];
+        const said = valueWords(value, control?.type === "select" ? control.options : []);
+        return (
+          said !== "" && (
+            <Property key={name} label={valueName(name, value)}>
+              <span className="m-property-value">{said}</span>
+            </Property>
+          )
+        );
+      })}
+      <Property label="Component">
+        <Button onClick={() => openPartDetails(part.component)}>Details</Button>
+      </Property>
+    </PanelSection>
+  );
+}
+
 /** Lining several items up with each other, and spacing three or more evenly. */
 function Arrange({ count }: { count: number }) {
   const folded = useStore((state) => state.folded);
@@ -371,6 +403,9 @@ export function RightPanel() {
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const definitions = useStore((state) => state.runtime.definitions);
+  const part = useStore((state) => state.part);
+  // A part is read from what the project drew, so it is read again when that changes.
+  useStore((state) => state.drawn);
   const picked = useMemo(() => items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id)), [items, selection]);
   // What was last selected is kept for a moment after it is let go, so the panel is seen going.
   const shown = usePresence(picked.length > 0 ? picked : null);
@@ -382,7 +417,10 @@ export function RightPanel() {
   // What something else holds is laid out by that: it has no place or size of its own to set, and nothing to line up.
   const free = chosen.filter((item) => !isHeld(item));
   const definition = only?.type === "component" ? definitions.find((candidate) => candidate.id === only.component) : undefined;
-  const title = only ? (only.type === "component" ? (definition?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
+  // With a part of the component selected, the panel is the part's: its name, and what there is to read about it.
+  const looking = only ? selectedPart({ selection, part }) : undefined;
+  const looked = looking && looking.item === only?.id ? partAt(shapeOf(looking.item), looking.path) : undefined;
+  const title = looked ? partName(looked) : only ? (only.type === "component" ? (definition?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
 
   return (
     <Panel
@@ -395,13 +433,15 @@ export function RightPanel() {
       actions={
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}
-          {definition && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
+          {definition && !looked && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
           <IconButton icon={PanelRight} label={open ? "Hide properties" : "Show properties"} tooltipSide="bottom" onClick={() => togglePanel("right")} />
         </>
       }
     >
       <Scroll>
-        {only ? (
+        {only && looking && looked ? (
+          <PartProperties item={only.id} path={looking.path} part={looked} />
+        ) : only ? (
           <>
             <ItemProperties item={only} />
             {/* A component says where its own layout goes: first, for a container. */}

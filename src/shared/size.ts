@@ -6,6 +6,7 @@
  * functions: what a side can be told, what it is told now, which control
  * values say something else, and which of two neighbors an edge sizes.
  */
+import { words } from "./words.ts";
 import type { Control } from "./definitions.ts";
 import type { SizeControl, SizedSide } from "./layout.ts";
 
@@ -163,20 +164,5 @@ export function edgeRule(before: Neighbor, after: Neighbor, side: SizedSide): { 
   return after.sizes ? { sizes: "after" } : { sizes: undefined, why: `${after.name} has no ${side} to set` };
 }
 
-/**
- * A name from code as words: `iconOnly`, `icon_only` and `icon-only` are
- * "Icon only". A run of capitals stays as it is, so `imageURL` is "Image URL".
- * Only what is shown: what is written to the board is the project's own name.
- */
-export function sizeWords(name: string): string {
-  const parts = name
-    .replaceAll(/[_\-\s]+/g, " ")
-    .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replaceAll(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-    .trim()
-    .split(" ")
-    .filter(Boolean)
-    .map((part) => (/^[A-Z0-9]{2,}$/.test(part) ? part : part.toLowerCase()));
-  const words = parts.join(" ");
-  return words === "" ? name : (words[0] as string).toUpperCase() + words.slice(1);
-}
+/** A size's name as words. See `words`. */
+export const sizeWords = words;

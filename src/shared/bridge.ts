@@ -6,6 +6,7 @@
  */
 import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
+import type { Rect } from "./geometry.ts";
 import type { LayoutConfig } from "./layout.ts";
 import type { CapturedPage, PageSource } from "./page-code.ts";
 import type { TreeNode } from "./tree.ts";
@@ -122,6 +123,33 @@ export interface RuntimeSnapshot {
   definitions: DefinitionInfo[];
 }
 
+/**
+ * A value a part was given, as it can be read: words, a number, on or off,
+ * the names of the components it was handed, or a list (the words of its
+ * first few things, and how many there are).
+ */
+export type PartValue = string | number | boolean | { components: string[] } | { items: string[]; count: number };
+
+/**
+ * One of the project's own components that a component on a board draws.
+ * A part is looked at and never changed: nothing about it is in the board's
+ * file, and it is read afresh from what the project's React drew.
+ */
+export interface Part {
+  /** The id of its definition. Only a component with a definition is a part. */
+  component: string;
+  /** What React tells it from its neighbors by, when the project gave it one. */
+  key?: string;
+  /** The first words it draws, or what it says of itself when it draws none. Empty when it says nothing. */
+  says: string;
+  /** What it was given, in the project's order. */
+  values: { name: string; value: PartValue }[];
+  /** Where it is in the window, cut to what can be seen of it. Missing when nothing of it can be. */
+  box?: Rect;
+  /** The parts it draws in turn. */
+  parts: Part[];
+}
+
 export interface MatterRuntime {
   snapshot(): RuntimeSnapshot;
   subscribe(listener: () => void): () => void;
@@ -132,6 +160,14 @@ export interface MatterRuntime {
    * `modules` are the project's modules as the page loaded them, so each component can be traced to the one that exports it.
    */
   capture(nodes: readonly TreeNode[], modules: readonly Record<string, unknown>[]): CapturedPage;
+  /**
+   * What a component is made of: the parts it draws, in order. `place` is the element `mount` or `mountTree` was given,
+   * and `held` the id of a component something there holds; without it, the component `mount` drew there.
+   * With `bare`, only what they are and what they say: where each one is, is not looked up.
+   */
+  parts(place: HTMLElement, held?: string, bare?: boolean): Part[];
+  /** Bring a part into sight inside its component, when a list it is in has scrolled it away. `path` is its place among the parts, level by level. */
+  showPart(place: HTMLElement, held: string | undefined, path: readonly number[]): void;
 }
 
 export const RUNTIME_KEY = "__matterRuntime";

@@ -96,7 +96,10 @@ export function sealHistory(): void {
 function restore(before: Snapshot | undefined): void {
   if (!before) return;
   const ids = new Set(before.items.map((item) => item.id));
-  set({ items: before.items, theme: before.theme, selection: get().selection.filter((id) => ids.has(id)), editing: null });
+  const { selection, part } = get();
+  const kept = selection.filter((id) => ids.has(id));
+  // A part that is being looked at stays selected while its component does. If the step took the part away, the selection falls back when the component draws again.
+  set({ items: before.items, theme: before.theme, selection: kept, part: kept.length === selection.length ? part : null, editing: null });
   syncHistory();
   scheduleSave();
 }

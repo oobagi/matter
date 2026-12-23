@@ -266,7 +266,7 @@ export function Sizers() {
   const runtime = useStore((state) => state.runtime);
   // Only with the Select tool, and never while something else has the pointer or the board is being used or looked at.
   const quiet = useStore(
-    (state) => state.tool !== "select" || state.placing !== null || state.editing !== null || state.details !== null || state.spaceHeld || state.dragging || state.offer !== null || state.overlay.marquee !== null || state.overlay.draft !== null || state.overlay.arrow !== null || state.overlay.taking || state.overlay.panning,
+    (state) => state.tool !== "select" || state.part !== null || state.placing !== null || state.editing !== null || state.details !== null || state.spaceHeld || state.dragging || state.offer !== null || state.overlay.marquee !== null || state.overlay.draft !== null || state.overlay.arrow !== null || state.overlay.taking || state.overlay.panning,
   );
   const measured = useStore((state) => state.measured);
   const drag = useSizeDrag();
