@@ -20,13 +20,17 @@ export function isPinnable(url: string): boolean {
  * already has them. The canvas would then show an old version for good.
  *
  * `url` is the request as the page sent it. Only a whole import statement of
- * the same path is changed, with or without a time on it.
+ * the same path is changed, with or without a time on it. `import.meta` is
+ * not one: Vite's own first line, `import.meta.hot = createHotContext("/the/file")`,
+ * names the file a hot update is sent to, and must stay as it is. With the
+ * time put on it, a page loaded after a file's first hot update would never
+ * be sent another for it.
  */
 export function pinSelfImports(code: string, url: string): string {
   const file = url.split("?")[0] ?? "";
   if (file === "" || !code.includes(file)) return code;
   const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const own = new RegExp(`(^|[;\\n])(\\s*import\\b[^\\n;"']*?)(["'])${escaped}(?:\\?t=\\d+)?\\3`, "g");
+  const own = new RegExp(`(^|[;\\n])(\\s*import\\b(?!\\s*\\.)[^\\n;"']*?)(["'])${escaped}(?:\\?t=\\d+)?\\3`, "g");
   return code.replace(own, (_whole, before: string, statement: string) => `${before}${statement}${JSON.stringify(url)}`);
 }
 

@@ -43,6 +43,14 @@ describe("pinSelfImports", () => {
     expect(pinSelfImports(code, "/src/ui/Button.tsx")).toContain(`from "/src/ui/Button.tsx";`);
   });
 
+  it("leaves the name a hot update is sent to as it is", () => {
+    const first = `import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/src/ui/Button.tsx");const a = 1;\n`;
+    const self = `import * as __vite_react_currentExports from "/src/ui/Button.tsx?t=300";\n`;
+    const pinned = pinSelfImports(first + self, "/src/ui/Button.tsx?t=100");
+    expect(pinned).toContain(`__vite__createHotContext("/src/ui/Button.tsx");`);
+    expect(pinned).toContain(`from "/src/ui/Button.tsx?t=100";`);
+  });
+
   it("leaves other imports alone", () => {
     const code = `import { cx } from "/src/ui/cx.ts?t=300";\nconst text = "/src/ui/Button.tsx?t=300";\n`;
     expect(pinSelfImports(code, "/src/ui/Button.tsx?t=100")).toBe(code);
