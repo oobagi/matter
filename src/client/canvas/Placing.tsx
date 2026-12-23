@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { InstanceHandle } from "../../shared/bridge.ts";
-import { startSize, type StartSize } from "../../shared/definitions.ts";
+import { startSize } from "../../shared/definitions.ts";
 import { reportPlacingSize } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
-import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
-import { useStore, type Placing as PlacingState } from "../app/store.ts";
+import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from "../app/sizing.ts";
+import { get, useStore, type Placing as PlacingState } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 
 const SLOT = "matter-placing";
@@ -22,11 +22,11 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
   const zoom = useStore((state) => state.camera.z);
   const theme = useStore(currentBoardTheme);
   const definition = useStore((state) => state.runtime.definitions.find((candidate) => candidate.id === placing.definition));
-  const [fills, setFills] = useState(() => knownToFill(placing.definition, placing.state));
-  const declared: StartSize = definition ? startSize(definition, placing.state) : {};
-  const width = declared.width ?? (fills ? FILL_WIDTH : undefined);
+  // Whether it has been looked at. Until it has, it is its own size; after, it is the size it will have on the board.
+  const [looked, setLooked] = useState(() => definition !== undefined && knownLook(definition, placing.state) !== undefined);
+  const size = (looked && definition && boardSize(definition, placing.state)) || {};
   const props = useMemo(
-    () => ({ component: placing.definition, ...(placing.state === undefined ? {} : { state: placing.state }), ...(placing.values ? { values: placing.values } : {}), ...(theme ? { theme } : {}) }),
+    () => ({ component: placing.definition, where: "board" as const, ...(placing.state === undefined ? {} : { state: placing.state }), ...(placing.values ? { values: placing.values } : {}), ...(theme ? { theme } : {}) }),
     [placing.definition, placing.state, placing.values, theme],
   );
   const latest = useRef(props);
@@ -34,8 +34,8 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
     latest.current = props;
   }, [props]);
 
-  // One that names no width is looked at once it has drawn, as it would be on the board: if it takes the room it is given, it gets the width it would start at there.
-  const widthKnown = useRef(declared.width !== undefined || fills !== undefined);
+  // It is looked at once it has drawn, as it would be on the board: a side it takes the room on gets the size it would start at there.
+  const lookedAtFirst = useRef(looked);
   useEffect(() => {
     const frame = box.current;
     if (!frame) return;
@@ -49,22 +49,30 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
     const stopWaiting = whenRuntime(() => {
       handle.current = getRuntime()?.mount(element, latest.current, { onChange: () => {}, onStatus: () => {} });
     });
-    let looked = widthKnown.current;
+    let seen = lookedAtFirst.current;
     const measure = () => {
-      if (!looked) {
-        const found = fillsWidth(element, frame);
-        if (found === undefined) return;
-        looked = true;
-        rememberFill(placing.definition, placing.state, found);
-        if (found) return setFills(true);
+      if (!seen) {
+        const info = get().runtime.definitions.find((candidate) => candidate.id === placing.definition);
+        const found = info && fillsBox(element, frame, startSize(info, placing.state));
+        if (!info || !found) return;
+        seen = true;
+        rememberLook(info, placing.state, found);
+        setLooked(true);
+        // It is about to take another size, and is measured again once it has.
+        const start = boardSize(info, placing.state);
+        if (start?.w !== undefined || start?.h !== undefined) return;
       }
       if (frame.offsetWidth > 0 && frame.offsetHeight > 0) reportPlacingSize({ w: frame.offsetWidth, h: frame.offsetHeight });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(frame);
+    // One with no size of its own never changes size as it draws, so what it draws is watched for as well.
+    const drew = new MutationObserver(measure);
+    drew.observe(element, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
+      drew.disconnect();
       stopWaiting();
       handle.current?.unmount();
       handle.current = undefined;
@@ -80,7 +88,7 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
 
   return (
     <div className="m-placing" data-held={placing.held} style={{ left: placing.x, top: placing.y, scale: String(zoom), "--m-zoom": zoom } as CSSProperties}>
-      <div ref={box} className="m-placing-box" style={{ width: width ?? "max-content", height: declared.height }}>
+      <div ref={box} className="m-placing-box" style={{ width: size.w ?? "max-content", height: size.h }}>
         <slot name={SLOT} />
       </div>
     </div>

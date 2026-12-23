@@ -3,13 +3,14 @@ import { TriangleAlert } from "lucide-react";
 import type { BoxItem, ComponentItem, FrameItem, ImageItem, NoteItem, SectionItem, TextItem } from "../../shared/board.ts";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
+import { startSize } from "../../shared/definitions.ts";
 import { patchItems, stopEditing } from "../app/actions.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
-import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, rememberFill } from "../app/sizing.ts";
-import { reportSize, useStore } from "../app/store.ts";
+import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from "../app/sizing.ts";
+import { get, reportSize, useStore } from "../app/store.ts";
 
 interface ViewProps<T> {
   item: T;
@@ -212,7 +213,7 @@ function ComponentView({ item, selected, editing, host, theme }: ViewProps<Compo
   const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
-  const props = useMemo(() => ({ component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}) }), [item.component, item.state, item.values, theme]);
+  const props = useMemo(() => ({ component: item.component, where: "board" as const, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}) }), [item.component, item.state, item.values, theme]);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -256,30 +257,40 @@ function ComponentView({ item, selected, editing, host, theme }: ViewProps<Compo
     if (instance.current) instance.current.className = props.theme?.class ?? "";
   }, [props]);
 
-  // One that names no width is looked at once it has drawn. If it takes whatever room it is given it has none here, so it is given some.
-  const hugs = item.w === undefined;
+  // One with a side nobody has sized is looked at once it has drawn. A side it takes the room on gets the size its definition asks for; a side it has a size of its own on is left to fit it.
+  const noWidth = item.w === undefined;
+  const noHeight = item.h === undefined;
   useEffect(() => {
     const element = instance.current;
     const frame = ref.current;
-    if (!hugs || !element || !frame) return;
+    if ((!noWidth && !noHeight) || !element || !frame) return;
     let done = false;
     const look = () => {
       if (done) return;
-      const fills = fillsWidth(element, frame);
-      if (fills === undefined) return;
-      done = true;
-      rememberFill(item.component, item.state, fills);
-      if (fills) change((list) => list.map((other) => (other.id === item.id && other.type === "component" && other.w === undefined ? { ...other, w: FILL_WIDTH } : other)), { record: false });
+      const definition = get().runtime.definitions.find((candidate) => candidate.id === item.component);
+      if (!definition) return;
+      const found = knownLook(definition, item.state) ?? fillsBox(element, frame, startSize(definition, item.state));
+      if (!found) return;
+      stop();
+      rememberLook(definition, item.state, found);
+      const { w, h } = boardSize(definition, item.state) ?? {};
+      if (!(noWidth && w !== undefined) && !(noHeight && h !== undefined)) return;
+      change((list) => list.map((other) => (other.id === item.id && other.type === "component" ? { ...other, ...(other.w === undefined && w !== undefined ? { w } : {}), ...(other.h === undefined && h !== undefined ? { h } : {}) } : other)), { record: false });
     };
-    const observer = new ResizeObserver(look);
-    observer.observe(element);
-    const frameId = requestAnimationFrame(look);
-    return () => {
+    // One with no size of its own never changes size as it draws, so what it draws is watched for as well.
+    const resized = new ResizeObserver(look);
+    const drew = new MutationObserver(look);
+    const stop = () => {
       done = true;
-      observer.disconnect();
+      resized.disconnect();
+      drew.disconnect();
       cancelAnimationFrame(frameId);
     };
-  }, [hugs, item.id, item.component, item.state, ref]);
+    resized.observe(element);
+    drew.observe(element, { childList: true, subtree: true });
+    const frameId = requestAnimationFrame(look);
+    return stop;
+  }, [noWidth, noHeight, item.id, item.component, item.state, ref]);
 
   const problem = status.kind === "ok" ? (name === undefined ? runtimeError : undefined) : status.message;
   return (

@@ -7,12 +7,17 @@
 import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
 
+/** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components panel. */
+export type Where = "board" | "details" | "tile";
+
 export interface InstanceProps {
   component: string;
   state?: string;
   values?: Record<string, unknown>;
   /** The theme it is shown in, handed on to the project's wrapper. */
   theme?: Theme;
+  /** Where it is drawn, handed on to the project's wrapper. A board, when left out. */
+  where?: Where;
 }
 
 /**

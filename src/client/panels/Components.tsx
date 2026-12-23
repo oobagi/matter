@@ -80,7 +80,7 @@ function Picture({ definition, host, page, theme }: PictureProps) {
   const [fit, setFit] = useState<Fit>();
   const slot = `matter-tile-${definition.id}`;
   const { state, width, height } = firstLook(definition);
-  const props = useMemo(() => ({ component: definition.id, ...(state === undefined ? {} : { state }), ...(theme ? { theme } : {}) }), [definition.id, state, theme]);
+  const props = useMemo(() => ({ component: definition.id, where: "tile" as const, ...(state === undefined ? {} : { state }), ...(theme ? { theme } : {}) }), [definition.id, state, theme]);
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;

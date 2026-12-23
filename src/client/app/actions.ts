@@ -1,13 +1,13 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
 import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
-import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
+import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
-import { startWidth } from "./sizing.ts";
+import { boardSize } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -123,8 +123,8 @@ export function freeSpot(size: Size, alsoTaken: readonly BoxItem[] = []): Point 
  */
 export function addComponent(definition: DefinitionInfo, point: Point, look?: { state: string | undefined; values?: Record<string, unknown> | undefined }): void {
   const state = look ? look.state : firstState(definition);
-  const w = startWidth(definition, state);
-  const h = startSize(definition, state).height;
+  // One not looked at yet goes down with no size, and gets its own once it has drawn.
+  const { w, h } = boardSize(definition, state) ?? {};
   const values = state === undefined && look?.values && Object.keys(look.values).length > 0 ? look.values : undefined;
   addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }]);
 }

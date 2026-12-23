@@ -4,7 +4,7 @@ import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
 import { align, distribute, patchItems, togglePanel } from "../app/actions.ts";
-import { startWidth } from "../app/sizing.ts";
+import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";
@@ -80,9 +80,11 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
     patch<ComponentItem>([item.id], (other) => {
       const { state: _state, w: _w, h: _h, ...rest } = other;
       const to = next === LIVE ? undefined : next;
-      // A size the last state started at goes with it; a size the person set stays.
-      const w = other.w === undefined || other.w === startWidth(definition, other.state) ? startWidth(definition, to) : other.w;
-      const h = other.h === undefined || other.h === startSize(definition, other.state).height ? startSize(definition, to).height : other.h;
+      // A size the last state started at goes with it; a size the person set stays. One not looked at yet is sized once it has drawn.
+      const from = { ...startSize(definition, other.state), ...boardSize(definition, other.state) };
+      const start = boardSize(definition, to) ?? {};
+      const w = other.w === undefined || other.w === from.w || other.w === from.width ? start.w : other.w;
+      const h = other.h === undefined || other.h === from.h || other.h === from.height ? start.h : other.h;
       return { ...rest, ...(to === undefined ? {} : { state: to }), ...(w ? { w } : {}), ...(h ? { h } : {}) };
     });
 

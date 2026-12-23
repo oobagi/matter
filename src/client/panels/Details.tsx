@@ -54,7 +54,7 @@ function Example({ host, definition, state, slot, values, theme, page, onChange,
   const [fills, setFills] = useState(() => knownToFill(definition.id, state));
   const declared = startSize(definition, state);
   const width = declared.width ?? (fills ? FILL_WIDTH : undefined);
-  const props = useMemo(() => ({ component: definition.id, ...(state === undefined ? {} : { state }), ...(values ? { values } : {}), ...(theme ? { theme } : {}) }), [definition.id, state, values, theme]);
+  const props = useMemo(() => ({ component: definition.id, where: "details" as const, ...(state === undefined ? {} : { state }), ...(values ? { values } : {}), ...(theme ? { theme } : {}) }), [definition.id, state, values, theme]);
   const latest = useRef({ props, onChange, onWidth, onDrawn });
   useLayoutEffect(() => {
     latest.current = { props, onChange, onWidth, onDrawn };

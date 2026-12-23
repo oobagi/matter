@@ -2,12 +2,23 @@
  * Helpers for writing `matter.config.ts` and component definitions with
  * types. All of them are optional: Matter reads plain objects.
  */
-import type { MatterConfig } from "./shared/config.ts";
+import type { ReactNode } from "react";
+import type { Where } from "./shared/bridge.ts";
+import type { MatterConfig, Theme } from "./shared/config.ts";
 import type { Control, Definition } from "./shared/definitions.ts";
 
 export type { MatterConfig } from "./shared/config.ts";
 export type { Control, Definition, State } from "./shared/definitions.ts";
 export type { Board, Item } from "./shared/board.ts";
+export type { Where } from "./shared/bridge.ts";
+
+/** What a wrapper is given. `D` is your own definition type, when it holds fields of your own. */
+export interface WrapperProps<D = Definition> {
+  children?: ReactNode;
+  definition: D;
+  theme: Theme | undefined;
+  where: Where;
+}
 
 export function defineConfig(config: MatterConfig): MatterConfig {
   return config;

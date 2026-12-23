@@ -8,7 +8,7 @@ import { startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { toWorld, type Camera, type Point, type Size } from "../../shared/geometry.ts";
 import { addComponent } from "./actions.ts";
 import { closeDetails } from "./details.ts";
-import { startWidth } from "./sizing.ts";
+import { boardSize } from "./sizing.ts";
 import { get, set } from "./store.ts";
 
 /** How a component goes down: in one of its states, or live with these control values. */
@@ -70,7 +70,9 @@ export function dropPlacing(canvas: Element | null | undefined, at: Point): bool
   if (!canvas || !definition) return false;
   const rect = canvas.getBoundingClientRect();
   // Put down before it has drawn, it goes by what its definition says of its size.
-  const box = size ?? { w: startWidth(definition, placing.state) ?? 240, h: startSize(definition, placing.state).height ?? 80 };
+  const start = boardSize(definition, placing.state);
+  const offered = startSize(definition, placing.state);
+  const box = size ?? { w: start?.w ?? offered.width ?? 240, h: start?.h ?? offered.height ?? 80 };
   addComponent(definition, placedAt(at, { x: rect.left, y: rect.top }, camera, box), { state: placing.state, values: placing.values });
   return true;
 }

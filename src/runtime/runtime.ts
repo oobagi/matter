@@ -5,7 +5,7 @@
  */
 import { Component, createElement, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 
@@ -14,8 +14,8 @@ interface Loaded {
   info: DefinitionInfo;
 }
 
-/** What the project's wrapper is given: the component, the definition exactly as the project exported it, and the theme. */
-type Wrapper = ComponentType<{ children?: ReactNode; definition: Definition; theme: Theme | undefined }>;
+/** What the project's wrapper is given: the component, the definition exactly as the project exported it, the theme, and where it is drawn. */
+type Wrapper = ComponentType<{ children?: ReactNode; definition: Definition; theme: Theme | undefined; where: Where }>;
 
 /**
  * The box every component is drawn in: a row as large as the item on the
@@ -125,7 +125,7 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
     else node = definition.states?.[0]?.node ?? null;
 
     node = createElement("div", { [BOX_ATTRIBUTE]: "", style: BOX_STYLE }, node);
-    if (wrapper) node = createElement(wrapper, { definition, theme: props.theme }, node);
+    if (wrapper) node = createElement(wrapper, { definition, theme: props.theme, where: props.where ?? "board" }, node);
     if (crashed) {
       crashed = false;
       attempt += 1;

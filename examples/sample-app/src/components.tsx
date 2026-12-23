@@ -55,7 +55,7 @@ export default [
     name: "Field",
     group: "Forms",
     about: "One line of text with its label above.",
-    // This app's own field, read by src/matter-wrapper.tsx: show it on the page's color.
+    // This app's own field, read by src/matter-wrapper.tsx: in its details and its tile, show it on the page's color.
     surface: "page",
     width: 320,
     controls: { label: { type: "text", value: "Email" }, placeholder: { type: "text", value: "you@example.com" } },
