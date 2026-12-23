@@ -12,6 +12,9 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  */
 export type Tool = "select" | "hand" | "interact" | "note" | "text" | "shape" | "section" | "frame" | "arrow" | "image";
 
+/** What the Frame tool makes: a screen laid out by the project's layout component, a plain frame to sketch in, or one container. */
+export type FrameKind = "screen" | "frame" | "container";
+
 /** What the left panel shows: what is on the board, the project's components, or its design tokens. */
 export type LeftTab = "layers" | "components" | "tokens";
 
@@ -48,6 +51,8 @@ export interface Placing {
   y: number;
   /** True while it is dragged from its tile: letting go puts it down. Otherwise a press on the board does. */
   held: boolean;
+  /** True for a container picked from the Frame tool, which stays on while it rides. */
+  tool?: true;
 }
 
 /** Words of a component being typed where they are drawn. */
@@ -75,8 +80,8 @@ export interface State {
   /** The board whose name is being typed in the list. */
   renaming: string | null;
   tool: Tool;
-  /** What the Shape and Arrow tools draw: the shape and the kind of line last picked. */
-  draw: { shape: ShapeKind; line: Line };
+  /** What the Shape, Arrow and Frame tools make: the shape, the kind of line and the kind of frame last picked. */
+  draw: { shape: ShapeKind; line: Line; frame: FrameKind };
   /** An arrow drawn off the side of an item and let go on empty board, and the point it was left at: what goes there is being picked. */
   offer: { arrow: string; x: number; y: number } | null;
   /** A drag is moving or sizing what is selected. */
@@ -158,7 +163,7 @@ let state: State = {
   wording: null,
   renaming: null,
   tool: "select",
-  draw: { shape: "rectangle", line: "elbow" },
+  draw: { shape: "rectangle", line: "elbow", frame: "screen" },
   offer: null,
   dragging: false,
   camera: { x: 0, y: 0, z: 1 },

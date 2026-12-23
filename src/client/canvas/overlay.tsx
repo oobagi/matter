@@ -6,8 +6,9 @@ import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
-import { isHeld } from "../../shared/tree.ts";
+import { childrenOf, isHeld } from "../../shared/tree.ts";
 import { patchItems } from "../app/actions.ts";
+import { isContainer, layoutFor } from "../app/layout.ts";
 import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
@@ -233,6 +234,7 @@ export function Overlay() {
   const hovered = useStore((state) => state.hovered);
   const dragging = useStore((state) => state.dragging);
   const offering = useStore((state) => state.offer !== null);
+  const layout = useStore(layoutFor);
   useStore((state) => state.measured);
 
   const find = boxFinder(items);
@@ -267,12 +269,17 @@ export function Overlay() {
   });
   // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
   const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
+  // One container chosen on its own shows what it lays out: a dashed line around each thing straight in it, which shows its gap and its padding too.
+  const laid = chosen.length === 1 && selection.length === 1 && !dragging && !taking && isContainer(chosen[0], layout) ? childrenOf(items, (chosen[0] as BoxItem).id).filter((item) => hasPlace(item, measure)) : [];
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
 
   return (
     <div className="m-ui m-overlay" data-taking={taking || undefined}>
+      {laid.map((item) => (
+        <span key={item.id} className="m-outline" data-part="held" style={boxStyle(screenBox(item))} />
+      ))}
       {rects.map((rect, index) => (
         <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} style={boxStyle(rect)} />
       ))}

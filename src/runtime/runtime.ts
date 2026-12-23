@@ -311,7 +311,7 @@ function markEmpties(): void {
   if (document.getElementById("matter-empties")) return;
   const style = document.createElement("style");
   style.id = "matter-empties";
-  style.textContent = `[${ITEM_ATTRIBUTE}][${EMPTY_ATTRIBUTE}]:empty, [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: 1px dashed rgb(143 143 143 / 0.8); outline-offset: -1px; }`;
+  style.textContent = `[${ITEM_ATTRIBUTE}][${EMPTY_ATTRIBUTE}]:empty, [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: calc(1px / var(--m-zoom, 1)) dashed rgb(128 128 128); outline-offset: calc(-1px / var(--m-zoom, 1)); background-image: linear-gradient(rgb(128 128 128 / 0.08) 0 0); }`;
   document.head.append(style);
 }
 

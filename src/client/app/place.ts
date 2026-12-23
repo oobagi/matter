@@ -43,12 +43,13 @@ export function placedAt(pointer: Point, origin: Point, camera: Camera, size: Si
  * window. With `held` the button is down already, as in a drag from a tile
  * or from a picture in the details, and letting go puts it down. Otherwise a
  * press does, or Enter. Details that are open stay open, out of the way,
- * until it is known whether it went down.
+ * until it is known whether it went down. `tool` says it was picked from
+ * the toolbar, whose button stays on while it rides.
  */
-export function startPlacing(definition: DefinitionInfo, look: Look, at: Point, held = false): void {
+export function startPlacing(definition: DefinitionInfo, look: Look, at: Point, held = false, tool = false): void {
   drawn = undefined;
   const values = look.state === undefined && look.values && Object.keys(look.values).length > 0 ? look.values : undefined;
-  set({ placing: { definition: definition.id, state: look.state, ...(values ? { values } : {}), x: at.x, y: at.y, held }, tool: "select", editing: null });
+  set({ placing: { definition: definition.id, state: look.state, ...(values ? { values } : {}), x: at.x, y: at.y, held, ...(tool ? { tool: true as const } : {}) }, tool: "select", editing: null });
 }
 
 /** The pointer moved, to a point of the window. */

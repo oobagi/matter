@@ -1,19 +1,21 @@
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Columns2, Info, PanelRight, Rows2, Ungroup } from "lucide-react";
 import { isBox, linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { isHeld, rootOf, slotOf } from "../../shared/tree.ts";
+import { ACROSS, ALONG, layoutControls, type Layout as LayoutComponent } from "../../shared/layout.ts";
+import { childrenOf, isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
 import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
+import { containerValues, isContainer, layoutFor, setControl, setLayout, setSizing, sizingOf, unwrapSelection } from "../app/layout.ts";
 import { slotsFor } from "../app/nesting.ts";
 import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, Select, Switch, TextField, usePresence } from "../ui/index.ts";
+import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, SegmentedControl, Select, Switch, TextField, usePresence } from "../ui/index.ts";
 
 const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", shape: "Shape", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Connector" };
 /** The value the state picker uses for a component that follows its controls. */
@@ -28,9 +30,9 @@ function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, m
   patchItems(ids, (item) => change(item as T), merge);
 }
 
-function Layout({ item }: { item: BoxItem }) {
+/** Where something loose on the board is, and how large. */
+function Place({ item }: { item: BoxItem }) {
   useStore((state) => state.measured);
-  const folded = useStore((state) => state.folded);
   const box = boundsOf(item, measure);
   const ownW = "w" in item ? item.w : undefined;
   const ownH = "h" in item ? item.h : undefined;
@@ -43,7 +45,7 @@ function Layout({ item }: { item: BoxItem }) {
       return rest as unknown as Item;
     });
   return (
-    <PanelSection title="Layout" fold={foldOf(folded, "layout")}>
+    <>
       <Property label="Position">
         <NumberField label="X" lead="X" value={item.x} onChange={set("x")} />
         <NumberField label="Y" lead="Y" value={item.y} onChange={set("y")} />
@@ -53,6 +55,68 @@ function Layout({ item }: { item: BoxItem }) {
         <NumberField label="Width" lead="W" value={autoW ? (ownW ?? Math.round(box.w)) : box.w} min={1} optional={autoW} onChange={set("w")} />
         {item.type !== "text" && <NumberField label="Height" lead="H" value={autoH ? (ownH ?? Math.round(box.h)) : box.h} min={1} optional={autoH} onChange={set("h")} />}
       </Property>
+    </>
+  );
+}
+
+function Layout({ item }: { item: BoxItem }) {
+  const folded = useStore((state) => state.folded);
+  return (
+    <PanelSection title="Layout" fold={foldOf(folded, "layout")}>
+      <Place item={item} />
+    </PanelSection>
+  );
+}
+
+const DIRECTIONS = [
+  { value: "column", label: "Column", icon: Rows2 },
+  { value: "row", label: "Row", icon: Columns2 },
+] as const;
+const SIZES = [
+  { value: "hug", label: "Hug" },
+  { value: "fill", label: "Fill" },
+] as const;
+
+/**
+ * How a container lays out what it holds, as the project's own layout
+ * component can be told: every row sets one of its props, and offers what
+ * that prop allows. Under those, how much room the thing takes where it
+ * is: its place and size when it is loose on the board, or hug or fill when
+ * something holds it. A component in a container has only that last row.
+ */
+function ComponentLayout({ item, definition, layout, sizing }: { item: ComponentItem; definition: DefinitionInfo; layout: LayoutComponent | undefined; sizing: ReturnType<typeof sizingOf> }) {
+  const folded = useStore((state) => state.folded);
+  const holds = useStore((state) => childrenOf(state.items, item.id).length > 0);
+  const container = isContainer(item, layout) ? layout : undefined;
+  const now = container ? containerValues(item, container) : {};
+  const values = controlValues(definition.controls, item.values);
+  const direction = now.direction ?? "column";
+  const own = (name: string | undefined) => {
+    const control = name === undefined ? undefined : definition.controls[name];
+    return name !== undefined && control ? <ControlField name={name} control={control} value={values[name]} onChange={(value) => setControl(item.id, name, value)} /> : null;
+  };
+  const along = ALONG.filter((place) => container?.justify?.values[place] !== undefined);
+  const across = ACROSS.filter((place) => container?.align?.values[place] !== undefined);
+  return (
+    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={container && holds ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" onClick={unwrapSelection} /> : undefined}>
+      {container?.direction && (
+        <Property label="Direction">
+          <SegmentedControl label="Direction" value={now.direction} options={DIRECTIONS} onChange={(next) => setLayout([item.id], { direction: next })} />
+        </Property>
+      )}
+      {container && along.length + across.length > 0 && (
+        <Property label="Align">
+          <AlignmentGrid label="Align" direction={direction} justify={along} align={across} value={{ ...(now.justify ? { justify: now.justify } : {}), ...(now.align ? { align: now.align } : {}) }} onChange={(next) => setLayout([item.id], next)} />
+        </Property>
+      )}
+      {container?.gap !== undefined && <Property label="Gap">{own(container.gap)}</Property>}
+      {container?.padding !== undefined && <Property label="Padding">{own(container.padding)}</Property>}
+      {!isHeld(item) && <Place item={item} />}
+      {sizing && (
+        <Property label="Size">
+          <SegmentedControl label="Size" value={sizing.fill ? "fill" : "hug"} options={SIZES} onChange={(next) => setSizing(item.id, next === "fill")} />
+        </Property>
+      )}
     </PanelSection>
   );
 }
@@ -125,9 +189,15 @@ function LinkProperty({ item }: { item: ComponentItem }) {
 
 function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
   const folded = useStore((state) => state.folded);
+  const layout = useStore(layoutFor);
   if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
   const values = controlValues(definition.controls, item.values);
-  const controls = Object.entries(definition.controls);
+  // A container, and anything that says how much room it takes in one, has its layout first. What that sets is not listed again under Controls.
+  const container = isContainer(item, layout) ? layout : undefined;
+  const sizing = sizingOf(item, layout);
+  const laidOut = container !== undefined || sizing !== undefined;
+  const shown = new Set([...(container ? layoutControls(container, definition.controls) : []), ...(sizing?.controls ?? [])]);
+  const controls = Object.entries(definition.controls).filter(([name]) => !shown.has(name));
   const states = [...(definition.live ? [{ value: LIVE, label: "Live" }] : []), ...definition.states.map((state) => ({ value: state.label, label: state.label }))];
 
   const setState = (next: string) =>
@@ -144,6 +214,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
 
   return (
     <>
+      {laidOut && <ComponentLayout item={item} definition={definition} layout={layout} sizing={sizing} />}
       {states.length > 1 && (
         <PanelSection>
           <Property label="State">
@@ -162,6 +233,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
           ))}
         </PanelSection>
       )}
+      {!laidOut && !isHeld(item) && <Layout item={item} />}
     </>
   );
 }
@@ -213,9 +285,9 @@ function ItemProperties({ item }: { item: BoxItem }) {
           <Property label="Name">
             <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
           </Property>
-          <Property label="Screen">
+          <Property label="Device">
             <Select
-              label="Screen"
+              label="Device"
               value={preset?.id ?? "custom"}
               options={options}
               onChange={(id) => {
@@ -313,7 +385,8 @@ export function RightPanel() {
         {only ? (
           <>
             <ItemProperties item={only} />
-            {!isHeld(only) && <Layout item={only} />}
+            {/* A component says where its own layout goes: first, for a container. */}
+            {only.type !== "component" && !isHeld(only) && <Layout item={only} />}
           </>
         ) : (
           free.length > 1 && <Arrange count={free.length} />

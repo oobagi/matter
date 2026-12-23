@@ -112,16 +112,16 @@ export default [
     group: "Layout",
     about: "Groups a few related things on a surface of its own.",
     width: 360,
-    controls: { title: { type: "text", value: "Maple removal" }, body: { type: "text", value: "Quote sent Tuesday. No reply yet." }, action: { type: "toggle", value: true } },
+    controls: { title: { type: "text", value: "Maple removal" }, body: { type: "text", value: "Quote sent Tuesday. No reply yet." }, action: { type: "toggle", value: true }, grow: { type: "toggle", value: false } },
     // Two places take components on a board: below the text, in place of the sample action, and along the bottom.
     slots: ["children", "footer"],
-    render: ({ title, body, action }: { title: string; body: string; action: boolean }, _set: unknown, slots: Slots) => (
-      <Card title={title} body={body} footer={slots.footer}>
+    render: ({ title, body, action, grow }: { title: string; body: string; action: boolean; grow: boolean }, _set: unknown, slots: Slots) => (
+      <Card title={title} body={body} grow={unless(grow, false)} footer={slots.footer}>
         {slots.children ?? (action && <Button kind="secondary">Follow up</Button>)}
       </Card>
     ),
     states: [{ label: "No action", width: 360, node: <Card title="Maple removal" body="Quote sent Tuesday." /> }],
-    props: { title: "string", body: "string", children: "anything below the text", footer: "actions along the bottom" },
+    props: { title: "string", body: "string", grow: "boolean", children: "anything below the text", footer: "actions along the bottom" },
   },
   {
     name: "Top Bar",

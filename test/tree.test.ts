@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoxItem, ComponentItem, FrameItem, Item } from "../src/shared/board.ts";
-import { ancestorsOf, childrenOf, deepOrder, descendantsOf, dropAt, heldTrees, indexAmong, inSlot, pageNodes, putInto, readingOrder, rootOf, slotOf, slotsOf, takeOut, topmost, withHeld, type DropWorld } from "../src/shared/tree.ts";
+import { ancestorsOf, childrenOf, deepOrder, descendantsOf, directionOf, dropAt, heldTrees, indexAmong, inSlot, pageNodes, putInto, readingOrder, rootOf, slotOf, slotsOf, takeOut, topmost, unwrap, withHeld, wrapIn, type DropWorld } from "../src/shared/tree.ts";
 
 const page: FrameItem = { id: "page", type: "frame", x: 0, y: 0, w: 400, h: 600, title: "Home", page: true };
 const held = (id: string, parent: string, more: Partial<ComponentItem> = {}): ComponentItem => ({ id, type: "component", parent, x: 0, y: 0, component: id.replace(/\d+$/, ""), ...more });
@@ -184,6 +184,142 @@ describe("where a drop goes", () => {
     const slotted: DropWorld = { order: deepOrder(items, [items[0] as BoxItem]), boxOf: (item) => ({ win: { x: 0, y: 0, w: 300, h: 100 }, a: { x: 0, y: 0, w: 80, h: 100 }, b: { x: 100, y: 0, w: 200, h: 40 } })[item.id], slotsOf: (item) => (item.id === "win" ? ["children", "side"] : undefined), inRow: () => false };
     expect(dropAt(items, { x: 90, y: 80 }, new Set(), slotted)?.place).toEqual({ parent: "win", slot: "side" });
     expect(dropAt(items, { x: 200, y: 80 }, new Set(), slotted)?.place).toEqual({ parent: "win" });
+  });
+});
+
+describe("a drop near the edge of a container", () => {
+  /** A column that holds two rows, one under the other, with no room between them. */
+  const items: Item[] = [free("outer"), held("row1", "outer"), held("a", "row1"), held("row2", "outer"), held("b", "row2")];
+  const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {
+    outer: { x: 0, y: 0, w: 300, h: 200 },
+    row1: { x: 0, y: 0, w: 300, h: 100 },
+    a: { x: 10, y: 30, w: 80, h: 40 },
+    row2: { x: 0, y: 100, w: 300, h: 100 },
+    b: { x: 10, y: 130, w: 80, h: 40 },
+  };
+  const world = (edge?: number): DropWorld => ({
+    order: deepOrder(items, [items[0] as BoxItem]),
+    boxOf: (item) => boxes[item.id],
+    slotsOf: (item) => (item.id === "a" || item.id === "b" ? undefined : ["children"]),
+    inRow: (id) => id === "a" || id === "b",
+    ...(edge === undefined ? {} : { edge }),
+  });
+
+  it("is beside the container, in what holds it", () => {
+    expect(dropAt(items, { x: 200, y: 104 }, new Set(), world(8))).toEqual({ place: { parent: "outer", before: "row2" }, line: { x: 0, y: 100, w: 300, h: 0 } });
+    expect(dropAt(items, { x: 200, y: 197 }, new Set(), world(8))?.place).toEqual({ parent: "outer" });
+  });
+
+  it("is in the container anywhere else, and everywhere when no edge is asked for", () => {
+    expect(dropAt(items, { x: 200, y: 150 }, new Set(), world(8))?.place).toEqual({ parent: "row2" });
+    expect(dropAt(items, { x: 200, y: 104 }, new Set(), world())?.place).toEqual({ parent: "row2" });
+  });
+
+  it("never takes more than a quarter of a small container at each end", () => {
+    const small: typeof boxes = { ...boxes, row2: { x: 0, y: 100, w: 300, h: 16 }, b: { x: 400, y: 400, w: 1, h: 1 } };
+    const tight: DropWorld = { ...world(8), boxOf: (item) => small[item.id] };
+    expect(dropAt(items, { x: 200, y: 108 }, new Set(), tight)?.place).toEqual({ parent: "row2", before: "b" });
+    expect(dropAt(items, { x: 200, y: 102 }, new Set(), tight)?.place).toEqual({ parent: "outer", before: "row2" });
+  });
+
+  it("is always in what a page holds, whose edges are the page's own", () => {
+    const paged: Item[] = [page, held("row1", "page"), held("a", "row1")];
+    const filled: DropWorld = { ...world(8), order: deepOrder(paged, [page]), boxOf: (item) => ({ page: { x: 0, y: 0, w: 400, h: 600 }, row1: { x: 0, y: 0, w: 400, h: 600 }, a: { x: 10, y: 10, w: 80, h: 40 } })[item.id] };
+    expect(dropAt(paged, { x: 200, y: 2 }, new Set(), filled)?.place.parent).toBe("row1");
+  });
+});
+
+describe("wrapping things in a container", () => {
+  const box = (id: string, more: Partial<ComponentItem> = {}): ComponentItem => ({ id, type: "component", x: 40, y: 60, component: "stack", ...more });
+
+  it("puts the container where the first of them was, with them in it in their order", () => {
+    const next = wrapIn(board, ["button2", "button1"], box("wrap", { values: { direction: "row" } }));
+    expect(ids(next)).toEqual(["page", "stack", "wrap", "button1", "button2", "card", "loose"]);
+    expect(next.find((item) => item.id === "wrap")).toEqual({ id: "wrap", type: "component", parent: "stack", x: 0, y: 0, component: "stack", values: { direction: "row" } });
+    expect(ids(childrenOf(next, "stack"))).toEqual(["wrap"]);
+    expect(ids(childrenOf(next, "wrap"))).toEqual(["button1", "button2"]);
+  });
+
+  it("keeps the place among the others there, and what the wrapped things hold", () => {
+    const next = wrapIn(board, ["card"], box("wrap"));
+    expect(ids(childrenOf(next, "page"))).toEqual(["stack", "wrap"]);
+    const whole = wrapIn(board, ["stack"], box("wrap"));
+    expect(ids(childrenOf(whole, "page"))).toEqual(["wrap", "card"]);
+    expect(ids(childrenOf(whole, "stack"))).toEqual(["button1", "button2"]);
+  });
+
+  it("keeps the slot they were in", () => {
+    const items = [free("card"), held("a", "card", { slot: "footer" }), held("b", "card", { slot: "footer" })];
+    const next = wrapIn(items, ["a", "b"], box("wrap"));
+    expect(next.find((item) => item.id === "wrap")).toMatchObject({ parent: "card", slot: "footer" });
+    expect(childrenOf(next, "wrap").every((child) => child.slot === undefined)).toBe(true);
+  });
+
+  it("goes on the board where it says for things on the board, which go in in the order given", () => {
+    const items = [free("a", 300, 0), free("b", 0, 0), page];
+    const next = wrapIn(items, ["b", "a"], box("wrap"));
+    expect(next.find((item) => item.id === "wrap")).toEqual({ id: "wrap", type: "component", x: 40, y: 60, component: "stack" });
+    expect(ids(childrenOf(next, "wrap"))).toEqual(["b", "a"]);
+    expect(next.find((item) => item.id === "a")).toEqual({ id: "a", type: "component", parent: "wrap", x: 0, y: 0, component: "button" });
+  });
+
+  it("refuses things in different places, and things that are not components", () => {
+    expect(wrapIn(board, ["button1", "card"], box("wrap"))).toBe(board);
+    expect(wrapIn(board, ["card", "loose"], box("wrap"))).toBe(board);
+    expect(wrapIn(board, ["page"], box("wrap"))).toBe(board);
+    expect(wrapIn(board, [], box("wrap"))).toBe(board);
+    expect(wrapIn(board, ["card"], box("stack"))).toBe(board);
+  });
+});
+
+describe("unwrapping a container", () => {
+  it("leaves what it held where it was, in order", () => {
+    const next = unwrap(board, "stack", new Map());
+    expect(ids(next)).toEqual(["page", "button1", "button2", "card", "loose"]);
+    expect(ids(childrenOf(next, "page"))).toEqual(["button1", "button2", "card"]);
+  });
+
+  it("undoes a wrap", () => {
+    const wrapped = wrapIn(board, ["button1", "button2"], { id: "wrap", type: "component", x: 0, y: 0, component: "stack" });
+    expect(unwrap(wrapped, "wrap", new Map())).toEqual(board);
+  });
+
+  it("puts what a container on the board held on the board, at the points given", () => {
+    const items = [free("wrap", 100, 100), held("a", "wrap"), held("b", "wrap"), held("c", "b")];
+    const next = unwrap(items, "wrap", new Map([["a", { x: 110, y: 110 }], ["b", { x: 110, y: 160 }]]));
+    expect(ids(next)).toEqual(["a", "b", "c"]);
+    expect(next[0]).toMatchObject({ x: 110, y: 110 });
+    expect(next[1]).toMatchObject({ x: 110, y: 160 });
+    expect("parent" in (next[0] as ComponentItem)).toBe(false);
+    expect(next[2]).toMatchObject({ parent: "b" });
+  });
+
+  it("goes back to the container's corner for one that was never seen", () => {
+    const next = unwrap([free("wrap", 100, 120), held("a", "wrap")], "wrap", new Map());
+    expect(next).toEqual([{ id: "a", type: "component", x: 100, y: 120, component: "a" }]);
+  });
+
+  it("only takes away one that holds nothing, and leaves anything but a component alone", () => {
+    expect(ids(unwrap(board, "card", new Map()))).toEqual(["page", "stack", "button1", "button2", "loose"]);
+    expect(unwrap(board, "page", new Map())).toBe(board);
+  });
+});
+
+describe("which way things sit", () => {
+  it("is across for things side by side, and down for things one under the other", () => {
+    expect(directionOf([{ x: 0, y: 0, w: 100, h: 40 }, { x: 120, y: 4, w: 100, h: 40 }])).toBe("row");
+    expect(directionOf([{ x: 0, y: 0, w: 300, h: 40 }, { x: 20, y: 60, w: 100, h: 40 }])).toBe("column");
+    expect(directionOf([{ x: 0, y: 0, w: 60, h: 400 }, { x: 60, y: 0, w: 240, h: 400 }, { x: 300, y: 0, w: 500, h: 400 }])).toBe("row");
+  });
+
+  it("is the way their middles are spread further when they overlap, or step down a diagonal", () => {
+    expect(directionOf([{ x: 0, y: 0, w: 100, h: 40 }, { x: 300, y: 50, w: 100, h: 40 }])).toBe("row");
+    expect(directionOf([{ x: 0, y: 0, w: 100, h: 100 }, { x: 20, y: 60, w: 100, h: 100 }])).toBe("column");
+  });
+
+  it("is not known for one thing, or for things all in one spot", () => {
+    expect(directionOf([{ x: 0, y: 0, w: 100, h: 40 }])).toBeUndefined();
+    expect(directionOf([{ x: 0, y: 0, w: 100, h: 40 }, { x: 0, y: 0, w: 100, h: 40 }])).toBeUndefined();
   });
 });
 

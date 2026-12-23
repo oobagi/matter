@@ -3,12 +3,13 @@ import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, Pencil,
 import type { Theme } from "../../shared/config.ts";
 import { setDraw, setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
+import { layoutFor, pickFrameTool, setFrameKind } from "../app/layout.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
-import { PANEL_REACH } from "../app/sidebar.ts";
+import { LEFT_REACH } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
-import { LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
+import { FRAME_ICONS, FRAME_OPTIONS, LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
 import { ThemeButton } from "./ThemeButton.tsx";
 
 interface ToolEntry {
@@ -34,12 +35,13 @@ const stay = () => {};
 /**
  * A tool that stands for several kinds: its button shows the kind used last, which is what a press puts down,
  * and while the tool is on the kinds are in a row over it, to pick another. The row goes when the tool does.
+ * `onPick` is for a tool that a press does more to than turn on.
  */
-function KindTool<T extends string>({ entry, on, kind, kinds, onKind }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void }) {
+function KindTool<T extends string>({ entry, on, kind, kinds, onKind, onPick }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void; onPick?: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={() => setTool(entry.tool)} />
+      <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={onPick ?? (() => setTool(entry.tool))} />
       <Popover open={on} onClose={stay} pinned anchor={button} label={entry.label} size="compact" side="top" align="center" gap={16}>
         <SegmentedControl size="large" label={entry.label} value={kind} options={kinds} onChange={onKind} />
       </Popover>
@@ -117,6 +119,9 @@ function Tools() {
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
   const draw = useStore((state) => state.draw);
+  // A project that has named its layout component can make a screen and a container as well as a frame. A container rides the pointer with the Select tool on, and its tool stays lit until it is put down.
+  const kinds = useStore((state) => layoutFor(state) !== undefined);
+  const riding = useStore((state) => state.placing?.tool === true);
 
   return (
     <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Tools">
@@ -129,7 +134,7 @@ function Tools() {
         onChange={(next) => next !== mode && setTool(next === "interact" ? "interact" : "select")}
       />
       <Separator direction="vertical" />
-      <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
+      <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select" && !riding} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
       <Separator direction="vertical" />
       {WRITING.map((entry) => (
@@ -137,9 +142,13 @@ function Tools() {
       ))}
       <KindTool entry={{ tool: "shape", icon: SHAPE_ICONS[draw.shape], label: "Shape", shortcut: "r" }} on={tool === "shape"} kind={draw.shape} kinds={SHAPE_OPTIONS} onKind={(shape) => setDraw({ shape })} />
       <KindTool entry={{ tool: "arrow", icon: LINE_ICONS[draw.line], label: "Connector", shortcut: "a" }} on={tool === "arrow"} kind={draw.line} kinds={LINE_OPTIONS} onKind={(line) => setDraw({ line })} />
-      {PLACES.map((entry) => (
-        <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
-      ))}
+      {PLACES.map((entry) =>
+        entry.tool === "frame" && kinds ? (
+          <KindTool key={entry.tool} entry={{ ...entry, icon: FRAME_ICONS[draw.frame] }} on={tool === "frame" || riding} kind={draw.frame} kinds={FRAME_OPTIONS} onKind={(kind) => setFrameKind(kind)} onPick={() => pickFrameTool()} />
+        ) : (
+          <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
+        ),
+      )}
       <Separator direction="vertical" />
       <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} onClick={undo} />
       <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} onClick={redo} />
@@ -198,7 +207,7 @@ export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
       if (room < tools.scrollWidth + GAP + view.offsetWidth) return onFit("stacked");
       const share = (room - tools.offsetWidth - 2 * GAP) / 2;
       const before = share >= view.offsetWidth ? share : room - tools.offsetWidth - view.offsetWidth - 2 * GAP;
-      onFit(EDGE + before + GAP < PANEL_REACH ? "lifted" : "wide");
+      onFit(EDGE + before + GAP < LEFT_REACH ? "lifted" : "wide");
     };
     const observer = new ResizeObserver(fit);
     for (const watched of [element, tools, view]) observer.observe(watched);

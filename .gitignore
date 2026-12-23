@@ -9,5 +9,5 @@ CLAUDE.md
 output/
 test-results/
 
-# Boards made while trying the sample app
-examples/sample-app/matter/
+# Boards made while trying the example apps
+examples/*/matter/

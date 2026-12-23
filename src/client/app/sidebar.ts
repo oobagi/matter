@@ -8,6 +8,8 @@ import { get, set, type LeftTab } from "./store.ts";
 
 /** How much of its side of the window a panel takes: its width, 264, and 12 clear on both sides of it. The stylesheet has the same numbers. */
 export const PANEL_REACH = 288;
+/** The same for the left panel, which is 300 wide: its three tabs are as wide as each other, and the longest word of theirs needs that much. */
+export const LEFT_REACH = 324;
 
 function key(what: string): string {
   return `matter:${get().info?.project ?? ""}:${what}`;

@@ -11,7 +11,7 @@ import { NO_THEME, usePaint } from "../app/page-theme.ts";
 import { startPlacing, type Look } from "../app/place.ts";
 import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
-import { PANEL_REACH } from "../app/sidebar.ts";
+import { LEFT_REACH, PANEL_REACH } from "../app/sidebar.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
@@ -405,7 +405,7 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
   const definition = runtime.definitions.find((candidate) => candidate.id === id);
   const waiting = runtime.status === "loading";
   // The selection's panel keeps its place, and the details stop short of it. A panel that is rolled up still has its header there, so the details stay put as one is.
-  const right = selected ? `max(12px, min(${PANEL_REACH}px, 100% - ${PANEL_REACH + NARROWEST}px))` : "12px";
+  const right = selected ? `max(12px, min(${PANEL_REACH}px, 100% - ${LEFT_REACH + NARROWEST}px))` : "12px";
 
   /** The component whose details have drawn, and whether any have since these opened. */
   const [readyId, setReadyId] = useState<string>();
@@ -441,7 +441,7 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
         data-shown={shown}
         data-leaving={leaving || away}
         inert={leaving || away}
-        style={{ "--m-details-left": `${PANEL_REACH}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
+        style={{ "--m-details-left": `${LEFT_REACH}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
       >
         {definition ? (
           <Page key={definition.id} definition={definition} host={host} page={page} onReady={onReady} />

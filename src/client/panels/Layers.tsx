@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Component, Image, Monitor, SquareDashed, StickyNote, Type } from "lucide-react";
+import { Columns2, Component, Image, Monitor, Rows2, SquareDashed, StickyNote, Type } from "lucide-react";
 import type { Item } from "../../shared/board.ts";
+import type { Layout } from "../../shared/layout.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
-import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, type DropTarget, type Layer } from "../app/layers.ts";
+import { containerValues, isContainer, layoutFor } from "../app/layout.ts";
+import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, type DropTarget, type Layer } from "../app/layers.ts";
 import { takesComponents } from "../app/nesting.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
@@ -11,8 +13,9 @@ import { LINE_ICONS, SHAPE_ICONS } from "./kinds.ts";
 
 const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component };
 
-/** A shape and a connector show which kind they are. */
-function iconOf(item: Item): IconType {
+/** A shape and a connector show which kind they are, and a container which way it lays out: two things one under the other, or side by side. */
+function iconOf(item: Item, layout: Layout | undefined): IconType {
+  if (isContainer(item, layout)) return containerValues(item, layout as Layout).direction === "row" ? Columns2 : Rows2;
   if (item.type === "shape") return SHAPE_ICONS[item.shape];
   if (item.type === "arrow") return LINE_ICONS[item.line ?? "straight"];
   return ICONS[item.type];
@@ -41,6 +44,7 @@ export function Layers() {
   const selection = useStore((state) => state.selection);
   const definitions = useStore((state) => state.runtime.definitions);
   const folded = useStore((state) => state.folded);
+  const layout = useStore(layoutFor);
   // What a section or a frame holds goes by sizes read from the screen, so the list is read again when one changes.
   useStore((state) => state.measured);
   const rows = layerRows(layerTree(items, measure, takesComponents), (id) => folded[layerFoldKey(id)] === true);
@@ -130,7 +134,7 @@ export function Layers() {
         <div key={item.id} className="m-row-edit" data-layer={item.id} style={{ paddingLeft: LEAD - FIELD_INSET + depth * INDENT }}>
           <TextField
             label="Name"
-            icon={iconOf(item)}
+            icon={iconOf(item, layout)}
             value={name}
             autoFocus
             onChange={(next) => {
@@ -149,7 +153,9 @@ export function Layers() {
         <ListRow
           grab
           depth={depth}
-          icon={iconOf(item)}
+          icon={iconOf(item, layout)}
+          // A container goes by the way it lays out and the name it was given.
+          note={isContainer(item, layout) ? undefined : layerWords(item, definitions)}
           selected={selection.includes(item.id)}
           {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : {})}
           onPointerDown={onPointerDown(item.id)}

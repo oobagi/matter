@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../src/client/app/items.ts";
-import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, placeInside, renameLayer, type Layer } from "../src/client/app/layers.ts";
+import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, placeInside, renameLayer, type Layer } from "../src/client/app/layers.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
+import type { DefinitionInfo } from "../src/shared/definitions.ts";
 import { contains } from "../src/shared/geometry.ts";
 
 const none = () => undefined;
@@ -84,6 +85,29 @@ describe("names", () => {
     expect(layerName({ id: "a", type: "arrow", from: "n", to: "f", label: "then\nmore" }, [], joined)).toBe("then");
     expect(layerName({ id: "s", type: "shape", shape: "diamond", x: 0, y: 0, w: 10, h: 10, text: "" })).toBe("Diamond");
     expect(layerName({ id: "s", type: "shape", shape: "diamond", x: 0, y: 0, w: 10, h: 10, text: "Sent?" })).toBe("Sent?");
+  });
+
+  it("come with the component's own words, which tell it from the others of its kind", () => {
+    const known: Pick<DefinitionInfo, "id" | "controls">[] = [
+      { id: "button", controls: { kind: { type: "select" as const, options: ["primary"], value: "primary" }, label: { type: "text" as const, value: "Send quote" } } },
+      { id: "item", controls: { note: { type: "text" as const, value: "Two lines" }, title: { type: "text" as const, value: "Inbox" } } },
+      { id: "field", controls: { placeholder: { type: "text" as const, value: "Search" }, label: { type: "text" as const, value: "" } } },
+      { id: "stack", controls: { gap: { type: "select" as const, options: ["small"], value: "small" } } },
+    ];
+    const one = (component: string, more: Record<string, unknown> = {}): Item => ({ id: "c", type: "component", x: 0, y: 0, component, ...more });
+    // The words it starts with are the words it draws.
+    expect(layerWords(one("button"), known)).toBe("Send quote");
+    expect(layerWords(one("button", { values: { label: "Call\nnow" } }), known)).toBe("Call");
+    // A label, a title or a name comes before any other text of its.
+    expect(layerWords(one("item"), known)).toBe("Inbox");
+    // With none of those holding anything, the first text that does.
+    expect(layerWords(one("field"), known)).toBe("Search");
+    expect(layerWords(one("stack"), known)).toBeUndefined();
+    expect(layerWords(one("gone"), known)).toBeUndefined();
+    // One that was given a name goes by that alone, and one in a state by the state.
+    expect(layerWords(one("button", { name: "Primary action" }), known)).toBeUndefined();
+    expect(layerWords(one("button", { state: "Disabled" }), known)).toBeUndefined();
+    expect(layerWords(note("n", 0, 0, "Words"), known)).toBeUndefined();
   });
 
   it("go by the name a thing was given", () => {

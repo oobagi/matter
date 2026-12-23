@@ -9,7 +9,7 @@
  * is the exception: the file says what holds it, and what it comes after.
  */
 import { endItem, isBox, type ArrowItem, type BoxItem, type FrameItem, type Item, type SectionItem, type ShapeKind } from "../../shared/board.ts";
-import type { DefinitionInfo } from "../../shared/definitions.ts";
+import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
 import { contains, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
 import { NEW_ITEM_GAP, placeNew } from "../../shared/placement.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
@@ -157,6 +157,27 @@ export function layerName(item: Item, definitions: readonly Pick<DefinitionInfo,
       return "Connector";
     }
   }
+}
+
+/** The text controls whose words say most about a component, the likeliest first. */
+const WORD_CONTROLS = ["label", "title", "name", "text", "heading"];
+
+/**
+ * The words a live component shows, which tell it from the others of its
+ * kind in the list: what its label, title, name or text control holds, or
+ * else the first text control of its that holds anything. Nothing, for one
+ * that was given a name, which says enough, and for one in a state, which
+ * is a fixed picture and goes by the state.
+ */
+export function layerWords(item: Item, definitions: readonly Pick<DefinitionInfo, "id" | "controls">[] = []): string | undefined {
+  if (item.type !== "component" || item.name || item.state !== undefined) return undefined;
+  const controls = definitions.find((definition) => definition.id === item.component)?.controls;
+  if (!controls) return undefined;
+  const values = controlValues(controls, item.values);
+  const words = (name: string) => (controls[name]?.type === "text" ? firstLine(String(values[name] ?? "")) : "");
+  const names = Object.keys(controls);
+  const likely = WORD_CONTROLS.flatMap((usual) => names.filter((name) => name.toLowerCase() === usual));
+  return [...likely, ...names].map(words).find((found) => found !== "");
 }
 
 /** Give a layer a name. A section or a frame is renamed itself; anything else keeps the name beside what it is, and no name takes it away again. */

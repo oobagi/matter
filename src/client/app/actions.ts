@@ -12,7 +12,7 @@ import { pointerAt } from "./pointer.ts";
 import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
 import { slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
-import { get, measure, set, toast, type Tool } from "./store.ts";
+import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
 const CLIPBOARD_KEY = "matter/items";
@@ -327,14 +327,16 @@ export function duplicateSelection(): void {
 /**
  * Move one step among its neighbors each selected thing that something
  * holds: earlier for a step up or to the left, later for one down or to the
- * right. Hands back the list it was given when nothing can move.
+ * right. A step goes along the way the neighbors run, so `across` moves
+ * only what sits in a row and a step up or down only what sits in a column.
+ * Hands back the list it was given when nothing can move.
  */
-function stepHeld(list: Item[], selection: readonly string[], later: boolean): Item[] {
+function stepHeld(list: Item[], selection: readonly string[], later: boolean, across: boolean): Item[] {
   let next = list;
   const chosen = topmost(list, selection);
   for (const id of later ? chosen.toReversed() : chosen) {
     const item = next.find((other) => other.id === id);
-    if (!item || !isHeld(item)) continue;
+    if (!item || !isHeld(item) || sitsInRow(id) !== across) continue;
     const slots = slotsFor(next.find((other) => other.id === item.parent)) ?? [];
     const siblings = inSlot(next, item.parent, slotOf(item, slots), slots);
     const at = siblings.findIndex((other) => other.id === id);
@@ -351,9 +353,9 @@ function stepHeld(list: Item[], selection: readonly string[], later: boolean): I
 export function nudge(dx: number, dy: number): void {
   const { items, selection } = get();
   if (selection.length === 0) return;
-  // What something else holds has no place to nudge: an arrow key moves it among its neighbors there.
+  // What something else holds has no place to nudge: an arrow key moves it among its neighbors there, along the way they run.
   const held = items.filter((item) => selection.includes(item.id)).every(isHeld);
-  if (held) return change((list) => stepHeld(list, selection, dx > 0 || dy > 0), { merge: "nudge" });
+  if (held) return change((list) => stepHeld(list, selection, dx > 0 || dy > 0, dx !== 0), { merge: "nudge" });
   change((list) => moveBy(list, list, new Set(selection), dx, dy), { merge: "nudge" });
 }
 

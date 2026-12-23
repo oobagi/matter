@@ -159,6 +159,8 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   grab?: boolean;
   /** What kind of thing the row is, shown before its name. */
   icon?: IconType;
+  /** A few quieter words after the name, which tell this row from others of the same name. They are cut short before the name is. */
+  note?: string | undefined;
   /** In a list with rows inside rows, how many rows this one is inside. Given, the row keeps room for the mark that folds it. */
   depth?: number;
   /** Given, the row holds other rows and folds them shut. */
@@ -168,7 +170,7 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
 }
 
 /** One row of a list: a board, a layer. The row is a button; `end` holds its other actions. */
-export function ListRow({ selected = false, end, grab = false, icon: Icon, depth, fold, className, children, ref, ...rest }: ListRowProps) {
+export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, className, children, ref, ...rest }: ListRowProps) {
   return (
     <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
       {fold ? (
@@ -181,6 +183,7 @@ export function ListRow({ selected = false, end, grab = false, icon: Icon, depth
       <button ref={ref} type="button" className="m-row-label" aria-current={selected || undefined} {...rest}>
         {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" className="m-row-icon" />}
         <span className="m-row-name">{children}</span>
+        {note && <span className="m-row-note">{note}</span>}
       </button>
       {end && <span className="m-row-end">{end}</span>}
     </div>

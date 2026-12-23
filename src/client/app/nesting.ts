@@ -12,6 +12,8 @@ import { boundsOf, everyBox, hasPlace } from "./items.ts";
 import { get, measure, sitsInRow } from "./store.ts";
 
 const PAGE_SLOTS: readonly string[] = [FIRST_SLOT];
+/** How near the end of a container, on screen, a drop still goes beside it and not into it. */
+const EDGE_REACH = 8;
 
 /**
  * The slots of something components can be put in: one with no name for a
@@ -41,12 +43,13 @@ export function heldAt(root: string, point: Point): string | undefined {
 
 /** Where `moving` would go if it were let go at a point of the board, or nothing when it would land on the board itself. */
 export function dropUnder(point: Point, moving: ReadonlySet<string>): Drop | undefined {
-  const { items } = get();
+  const { items, camera } = get();
   return dropAt(items, point, moving, {
     order: everyBox(items),
     boxOf: (item) => (hasPlace(item, measure) ? boundsOf(item, measure) : undefined),
     slotsOf: slotsFor,
     inRow: sitsInRow,
+    edge: EDGE_REACH / camera.z,
   });
 }
 

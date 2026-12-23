@@ -25,7 +25,8 @@ import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { dropUnder, heldAt } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
-import { rememberPointer } from "../app/pointer.ts";
+import { createScreen, frameKind } from "../app/layout.ts";
+import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
 import { get, measure, NO_OVERLAY, set, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
@@ -586,8 +587,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const box = fromPoints(done.start, world);
         // A drag draws it that size. A press alone puts one down at the usual size. Text is drawn only as wide as the drag: it is as tall as its words.
         const drawn = done.moved && box.w * state.camera.z > SMALLEST_DRAWN && (done.what === "text" || box.h * state.camera.z > SMALLEST_DRAWN);
-        if (drawn) createAt(done.what, box, { w: Math.round(box.w), h: Math.round(box.h) });
-        else createAt(done.what, done.start);
+        // With a layout component to make one with, the Frame tool puts down a screen.
+        const create = done.what === "frame" && frameKind() === "screen" ? createScreen : (point: Point, size?: { w: number; h: number }) => createAt(done.what, point, size);
+        if (drawn) create(box, { w: Math.round(box.w), h: Math.round(box.h) });
+        else create(done.start);
         break;
       }
       case "arrow": {
@@ -633,6 +636,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
   /** A component being placed follows the pointer wherever it goes in the window, over the panels too. Over the board, what would take it in is marked. */
   const onWindowPointerMove = (event: PointerEvent) => {
+    rememberWindowPointer({ x: event.clientX, y: event.clientY });
     const state = get();
     if (!state.placing) return;
     movePlacing({ x: event.clientX, y: event.clientY });

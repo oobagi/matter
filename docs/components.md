@@ -28,6 +28,7 @@ export default {
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
 | `dir` | Where boards and pictures are kept. Default `matter`. |
+| `layout` | The component your app lays screens out with, by name. Matter then builds screens with it. See [Naming your layout component](#naming-your-layout-component). |
 | `pages` | The folder your app keeps its pages in. An [exported page](#a-page-as-code) is written to be put there. Matter never writes into it. |
 
 Paths are relative to the config file. Package names work in `setup`.
@@ -200,6 +201,56 @@ For Matter to show where a dragged component would go, a layout component needs 
 How a child sizes itself inside a stack is a prop too. In the sample app a `Stack` has `grow`, to take the room that is left, and `fill`, to be as large as what it is in. Words on a page are a component as well: a `Text` with your type styles as its variants.
 
 **Draw the component and nothing around it.** What a held component draws is laid out by the component that holds it, exactly as in your app. A `<div className="w-full">` around the component in `render` becomes the thing that is laid out, and the component inside it no longer follows the stack. Put providers and surfaces in the [wrapper](#the-wrapper).
+
+### Naming your layout component
+
+Tell Matter which component that is, and it can do the work of laying out for you:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  layout: "Stack",
+};
+```
+
+The name is a definition's `name` or its id. The definition has to be live and list `slots`. Then:
+
+- The Frame tool makes a **screen**: a frame that is a page, with one of these in it, filling it. A plain frame, and the component on its own, are one press away on the same button.
+- A selected one has a **Layout** section first in the right panel, with a control for each thing below. Something held by one gets a **Size** row there: Hug or Fill.
+- `Shift A` wraps the selection in one, and `Alt Shift A` unwraps it.
+- The Layers list shows which way each one runs.
+
+Matter finds the controls by their names, and only by an exact name, so it never sets the wrong prop:
+
+| | Control names it knows | Values it knows |
+|---|---|---|
+| Direction | `direction`, `dir`, `orientation`, `axis`, `flow`, or a toggle named `row`, `horizontal`, `inline`, `column` or `vertical` | `row`, `horizontal`, `x`, `across`, `inline` and `column`, `col`, `vertical`, `y`, `down`, `block` |
+| Gap | `gap`, `spacing`, `space` | whatever the control allows |
+| Padding | `padding`, `pad`, `inset` | whatever the control allows |
+| Align (across the direction) | `align`, `alignItems`, `items`, `cross` | `start`, `center`, `end`, `stretch`, and the usual other words for them (`top`, `middle`, `flex-end`, `fill`) |
+| Justify (along it) | `justify`, `justifyContent`, `distribute`, `main` | `start`, `center`, `end`, `between` (`space-between`, `apart`) |
+| Take the room left | a toggle named `grow`, `flex` or `expand` | |
+| Fill what it is in | a toggle named `fill`, `full` or `fullSize` | |
+
+Where your names differ, say so. Anything you leave out is still found by name:
+
+```ts
+layout: {
+  component: "Box",
+  direction: { control: "flow", row: "across", column: "down" },
+  gap: "room",
+  align: { control: "cross", start: "near", center: "mid", end: "far", stretch: "wide" },
+  justify: { control: "main", start: "near", center: "mid", end: "far", between: "apart" },
+  grow: "rest",
+  fill: "whole",
+},
+```
+
+What can be chosen is always what the control allows. A gap that is a select of `none`, `small`, `medium` and `large` offers those four and nothing else, and a number control is a number field. A control Matter finds nothing for has no row, and a place your component has no value for has no dot in the grid. A value Matter has no word for (a `baseline`, a `row-reverse`) is still there to choose: its control stays under Controls.
+
+Any component can say how much room it takes in a stack. Give it a toggle with the same name as the layout component's, or one of the names above, and it gets the Size row too.
+
+The second example app, [`examples/plain-app`](../examples/plain-app), names everything its own way.
 
 ### A page as code
 

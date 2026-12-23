@@ -1,3 +1,5 @@
+import type { LayoutConfig } from "./layout.ts";
+
 /** One look of the project, such as light or dark, and the class that turns it on. */
 export interface Theme {
   /** What it is called in Matter, and in board files. */
@@ -37,6 +39,14 @@ export interface MatterConfig {
    * folder. Matter never writes the file itself.
    */
   pages?: string;
+  /**
+   * The component screens are laid out with: a stack, a row, a box. Its id or
+   * its name alone, when its controls go by the usual names (`direction`,
+   * `gap`, `padding`, `align`, `justify`, `grow`, `fill`), or an object that
+   * says which control is which. With it, the Frame tool makes a screen with
+   * one of these already in it, and a selected one gets a Layout section.
+   */
+  layout?: string | LayoutConfig;
 }
 
 /** The themes of a config, with anything that is not a theme left out. Two themes cannot share a name. */

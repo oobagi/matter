@@ -13,4 +13,6 @@ export default {
   ],
   // The stylesheet that holds the design tokens, for the Tokens tab.
   tokens: "./src/tokens.css",
+  // The component screens are laid out with. Its controls go by the usual names, so its name is all there is to say.
+  layout: "Stack",
 };

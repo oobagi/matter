@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { readThemes, type MatterConfig, type Theme } from "../shared/config.ts";
+import { layoutConfig, type LayoutConfig } from "../shared/layout.ts";
 
 type Vite = typeof import("vite");
 
@@ -20,6 +21,8 @@ export interface LoadedConfig {
   themes: Theme[];
   /** The folder an exported page is written for. The project's own folder, when left out. */
   pages?: string;
+  /** What the config says of the project's layout component, when it names one. */
+  layout?: LayoutConfig;
   /** The token stylesheets: where each one is, and what Matter calls it, which is its path from the project. */
   tokens: TokenSource[];
   /** Why the config could not be used, in plain words. */
@@ -88,6 +91,8 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
   if (typeof config.wrapper === "string" && config.wrapper) loaded.wrapper = address(config.wrapper);
   if (typeof config.export === "string" && config.export) loaded.exportName = config.export;
   if (typeof config.pages === "string" && config.pages) loaded.pages = path.resolve(configDir, config.pages);
+  const layout = layoutConfig(config.layout);
+  if (layout) loaded.layout = layout;
   return loaded;
 }
 

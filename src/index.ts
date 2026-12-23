@@ -8,6 +8,7 @@ import type { MatterConfig, Theme } from "./shared/config.ts";
 import type { Control, Definition } from "./shared/definitions.ts";
 
 export type { MatterConfig } from "./shared/config.ts";
+export type { LayoutConfig } from "./shared/layout.ts";
 export type { Control, Definition, State } from "./shared/definitions.ts";
 export type { Board, Item } from "./shared/board.ts";
 export type { Where } from "./shared/bridge.ts";

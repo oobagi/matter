@@ -5,7 +5,7 @@ import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
-import { PANEL_REACH } from "./sidebar.ts";
+import { LEFT_REACH, PANEL_REACH } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
 import { get, measure, set, toast } from "./store.ts";
@@ -21,6 +21,8 @@ const history = new History<Snapshot>();
 
 /** The text the board's file holds, as far as Matter knows. */
 let savedText = "";
+/** The same board as Matter would write it. A file laid out by hand is left alone until something on the board changes. */
+let savedBoard = "";
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 /** The board from before a drag, kept until the drag ends so the whole drag is one undo step. */
 let gesture: Snapshot | undefined;
@@ -33,6 +35,11 @@ function snapshot(): Snapshot {
 function currentText(): string {
   const { name, items, theme } = get();
   return serializeBoard({ version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items });
+}
+
+function fileHolds(text: string, board = text): void {
+  savedText = text;
+  savedBoard = board;
 }
 
 function syncHistory(): void {
@@ -122,13 +129,13 @@ export async function saveNow(keepalive = false): Promise<void> {
   const { boardId } = get();
   if (!boardId) return;
   const text = currentText();
-  if (text === savedText) return;
-  const before = savedText;
-  savedText = text;
+  if (text === savedText || text === savedBoard) return;
+  const before = [savedText, savedBoard] as const;
+  fileHolds(text);
   try {
     await api.write(boardId, text, keepalive);
   } catch (error) {
-    savedText = before;
+    fileHolds(...before);
     toast(`Could not save: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
@@ -169,7 +176,7 @@ export function lastBoard(): string | undefined {
 /** The part of the canvas the panels and the toolbar leave free. */
 export function freeArea(): Rect {
   const { viewport, panels, selection } = get();
-  const left = panels.left ? PANEL_REACH : 0;
+  const left = panels.left ? LEFT_REACH : 0;
   const right = panels.right && selection.length > 0 ? PANEL_REACH : 0;
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
@@ -227,17 +234,17 @@ export async function openBoard(id: string): Promise<void> {
   const text = await api.read(id);
   const fallback = get().boards.find((board) => board.id === id)?.name ?? "Untitled";
   if (text === undefined) {
-    savedText = serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] });
+    fileHolds(serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] }));
     show(fallback, [], id);
     return;
   }
   try {
     const { board, problems } = parseBoard(text, fallback);
-    savedText = text;
+    fileHolds(text, serializeBoard(board));
     show(board.name, board.items, id, board.theme ?? null);
     if (problems.length > 0) toast(problems.length === 1 ? (problems[0] as string) : `${problems.length} things in this board's file could not be read.`);
   } catch {
-    savedText = serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] });
+    fileHolds(serializeBoard({ version: BOARD_VERSION, name: fallback, items: [] }));
     show(fallback, [], id);
     toast(`${id}.json is not valid JSON, so the board is shown empty.`);
   }
@@ -275,7 +282,7 @@ export async function renameBoard(id: string, name: string): Promise<void> {
   }
   if (open && get().boardId === id) {
     // The file moved with the name. Carry on with the same board under its new id.
-    savedText = currentText();
+    fileHolds(currentText());
     set({ boardId: renamed.id });
     const url = new URL(location.href);
     url.searchParams.set("board", renamed.id);
@@ -289,7 +296,7 @@ export async function deleteBoard(id: string): Promise<void> {
   const rest = get().boards.filter((board) => board.id !== id);
   if (id === get().boardId) {
     clearTimeout(saveTimer);
-    savedText = currentText();
+    fileHolds(currentText());
   }
   await api.remove(id);
   const boards = rest.length > 0 ? rest : [{ id: "untitled", name: "Untitled" }];
@@ -317,7 +324,7 @@ export function onServerEvent(event: ServerEvent): void {
   if (event.id !== get().boardId || event.text === savedText) return;
   try {
     const { board, problems } = parseBoard(event.text, get().name);
-    savedText = event.text;
+    fileHolds(event.text, serializeBoard(board));
     if (serializeBoard(board) === currentText()) return;
     // An edit made in the file is one more step, so it can be undone like any other.
     history.record(snapshot());

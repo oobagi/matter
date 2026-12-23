@@ -35,6 +35,8 @@
     "src",
     "test",
     "examples/sample-app/src",
-    "examples/sample-app/*.ts"
+    "examples/sample-app/*.ts",
+    "examples/plain-app/src",
+    "examples/plain-app/*.ts"
   ]
 }

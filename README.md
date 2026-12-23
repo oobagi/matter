@@ -119,7 +119,21 @@ A screen in your app is components inside components, and a board builds one the
 }
 ```
 
-Select a frame and switch **Page** on, then drag a stack into it and components into the stack. Drag inside a stack to change the order; a line shows where a thing would go. Layout is your own components all the way down: the gaps, the padding and the type styles on a page are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#components-that-hold-others).
+Name that component in `matter.config.ts` and Matter builds screens with it:
+
+```ts
+export default {
+  components: "./src/components.tsx",
+  layout: "Stack",
+};
+```
+
+- **The Frame tool makes a screen**: a page with a stack already in it, filling it. Drop a component on the screen and it lands in the stack. The same button makes a plain frame to sketch in, or a stack on its own to build with.
+- **Select a stack and a Layout section is first in the right panel**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Select something inside a stack and the same place says how much room it takes: hug, or fill.
+- **`Shift A` wraps the selection in a stack**, running the way the pieces sit. `Alt Shift A` unwraps it. `Shift A` on a plain frame turns it into a screen.
+- **Drag to place.** A line shows where a thing would go among its neighbors, in the stack it is over. Arrow keys step it along its stack. The Layers list shows which way each stack runs, and a drag there reorders and moves between stacks too.
+
+With no `layout` in the config, select a frame and switch **Page** on, then drag a stack into it and components into the stack. Layout is your own components all the way down: the gaps, the padding and the type styles on a page are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#layout-comes-from-your-components).
 
 A page is also a file of your own code. Select the page, and next to **Export** choose **Copy** or **Download**:
 
@@ -199,7 +213,7 @@ your-project/
 
 One item per line, so a diff reads well. Commit the folder or ignore it, as you like.
 
-Matter watches these files. Edit one by hand, or have an agent write one, and the open browser shows the change at once. The format is in [docs/board-format.md](docs/board-format.md).
+Matter watches these files. Edit one by hand, or have an agent write one, and the open browser shows the change at once. Opening a board never rewrites its file: one laid out by hand stays as it is until something on the board changes. The format is in [docs/board-format.md](docs/board-format.md).
 
 ## Shortcuts
 
@@ -216,7 +230,8 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Select all, delete | `Cmd A`, `Delete` |
 | Type in the selected note or text, use the selected component, or choose a file for the selected empty picture | `Enter`, or double click |
 | Type a component's words where they are | Double click the words |
-| Nudge, or step a component in a page or a stack past its neighbor | Arrow keys, with `Shift` for 10 |
+| Nudge, or step a component along the stack it is in | Arrow keys, with `Shift` for 10 |
+| Wrap the selection in a stack, unwrap a stack | `Shift A`, `Alt Shift A` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Leave a dragged component on the board, over a page or a stack | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |

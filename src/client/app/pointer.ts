@@ -16,3 +16,14 @@ export function pointerAt(): Point | null {
 export function rememberPointer(point: Point | null): void {
   at = point;
 }
+
+let inWindow: Point | null = null;
+
+/** Where the pointer last was in the window, for something picked by a key that then rides it. Null until it has moved. */
+export function windowPointer(): Point | null {
+  return inWindow;
+}
+
+export function rememberWindowPointer(point: Point): void {
+  inWindow = point;
+}

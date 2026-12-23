@@ -219,6 +219,88 @@ export function takeOut(items: Item[], places: ReadonlyMap<string, { x: number; 
 }
 
 /**
+ * Put components into a new one, `container`, which takes their place. The
+ * ones chosen must all be in the same place: held by the same thing in the
+ * same slot, where the container goes in at the first of them and they keep
+ * their order, or all on the board itself, where the container goes where it
+ * says and they go in in the order given. Hands back the list it was given
+ * when they are not, or when something chosen is not a component.
+ */
+export function wrapIn(items: Item[], ids: readonly string[], container: ComponentItem): Item[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  if (byId.has(container.id)) return items;
+  const chosen = topmost(items, ids).map((id) => byId.get(id));
+  const first = chosen[0];
+  if (first?.type !== "component") return items;
+  const same = (item: Item | undefined): item is ComponentItem => item?.type === "component" && item.parent === first.parent && (item.slot ?? FIRST_SLOT) === (first.slot ?? FIRST_SLOT);
+  if (!chosen.every(same)) return items;
+  const picked = new Set(chosen.map((item) => item.id));
+  if (first.parent === undefined) {
+    const { parent: _parent, slot: _slot, ...loose } = container;
+    return putInto(
+      [...items, loose],
+      chosen.map((item) => item.id),
+      { parent: container.id },
+    );
+  }
+  const { parent: _parent, slot: _slot, w: _w, h: _h, ...own } = container;
+  const made: ComponentItem = { ...own, x: 0, y: 0, parent: first.parent, ...(first.slot ? { slot: first.slot } : {}) };
+  const at = items.findIndex((item) => picked.has(item.id));
+  return putInto(
+    [...items.slice(0, at), made, ...items.slice(at)],
+    items.filter((item) => picked.has(item.id)).map((item) => item.id),
+    { parent: made.id },
+  );
+}
+
+/**
+ * Take a component away and leave what it held: where it was, in order,
+ * when something holds it, or on the board itself, each at the point given
+ * for it, when nothing does. Hands back the list it was given when `id` is
+ * not a component.
+ */
+export function unwrap(items: Item[], id: string, places: ReadonlyMap<string, { x: number; y: number }>): Item[] {
+  const container = items.find((item) => item.id === id);
+  if (container?.type !== "component") return items;
+  const inside = childrenOf(items, id);
+  const emptied =
+    container.parent === undefined
+      ? takeOut(items, new Map(inside.map((child) => [child.id, places.get(child.id) ?? { x: container.x, y: container.y }])))
+      : putInto(
+          items,
+          inside.map((child) => child.id),
+          { parent: container.parent, ...(container.slot ? { slot: container.slot } : {}), before: id },
+        );
+  return emptied.filter((item) => item.id !== id);
+}
+
+/**
+ * Whether boxes sit side by side or one under the other. Side by side, when
+ * each one starts where the one before it ends, going across, and they do
+ * not going down; and the other way about. When that does not settle it, as
+ * for boxes that step down a diagonal, it is the way their middles are
+ * spread further. Nothing, for fewer than two, or for boxes all in one spot.
+ */
+export function directionOf(boxes: readonly Box[]): "row" | "column" | undefined {
+  if (boxes.length < 2) return undefined;
+  const apart = (start: "x" | "y", length: "w" | "h") => {
+    const along = boxes.toSorted((a, b) => a[start] - b[start]);
+    return along.every((box, index) => index === 0 || box[start] >= (along[index - 1] as Box)[start] + (along[index - 1] as Box)[length] - 1);
+  };
+  const across = apart("x", "w");
+  const down = apart("y", "h");
+  if (across !== down) return across ? "row" : "column";
+  const spread = (start: "x" | "y", length: "w" | "h") => {
+    const middles = boxes.map((box) => box[start] + box[length] / 2);
+    return Math.max(...middles) - Math.min(...middles);
+  };
+  const wide = spread("x", "w");
+  const tall = spread("y", "h");
+  if (wide === 0 && tall === 0) return undefined;
+  return wide > tall ? "row" : "column";
+}
+
+/**
  * Back to front, for finding what is under a point: each thing on the board
  * itself, and after it everything it holds, the deepest last.
  */
@@ -285,6 +367,13 @@ export interface DropWorld {
   slotsOf(item: BoxItem): readonly string[] | undefined;
   /** True when this child sits beside its neighbors and not under them. */
   inRow(id: string): boolean;
+  /**
+   * How near the edge of a component that takes others a point is still
+   * beside it, and not in it. Without this there would be no way to drop
+   * something next to a container that sits tight against its neighbors.
+   * Left out, a point over such a component is always in it.
+   */
+  edge?: number;
 }
 
 /** Where something let go would end up. */
@@ -296,6 +385,15 @@ export interface Drop {
 
 function holds(box: Box | undefined, point: { x: number; y: number }): box is Box {
   return box !== undefined && point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h;
+}
+
+/** True when a point is within `edge` of either end of a box, along the way it and its neighbors run. Never more than a quarter of the box at each end. */
+function nearEnd(box: Box | undefined, point: { x: number; y: number }, row: boolean, edge: number): boolean {
+  if (!box) return false;
+  const length = row ? box.w : box.h;
+  const from = row ? point.x - box.x : point.y - box.y;
+  const zone = Math.min(edge, length / 4);
+  return from < zone || from > length - zone;
 }
 
 function far(box: Box, point: { x: number; y: number }): number {
@@ -315,10 +413,15 @@ export function dropAt(items: readonly Item[], point: { x: number; y: number }, 
   if (!under) return undefined;
   let holder: BoxItem | undefined = under;
   let beside: HeldItem | undefined;
+  const above = isHeld(under) ? items.find((item): item is BoxItem => item.id === under.parent && item.type !== "arrow") : undefined;
   if (!world.slotsOf(under)) {
     if (!isHeld(under)) return undefined;
     beside = under;
-    holder = items.find((item): item is BoxItem => item.id === under.parent && item.type !== "arrow");
+    holder = above;
+  } else if (isHeld(under) && above?.type === "component" && world.edge !== undefined && nearEnd(world.boxOf(under), point, world.inRow(under.id), world.edge)) {
+    // A page is left out of this: what fills a page has its edges on the page's own, and a drop there is meant for it.
+    beside = under;
+    holder = above;
   }
   const slots = holder && world.slotsOf(holder);
   if (!holder || !slots) return undefined;

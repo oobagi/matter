@@ -113,7 +113,7 @@ The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` poi
 
 **An empty picture** is an `image` with no `src`: a place kept for a picture, 360 x 240 unless it has a size. It is drawn as an empty box with a Choose image button. When a picture is put in it, the picture is shown whole, as large as fits that box and never larger than it is, and the item takes the picture's shape.
 
-**`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, a shape by its first line or its kind, and a connector by its label or by what it joins.
+**`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, a shape by its first line or its kind, and a connector by its label or by what it joins. A component without a name also shows its own words after that, in gray: what its label, title or name control holds. A name is for the list only and is left out of exported code.
 
 Text in a note, a text item, a shape or a label is plain. A line break is `\n`.
 

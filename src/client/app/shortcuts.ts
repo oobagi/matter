@@ -2,6 +2,7 @@ import { addImages, align, bringTo, chooseImage, componentInUse, copyText, delet
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
+import { pickFrameTool, unwrapSelection, wrapSelection } from "./layout.ts";
 import { get, set, type Tool } from "./store.ts";
 
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", r: "shape", s: "section", f: "frame", a: "arrow", i: "image" };
@@ -55,6 +56,12 @@ function holdSpace(event: KeyboardEvent): void {
   if (!get().spaceHeld) set({ spaceHeld: true });
 }
 
+/** Pick a tool by its key. The Frame tool makes what was last picked for it, which may be a container that rides the pointer. */
+function pick(tool: Tool): void {
+  if (tool === "frame") pickFrameTool();
+  else setTool(tool);
+}
+
 export function attachShortcuts(): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.metaKey || event.ctrlKey;
@@ -106,6 +113,8 @@ export function attachShortcuts(): () => void {
       if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
       return;
     }
+    // Shift A wraps what is selected in a container, and with Option takes the container away again.
+    if (event.shiftKey && event.code === "KeyA") return inUse ? undefined : (handled(), event.altKey ? unwrapSelection() : wrapSelection());
     if (event.altKey) {
       const to = ALIGN_KEYS[event.code];
       if (!to || inUse) return;
@@ -118,7 +127,7 @@ export function attachShortcuts(): () => void {
 
     const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
     // With the components in use, the only keys left are the ones that pick another tool.
-    if (inUse) return tool ? setTool(tool) : undefined;
+    if (inUse) return tool ? pick(tool) : undefined;
 
     switch (key) {
       case "backspace":
@@ -153,7 +162,7 @@ export function attachShortcuts(): () => void {
       case "[":
         return bringTo("back");
     }
-    if (tool) setTool(tool);
+    if (tool) pick(tool);
   };
 
   const onKeyUp = (event: KeyboardEvent) => {

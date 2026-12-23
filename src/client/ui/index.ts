@@ -1,4 +1,5 @@
 /** Matter's design system: every control in the app is one of these. */
+export { AlignmentGrid } from "./align-grid.tsx";
 export { Button, cx, EmptyState, IconButton, Kbd, Property, SegmentedControl, Separator, shortcutLabel, Swatches, Switch, Tooltip, type IconType } from "./basics.tsx";
 export { ColorField, NumberField, TextField } from "./fields.tsx";
 export { LayerContext } from "./layer.tsx";

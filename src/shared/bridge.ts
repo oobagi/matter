@@ -6,6 +6,7 @@
  */
 import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
+import type { LayoutConfig } from "./layout.ts";
 import type { CapturedPage, PageSource } from "./page-code.ts";
 import type { TreeNode } from "./tree.ts";
 
@@ -153,6 +154,8 @@ export interface ProjectInfo {
   themes: Theme[];
   /** The stylesheets that hold its design tokens, relative to the project. */
   tokens: string[];
+  /** What the config says of the project's layout component, when it names one. Which definition that is, is found in the page. */
+  layout?: LayoutConfig;
 }
 
 /** A module of the project that a component on a page may come from. */
