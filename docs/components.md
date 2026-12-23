@@ -69,7 +69,7 @@ export default [
 | `name` | What it is called in the panel. Required. |
 | `id` | What board files call it. Leave it out and it is the name in lowercase with dashes. |
 | `group` | The heading it is listed under. |
-| `about` | A sentence or two, shown when an instance is selected and at the top of the component's page in [the Library](#the-library). |
+| `about` | A sentence or two, shown when an instance is selected and in the component's [details](#component-details). |
 | `controls` | The things to play with. See below. |
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
@@ -284,34 +284,37 @@ export default function Wrapper({ children, definition }) {
 - Matter's box takes `width: 100%` and `height: 100%` of whatever is around it, and centers the component.
 - So a wrapper with one element around `children`, padded or not, needs nothing more. If it nests more elements, each one has to pass the size down (`height: 100%`, or a flex or grid parent that stretches its child), or the component cannot follow the box's height.
 
-## The Library
+## Component details
 
-Every definition gets a page of its own, where the board would be. Open it with the Library button in the Components panel, or go straight to its address:
+Click a component's tile in the Components panel and its details open in a panel beside it, with the board still in view. Or go straight to their address:
 
 ```
 http://127.0.0.1:5300/?component=button
 ```
 
-The name after `component=` is the definition's `id`. The address keeps the board you were on (`?board=inbox&component=button`), and the browser's Back and Forward buttons go from page to page.
+The name after `component=` is the definition's `id`. The address keeps the board you are on (`?board=inbox&component=button`), and the browser's Back and Forward buttons go from one component to the last.
 
-A page shows, from the definition alone:
+The details show, from the definition alone:
 
-- its `name` and `about`;
-- the live component, from `render`, with a field for each of its `controls`;
+- its `name`;
+- the live component, from `render`;
+- its `about`, and a field for each of its `controls`;
 - every one of its `states` at once, each under its `label`;
 - its `props`, name and type.
 
-There is no file behind a page and nothing to keep up to date. Save the definitions file and the open page changes with it.
+There is no file behind them and nothing to keep up to date. Save the definitions file and the open details change with it.
 
-Each component on a page is drawn the way one on a board is: by your project, through your [wrapper](#the-wrapper), on the page's own background, at the size it would start at on a board. A state too wide for one column takes two columns or the whole row, so a wide one is never squeezed. Nothing on a page is arranged, so every component on it works as it does in your app: a state that is a closed menu can be opened.
+Each component in the details is drawn the way one on a board is: by your project, through your [wrapper](#the-wrapper), on the page's own background, at the size it would start at on a board. A state too wide for one column takes two columns or the whole row, so a wide one is never squeezed. Nothing in the details is arranged, so every component there works as it does in your app: a state that is a closed menu can be opened.
 
-While the Library is open:
+While the details are open:
 
-- the tiles in the Components panel are links from page to page, and the search still narrows them;
-- the theme picker in the toolbar changes the Library and nothing else. The Library has its own theme, kept in the browser, so looking at a page in dark never changes a board;
-- the Tokens panel works as it does on a board.
+- the board stays where it was under them. Close them, with the cross, Escape, or a click beside them, and it is exactly as you left it;
+- a click on another tile shows that component, and the search still narrows the tiles;
+- the theme picker in the details changes the details and nothing else. It follows the board's theme until you pick one, and your pick is kept in the browser, so looking at a component in dark never changes a board.
 
-**Add to board** on the live component puts it on the board you came from, with its controls as you have set them. The same button under a state puts that state there. Either way you are back on the board with the new component selected, ready to move.
+**Place** at the top picks up the live component with its controls as you have set them, or the first state of a component that has no `render`. The same button under a state picks up that state. The details close and the component follows the pointer, drawn at the size it will have on the board. Click on the board and it goes down there, selected and ready to move. Escape cancels, and Enter puts it down where it is.
+
+A drag from a tile does the same without opening the details: the component follows the pointer the way its tile shows it, and goes down where you let go.
 
 ## Types, if you want them
 
@@ -333,7 +336,7 @@ component({
 
 If your app already keeps a list of component examples for a gallery page, point `components` at it. Matter reads any export that is a list of objects with a `name` and a `render` or `states`, and ignores fields it does not know. You may not need to write anything new.
 
-[The Library](#the-library) can then stand in for the gallery page itself: it gives every component a page with its own link, drawn through your wrapper, so the app can keep the list of definitions and drop the page that showed them.
+[Component details](#component-details) can then stand in for the gallery page itself: every component gets details with their own link, drawn through your wrapper, so the app can keep the list of definitions and drop the page that showed them.
 
 ## How components are drawn, and what that means
 

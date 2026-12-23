@@ -89,23 +89,25 @@ export default [
 ];
 ```
 
-Each one shows up in the Components panel as a tile with the component itself in it. Click the tile or drag it onto the board. Select the component to change its controls or switch to one of its named states.
+Each one shows up in the Components panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
 A component on the board sits in a box you can resize from its edges and corners. A component that fills its container follows the box, and one with its own size keeps it. Resizing reflows it and never scales it.
 
-### The Library
+### Component details
 
-Every component also has a page of its own, made from its definition: what it is for, the live component with its controls, every state at once with its name, and its props. Open it with the Library button in the Components panel. While it is open, the tiles go from page to page.
+Click a tile and that component's details open beside the Components panel, made from its definition: the live component, what it is for, its controls, every state at once with its name, and its props. Click another tile to look at another one. Close the details and the board is as you left it.
 
-Each page has its own link, so you can send one or bookmark it:
+**Place** at the top picks up the live component as you have set it, and the **Place** under a state picks up that state. The details close and the component follows the pointer at its real size. Click on the board to put it down there, or press Escape to cancel.
+
+Each component's details have a link, so you can send one or bookmark it:
 
 ```
 http://127.0.0.1:5300/?component=button
 ```
 
-Add to board puts the live component as you have set it, or any one state, onto the board you came from. There is nothing to keep up to date: change the definitions file and the pages change with it.
+There is nothing to keep up to date: change the definitions file and the details change with it.
 
 ### Themes and tokens
 
@@ -123,7 +125,7 @@ export default {
 };
 ```
 
-With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side. The Library has the same picker, and it is the Library's own: looking at a page in dark never changes a board.
+With **themes**, the toolbar gets a theme picker for the board, and a frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a picker of their own: looking at a component in dark never changes a board.
 
 With **tokens**, the toolbar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 

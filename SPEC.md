@@ -130,17 +130,21 @@ Nothing on the canvas can be selected as text, except in a text box.
 
 A tile in the Components panel shows the component itself: one more instance, drawn the same way, always `inert`, and shrunk with a transform to fit the tile. A panel resets every inherited property for Matter's own controls, so a tile reads the text styles a child of `<body>` would inherit and sets them again on the element around the slot (`app/page-style.ts`). A tile is drawn once it scrolls near, so a long list does not start every component at once. A component whose definition gives a width over 200 px gets a full row; that is known before anything is drawn, so no tile changes size as it loads. One too large to read when shrunk to fit is shown larger, cut off from its top left.
 
-### The Library
+### Component details
 
-The Library is a view, not a board: one component's page, shown where the canvas would be (`panels/Library.tsx`). It is made from the definitions the runtime already holds, so it has no file and no API of its own, and it changes when the definitions do. Which page is open is one field in the store and one part of the address (`?component=button`, kept beside `?board=`). Opening a page pushes a history entry, so the browser's Back button goes from page to page and back to the board (`app/library.ts`).
+A click on a tile opens that component's details in a panel beside the Components panel, over the board (`panels/Details.tsx`). The panel is as tall as what it holds and ends above the toolbar. They are not another place to be: the canvas stays mounted under them, so closing them leaves the view, the selection and everything else as it was. They are made from the definitions the runtime already holds, so they have no file and no API of their own, and they change when the definitions do. Which component is open is one field in the store and one part of the address (`?component=button`, kept beside `?board=`). Opening one pushes a history entry, so the browser's Back button goes from one component to the last and back to the board alone (`app/details.ts`). While details are open, the keys that change the board are off.
 
-Every example on a page is one more instance: an element in the page with a slot of its own, drawn by the runtime through the project's wrapper, in the Library's theme. None is `inert`: there is nothing to arrange on a page, so each takes the pointer and the keyboard as it would in the app. An example is as wide as it would start on a board, found the same way, and never wider than its place on the page.
+Every example in the details is one more instance: an element in the page with a slot of its own, drawn by the runtime through the project's wrapper. None is `inert`: there is nothing to arrange, so each takes the pointer and the keyboard as it would in the app. An example is as wide as it would start on a board, found the same way, and never wider than its place.
 
-How many columns a state takes goes by how wide it starts and how wide the columns are. One whose definition names no width is measured once it has drawn. Where each example goes depends on those sizes, so a page is shown once its examples have drawn, and nothing on it moves after that.
+How many columns a state takes goes by how wide it starts and how wide the columns are. One whose definition names no width is measured once it has drawn. Where each example goes depends on those sizes, so the details are shown once their examples have drawn, and nothing moves after that.
 
-The canvas is not mounted while a page shows. Adding from a page first goes back to the board, waits for the canvas to measure itself, and then places the new component at a free spot in view.
+Details have a theme of their own. It follows the board's until one is picked there, and the pick is kept in the browser, so looking at a component in another theme never writes to a board file. The tiles and the board keep the board's theme throughout.
 
-The Library keeps its own theme, apart from any board's, so that looking around never writes to a board file.
+### Placing
+
+Place picks a look up, the live component from the top of the details or a state from under it: the details close and one field in the store, `placing`, names the component, its state or control values, and where the pointer is (`app/place.ts`). While it is set, one more instance is drawn with its middle under the pointer, at the size it will have on the board and at the board's zoom (`canvas/Placing.tsx`). It is found the same way a board item's size is, so what goes down is what was shown. It is drawn over the board and under Matter's panels, where a press would not put it down. A press on the canvas puts it down as a new item, selected, with its middle where the pointer was. Escape, a tool, opening a board or opening details gives it up, and Enter puts it down where it is.
+
+A drag from a tile is the same thing with the button already down: it starts when the pointer has moved a few pixels, it is drawn over the panels too since it starts on one, and letting go over the canvas puts the component down. Let go anywhere else, it is given up.
 
 ### A component's box
 
