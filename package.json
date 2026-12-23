@@ -27,6 +27,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs",
     "start": "node bin/matter.js",
     "sample": "pnpm build && node bin/matter.js examples/sample-app",
     "typecheck": "tsc --noEmit",
