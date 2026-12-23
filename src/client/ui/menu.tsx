@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
-import { Kbd } from "./basics.tsx";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { Kbd, type IconType } from "./basics.tsx";
 import type { Align, Side } from "./floating.ts";
 import { Floating } from "./layer.tsx";
 
@@ -79,16 +79,24 @@ interface PopoverProps {
   label: string;
   side?: Side;
   align?: Align;
+  /** Compact is one row of choices, as tall as a bar. */
+  size?: "compact";
+  /** How far from its button it opens. */
+  gap?: number;
+  /** Pinned, it stays for as long as `open` says: a press elsewhere and Escape leave it be. */
+  pinned?: boolean;
+  /** Where its button is, said in any way, when the button can move while this is open. */
+  follow?: string;
   className?: string;
   children: ReactNode;
 }
 
 /** A box of anything that opens from a button, and closes on Escape or a press elsewhere. */
-export function Popover({ open, onClose, anchor, label, side = "top", align = "center", className, children }: PopoverProps) {
+export function Popover({ open, onClose, anchor, label, side = "top", align = "center", size, gap = 10, pinned = false, follow, className, children }: PopoverProps) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || pinned) return;
     const onPointerDown = (event: PointerEvent) => {
       const path = event.composedPath();
       if (box.current && !path.includes(box.current) && anchor.current && !path.includes(anchor.current)) onClose();
@@ -104,11 +112,11 @@ export function Popover({ open, onClose, anchor, label, side = "top", align = "c
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [open, onClose, anchor]);
+  }, [open, pinned, onClose, anchor]);
 
   if (!open) return null;
   return (
-    <Floating anchor={anchor} side={side} align={align} gap={10} className={`m-ui m-surface m-popover${className ? ` ${className}` : ""}`} role="dialog" label={label} ref={box}>
+    <Floating anchor={anchor} side={side} align={align} gap={gap} className={`m-ui m-surface m-popover${className ? ` ${className}` : ""}`} role="dialog" label={label} size={size} follow={follow} ref={box}>
       {children}
     </Floating>
   );
@@ -116,7 +124,7 @@ export function Popover({ open, onClose, anchor, label, side = "top", align = "c
 
 interface MenuItemProps {
   onSelect: () => void;
-  icon?: LucideIcon;
+  icon?: IconType;
   shortcut?: string;
   danger?: boolean;
   /** Set for a choice in a list of choices; true draws the check. */

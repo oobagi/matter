@@ -11,8 +11,10 @@
  * control holds does not open it: the words are typed where they are (see
  * `WordEditor`).
  */
-import { isBox, parentOf, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
-import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
+import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem, type Item, type Side } from "../../shared/board.ts";
+import { nearestAlong } from "../../shared/connector.ts";
+import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
+import { sideMiddle } from "../../shared/shapes.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
@@ -20,11 +22,11 @@ import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
+import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { dropUnder, heldAt } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { rememberPointer } from "../app/pointer.ts";
-import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
+import { get, measure, NO_OVERLAY, set, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
@@ -35,11 +37,8 @@ const SMALLEST_DRAWN = 24;
 const SNAP_DISTANCE = 6;
 /** What a mouse wheel that counts in lines scrolls for each line. */
 const PIXELS_PER_LINE = 16;
-/**
- * What an arrow end attaches to. Over a section or a frame, which are places to draw in, and over empty canvas,
- * it is left where it is put.
- */
-const ATTACHES: ReadonlySet<Item["type"]> = new Set(["note", "text", "image", "component"]);
+/** How near the middle of a side, on screen, an arrow end must come to be fixed to that side. */
+const SIDE_REACH = 14;
 
 type Gesture =
   | { kind: "pan"; start: Point; cameraX: number; cameraY: number }
@@ -54,14 +53,23 @@ type Gesture =
   | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean }
   /** `at` is where on the canvas it started, to tell a drag from a click. */
   | { kind: "draw"; start: Point; at: Point; what: PutType; moved: boolean }
-  | { kind: "arrow"; start: Point; from: ArrowEnd; to: ArrowEnd }
-  | { kind: "end"; id: string; end: "from" | "to"; origin: Item[] };
+  /** `offer` is true for one drawn off the side of what is selected: let go on empty board, what goes at its end is offered. */
+  | { kind: "arrow"; start: Point; from: ArrowEnd; to: ArrowEnd; offer: boolean }
+  | { kind: "end"; id: string; end: "from" | "to"; origin: Item[] }
+  /** A stretch of an elbow moved sideways: across for one that runs up and down, and up or down for one that runs across. */
+  | { kind: "bend"; id: string; axis: "x" | "y"; origin: Item[] }
+  /** The words on an arrow, moved along its line. */
+  | { kind: "label"; id: string; start: Point; origin: Item[]; moved: boolean };
 
 interface Hit {
   id?: string;
   part?: string;
   handle?: Handle;
   end?: "from" | "to";
+  /** The dot outside one side of what is selected, to draw an arrow from. */
+  dot?: Side;
+  /** A stretch of the selected elbow, and the way it moves. */
+  run?: "x" | "y";
 }
 
 export function attachGestures(canvas: HTMLElement): () => void {
@@ -91,6 +99,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
       const data = (node as HTMLElement | SVGElement).dataset;
       if (data.handle) return { handle: data.handle as Handle };
       if (data.end) return { end: data.end as "from" | "to" };
+      if (data.dot) return { dot: data.dot as Side };
+      if (data.run) return { run: data.run === "x" ? "x" : "y" };
       part ??= data.part;
       if (data.item) return { id: data.item, part: part ?? "body" };
     }
@@ -164,15 +174,41 @@ export function attachGestures(canvas: HTMLElement): () => void {
     return { targets: drop ? [drop.place.parent] : NO_OVERLAY.targets, taking: drop !== undefined, drop: drop?.line ?? null };
   };
 
-  /** Where an arrow end goes when it is put down here: onto the item under it, or left at the point. */
-  const endAt = (world: Point, event: PointerEvent, other?: ArrowEnd): ArrowEnd => {
+  /**
+   * Where an arrow end goes when it is put down here, and what is shown for it. Near the middle of a side
+   * of something, from just outside it too, it is fixed to that side. Anywhere else on the thing it is
+   * attached to all of it, and leaves by whichever side faces its other end. Elsewhere it is left at the point.
+   */
+  const aim = (world: Point, event: PointerEvent, other?: string): { end: ArrowEnd; over: Overlay["sides"] } => {
     const point = { x: Math.round(world.x), y: Math.round(world.y) };
     // Command or Control leaves it at the point, whatever is under it.
-    if (event.metaKey || event.ctrlKey) return point;
-    const under = itemAt(get().items, measure, world);
-    return under && ATTACHES.has(under.type) && under.id !== other ? under.id : point;
+    if (event.metaKey || event.ctrlKey) return { end: point, over: null };
+    const state = get();
+    const reach = SIDE_REACH / state.camera.z;
+    const under = itemAt(state.items, measure, world);
+    let near: { id: string; side: Side; distance: number } | undefined;
+    for (const item of everyBox(state.items)) {
+      if (!ATTACHES.has(item.type) || item.id === other || !hasPlace(item, measure)) continue;
+      // Only what is in front counts: a side of something behind what the pointer is on is not what it is aimed at.
+      if (under && under.id !== item.id && ATTACHES.has(under.type)) continue;
+      const box = boundsOf(item, measure);
+      if (!hasPoint({ x: box.x - reach, y: box.y - reach, w: box.w + reach * 2, h: box.h + reach * 2 }, world)) continue;
+      // On something small the sides are close together, and the middle of it must stay open to take all of it.
+      const within = Math.min(reach, Math.max(4 / state.camera.z, Math.min(box.w, box.h) / 3));
+      for (const side of SIDES) {
+        const middle = sideMiddle(box, side, item.type === "shape" ? item.shape : undefined);
+        const distance = Math.hypot(middle.x - world.x, middle.y - world.y);
+        if (distance <= within && (!near || distance < near.distance)) near = { id: item.id, side, distance };
+      }
+    }
+    if (near) return { end: { item: near.id, side: near.side }, over: { id: near.id, side: near.side } };
+    if (under && ATTACHES.has(under.type) && under.id !== other) return { end: under.id, over: { id: under.id, side: null } };
+    return { end: point, over: null };
   };
+  /** What is marked as taking all of an arrow end: the things an end is attached to as a whole. */
   const targetsOf = (...ends: ArrowEnd[]): string[] => ends.filter((end) => typeof end === "string");
+  /** What is drawn while an arrow end is being put somewhere. */
+  const aimMarks = (over: Overlay["sides"], ...ends: ArrowEnd[]): Pick<Overlay, "targets" | "sides"> => ({ targets: targetsOf(...ends), sides: over });
 
   const onPointerDown = (event: PointerEvent) => {
     if (gesture) return;
@@ -215,16 +251,32 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
     if (state.tool === "arrow") {
       settle();
-      const from = endAt(world, event);
-      set({ overlay: { ...NO_OVERLAY, targets: targetsOf(from) } });
-      return begin(event, { kind: "arrow", start: point, from, to: from });
+      const { end: from, over } = aim(world, event);
+      set({ overlay: { ...NO_OVERLAY, ...aimMarks(over, from) } });
+      return begin(event, { kind: "arrow", start: point, from, to: from, offer: false });
     }
 
     const target = hitIn(path);
+    if (target.dot) {
+      // A dot outside a side of what is selected: an arrow is drawn out of that side.
+      const id = state.selection[0];
+      if (!id) return;
+      settle();
+      const from = { item: id, side: target.dot };
+      return begin(event, { kind: "arrow", start: point, from, to: from, offer: true });
+    }
+    if (target.run) {
+      const id = state.selection[0];
+      if (!id) return;
+      beginGesture();
+      set({ dragging: true });
+      return begin(event, { kind: "bend", id, axis: target.run, origin: state.items });
+    }
     if (target.handle) {
       const begun = resizeStart(state.items, state.selection, measure);
       if (!begun) return;
       beginGesture();
+      set({ dragging: true });
       // Sizes are read once, as the drag starts. Read live, a note that grows as it is dragged would feed its own growth.
       const seen = new Map(state.selection.map((id) => [id, measure(id)]));
       return begin(event, { kind: "resize", start: world, origin: state.items, ids: state.selection, handle: target.handle, sizes: (id) => seen.get(id), ...begun, others: snapTargets(state, new Set(state.selection)) });
@@ -233,6 +285,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       const id = state.selection[0];
       if (!id) return;
       beginGesture();
+      set({ dragging: true });
       return begin(event, { kind: "end", id, end: target.end, origin: state.items });
     }
 
@@ -253,6 +306,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const outer = event.shiftKey ? undefined : [...ancestorsOf(state.items, deep)].find((up) => state.selection.includes(up));
         if (outer) inside = deep;
         id = outer ?? deep;
+      }
+      if (target.part === "tag") {
+        // The words on an arrow: a press picks the arrow, and a drag moves them along its line.
+        settle();
+        if (!state.selection.includes(id)) select(event.shiftKey ? [...state.selection, id] : [id]);
+        return begin(event, { kind: "label", id, start: point, origin: state.items, moved: false });
       }
       const chosen = state.selection.includes(id);
       settle();
@@ -301,9 +360,20 @@ export function attachGestures(canvas: HTMLElement): () => void {
     if (isPutTool(tool) ? pointer?.x !== point.x || pointer.y !== point.y : pointer !== null) set({ pointer: isPutTool(tool) ? point : null });
   };
 
+  /** With the tool that draws arrows, what an arrow would start on is marked before the press. */
+  const aimAhead = (event: PointerEvent) => {
+    const state = get();
+    if (state.spaceHeld || state.placing || state.details !== null) return;
+    const { end, over } = aim(worldPoint(event), event);
+    const before = state.overlay;
+    const targets = targetsOf(end);
+    if (before.sides?.id === over?.id && before.sides?.side === over?.side && before.targets[0] === targets[0]) return;
+    set({ overlay: { ...NO_OVERLAY, targets, sides: over } });
+  };
+
   const onPointerMove = (event: PointerEvent) => {
     follow(event);
-    if (!gesture) return hover(event);
+    if (!gesture) return get().tool === "arrow" ? aimAhead(event) : hover(event);
     if (givenUp) return;
     const state = get();
     const point = screenPoint(event);
@@ -329,6 +399,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
           if (Math.hypot(dx, dy) * state.camera.z < DRAG_THRESHOLD) break;
           gesture.moved = true;
           beginGesture();
+          set({ dragging: true });
         }
         // Shift keeps the drag to the direction it has gone furthest in.
         if (event.shiftKey) {
@@ -382,8 +453,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const find = boxFinder(state.items);
         const inside = state.items.filter((item) => {
           if (!isBox(item)) {
-            const line = arrowPath(item, find, measure);
-            return line !== undefined && lineTouches(area, line.start, line.end);
+            const line = arrowRoute(item, find, measure);
+            return line !== undefined && line.flat.some((corner, index) => index > 0 && lineTouches(area, line.flat[index - 1] as Point, corner));
           }
           // What something else holds is picked by a press, not swept up with what holds it.
           if (isHeld(item)) return false;
@@ -404,20 +475,53 @@ export function attachGestures(canvas: HTMLElement): () => void {
         break;
       case "arrow": {
         const { from } = gesture;
-        const to = endAt(world, event, typeof from === "string" ? from : undefined);
+        const { end: to, over } = aim(world, event, endItem(from));
         gesture.to = to;
         const drawn = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= DRAG_THRESHOLD;
-        set({ overlay: { ...NO_OVERLAY, arrow: drawn ? { from, to } : null, targets: targetsOf(from, to) } });
+        set({ overlay: { ...NO_OVERLAY, arrow: drawn ? { from, to, line: state.draw.line } : null, ...aimMarks(over, from, to) } });
         break;
       }
       case "end": {
         const { id, end } = gesture;
         const arrow = state.items.find((item) => item.id === id);
         if (arrow?.type !== "arrow") break;
-        const other = end === "from" ? arrow.to : arrow.from;
-        const next = endAt(world, event, typeof other === "string" ? other : undefined);
-        set({ overlay: { ...NO_OVERLAY, targets: targetsOf(next) } });
+        const { end: next, over } = aim(world, event, endItem(end === "from" ? arrow.to : arrow.from));
+        set({ overlay: { ...NO_OVERLAY, ...aimMarks(over, next) } });
         change((items) => items.map((item) => (item.id === id && item.type === "arrow" ? { ...item, [end]: next } : item)));
+        break;
+      }
+      case "bend": {
+        const { id, axis } = gesture;
+        const arrow = state.items.find((item) => item.id === id);
+        if (arrow?.type !== "arrow") break;
+        const value = Math.round(axis === "x" ? world.x : world.y);
+        const bend = axis === "x" ? { x: value } : { y: value };
+        // It goes only where the line can still reach it without doubling back over a side. Past that, it stays where it last could.
+        const line = arrowRoute({ ...arrow, bend }, boxFinder(state.items), measure);
+        if (!line?.runs.some((run) => run.axis === axis && Math.abs(run.at[axis] - value) < 0.5)) break;
+        change((items) => items.map((item) => (item.id === id && item.type === "arrow" ? { ...item, bend } : item)));
+        break;
+      }
+      case "label": {
+        if (!gesture.moved) {
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          gesture.moved = true;
+          beginGesture();
+          set({ dragging: true });
+        }
+        const { id } = gesture;
+        const arrow = state.items.find((item) => item.id === id);
+        const line = arrow?.type === "arrow" ? arrowRoute(arrow, boxFinder(state.items), measure) : undefined;
+        if (!line) break;
+        // Never so near an end that the words would sit on what is drawn there.
+        const part = Math.round(Math.min(0.92, Math.max(0.08, nearestAlong(line.flat, world).part)) * 100) / 100;
+        change((items) =>
+          items.map((item) => {
+            if (item.id !== id || item.type !== "arrow") return item;
+            const { labelAt: _labelAt, ...rest } = item;
+            return part === 0.5 ? rest : { ...rest, labelAt: part };
+          }),
+        );
         break;
       }
     }
@@ -430,7 +534,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     gesture = undefined;
     givenUp = false;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    set({ overlay: NO_OVERLAY });
+    set(get().dragging ? { overlay: NO_OVERLAY, dragging: false } : { overlay: NO_OVERLAY });
     const state = get();
     const world = worldPoint(event);
     switch (done.kind) {
@@ -471,7 +575,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
       }
       case "resize":
       case "end":
+      case "bend":
         endGesture();
+        break;
+      case "label":
+        if (done.moved) endGesture();
         break;
       case "draw": {
         if (dropped) break;
@@ -485,7 +593,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "arrow": {
         const point = screenPoint(event);
         const drawn = Math.hypot(point.x - done.start.x, point.y - done.start.y) >= DRAG_THRESHOLD;
-        if (!dropped && drawn) addArrow(done.from, done.to);
+        if (dropped || !drawn) break;
+        const id = addArrow(done.from, done.to);
+        // Drawn off the side of something and let go on empty board, what goes at its end is offered there.
+        const loose = endPoint(done.to);
+        if (id && done.offer && loose) set({ offer: { arrow: id, x: loose.x, y: loose.y } });
         break;
       }
       case "marquee":
@@ -548,7 +660,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     event.stopPropagation();
     event.preventDefault();
     givenUp = true;
-    if ((gesture.kind === "move" && gesture.moved) || gesture.kind === "resize" || gesture.kind === "end") change(gesture.origin);
+    if ((gesture.kind === "move" && gesture.moved) || gesture.kind === "resize" || gesture.kind === "end" || gesture.kind === "bend" || (gesture.kind === "label" && gesture.moved)) change(gesture.origin);
     if (gesture.kind === "marquee") select(gesture.base);
     set({ overlay: NO_OVERLAY });
   };
@@ -606,15 +718,17 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // Inside something that is open for use, a double click is the component's own.
     if (state.editing !== null && state.wording === null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
     const deep = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? heldAt(target.id, worldPoint(event)) : undefined;
-    const item = state.items.find((candidate) => candidate.id === (deep ?? target.id));
+    // A bar on a stretch of the selected connector lies on its line, so a double click on one is a double click on the line.
+    const onLine = target.run !== undefined ? state.selection[0] : undefined;
+    const item = state.items.find((candidate) => candidate.id === (deep ?? target.id ?? onLine));
     if (!item || state.editing === item.id) return;
     // On an empty image it goes for the picture.
     if (emptyImage(item.id)) return chooseImage(item.id);
     // On a component's own words, when a text control holds them, it types them where they are.
     const words = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? wordsUnder(event, target.id) : undefined;
     if (words) return startWording(words.id, words.control, worldPoint(event));
-    // A double click goes in: to the words of a note or a text, to a name, or to a component, which is then used like the real thing.
-    if (item.type === "note" || item.type === "text" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
+    // A double click goes in: to the words of a note, a text, a shape or an arrow, to a name, or to a component, which is then used like the real thing.
+    if (item.type === "note" || item.type === "text" || item.type === "shape" || item.type === "arrow" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
   };
 
   /** True when something of the project's under the pointer can scroll the way the wheel is turning. */

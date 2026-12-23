@@ -75,12 +75,15 @@ describe("names", () => {
     expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "button" }, definitions)).toBe("Button");
     expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "button", state: "Disabled" }, definitions)).toBe("Button · Disabled");
     expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "gone" }, definitions)).toBe("gone");
-    expect(layerName({ id: "a", type: "arrow", from: "x", to: "y" })).toBe("Arrow");
+    expect(layerName({ id: "a", type: "arrow", from: "x", to: "y" })).toBe("Connector");
     const joined = [note("n", 0, 0, "Idea"), frame("f", 0, 0, 10, 10)];
     expect(layerName({ id: "a", type: "arrow", from: "n", to: "f" }, [], joined)).toBe("Idea to F");
-    expect(layerName({ id: "a", type: "arrow", from: "n", to: { x: 0, y: 0 } }, [], joined)).toBe("Arrow from Idea");
-    expect(layerName({ id: "a", type: "arrow", from: { x: 0, y: 0 }, to: "f" }, [], joined)).toBe("Arrow to F");
+    expect(layerName({ id: "a", type: "arrow", from: "n", to: { x: 0, y: 0 } }, [], joined)).toBe("Connector from Idea");
+    expect(layerName({ id: "a", type: "arrow", from: { x: 0, y: 0 }, to: "f" }, [], joined)).toBe("Connector to F");
     expect(layerName({ id: "a", type: "arrow", name: "Flow", from: "n", to: "f" }, [], joined)).toBe("Flow");
+    expect(layerName({ id: "a", type: "arrow", from: "n", to: "f", label: "then\nmore" }, [], joined)).toBe("then");
+    expect(layerName({ id: "s", type: "shape", shape: "diamond", x: 0, y: 0, w: 10, h: 10, text: "" })).toBe("Diamond");
+    expect(layerName({ id: "s", type: "shape", shape: "diamond", x: 0, y: 0, w: 10, h: 10, text: "Sent?" })).toBe("Sent?");
   });
 
   it("go by the name a thing was given", () => {

@@ -1,5 +1,5 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item } from "../../shared/board.ts";
+import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
@@ -7,7 +7,7 @@ import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf,
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
+import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
 import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
 import { slotsFor, takesComponents } from "./nesting.ts";
@@ -29,10 +29,16 @@ export function setTool(tool: Tool): void {
   // Picking a tool gives up a component that was on its way to the board.
   // A tool that puts something down shows its footprint at once, where the pointer already is.
   const pointer = isPutTool(tool) ? pointerAt() : null;
-  set(tool === "interact" ? { tool, editing: null, placing: null, selection: [], pointer } : { tool, editing: null, placing: null, pointer });
+  set(tool === "interact" ? { tool, editing: null, placing: null, offer: null, selection: [], pointer } : { tool, editing: null, placing: null, offer: null, pointer });
 }
 
-const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "section", "frame", "image"]);
+/** Pick the shape the Shape tool draws, or the kind of line the Arrow tool does. The tool is picked with it. */
+export function setDraw(what: { shape: ShapeKind } | { line: Line }): void {
+  set({ draw: { ...get().draw, ...what } });
+  setTool("shape" in what ? "shape" : "arrow");
+}
+
+const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "shape", "section", "frame", "image"]);
 
 /** True for a tool that puts an item down where the board is pressed. */
 export function isPutTool(tool: Tool): tool is PutType {
@@ -91,6 +97,14 @@ export function stopEditing(): void {
   // Text with no words in it is nothing at all.
   const item = items.find((candidate) => candidate.id === editing);
   if (item?.type === "text" && item.text.trim() === "") change((list) => removeItems(list, new Set([editing])), { record: false });
+  // An arrow whose words were all taken away has none, and nowhere to keep them.
+  if (item?.type === "arrow" && item.label !== undefined && item.label.trim() === "") change((list) => list.map((other) => (other.id === editing ? unlabeled(other) : other)), { record: false });
+}
+
+function unlabeled(item: Item): Item {
+  if (item.type !== "arrow") return item;
+  const { label: _label, labelAt: _labelAt, ...rest } = item;
+  return rest;
 }
 
 /** The middle of the part of the canvas that is free, as a world point. */
@@ -120,7 +134,10 @@ export function createAt(type: PutType, point: Point, size?: { w: number; h: num
   const h = size?.h ?? usual.h;
   switch (type) {
     case "note":
-      return addItems([{ id, type, x, y, w, h, color: lastNoteColor(), text: "" }], { edit: true });
+      // A new note sets its words as large as fits it.
+      return addItems([{ id, type, x, y, w, h, color: lastNoteColor(), size: "auto", text: "" }], { edit: true });
+    case "shape":
+      return addItems([{ id, type, shape: get().draw.shape, x, y, w, h, text: "" }], { edit: true });
     case "text":
       // Drawn, it keeps the width it was drawn at and wraps there. Clicked, it is as wide as its words.
       return addItems([{ id, type, x, y, ...(size ? { w } : {}), size: DEFAULTS.text.size, text: "" }], { edit: true });
@@ -139,16 +156,62 @@ export function lastNoteColor() {
   return get().items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color;
 }
 
-/** Draw an arrow. Each end is an item it attaches to or a point it is left at. */
-export function addArrow(from: ArrowEnd, to: ArrowEnd): void {
-  const { items } = get();
+/** Draw an arrow of the kind last picked. Each end is an item it attaches to or a point it is left at. Hands back its id, or nothing when there is no line to draw. */
+export function addArrow(from: ArrowEnd, to: ArrowEnd): string | undefined {
+  const { items, draw } = get();
+  const line = draw.line === "straight" ? {} : { line: draw.line };
   // No line to draw: both ends on one item, or too close to tell apart.
-  if (sameEnd(from, to) || !arrowPath({ from, to }, boxFinder(items), measure)) return;
-  const exists = items.some((item) => item.type === "arrow" && sameEnd(item.from, from) && sameEnd(item.to, to));
-  if (exists) return;
+  if (sameEnd(from, to) || !arrowRoute({ from, to, ...line }, boxFinder(items), measure)) return undefined;
+  // One already drawn between the very same two places is the same line again. Between other sides of the same two things it is a line of its own.
+  const same = (a: ArrowEnd, b: ArrowEnd) => JSON.stringify(a) === JSON.stringify(b);
+  const exists = items.some((item) => item.type === "arrow" && same(item.from, from) && same(item.to, to));
+  if (exists) return undefined;
   const id = newId("arrow", ids());
-  change((list) => [...list, { id, type: "arrow", from, to }]);
+  change((list) => [...list, { id, type: "arrow", from, to, ...line } satisfies ArrowItem]);
   set({ selection: [id], tool: "select" });
+  return id;
+}
+
+/** The side of a new item an arrow that arrives heading `angle` comes into. */
+function sideFacing(angle: number): Side {
+  const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  if (turn < Math.PI / 4 || turn >= (Math.PI * 7) / 4) return "left";
+  if (turn < (Math.PI * 3) / 4) return "top";
+  if (turn < (Math.PI * 5) / 4) return "right";
+  return "bottom";
+}
+
+/**
+ * Put a note or a shape at the loose end of the arrow an offer is for, joined to it,
+ * and open it for its words. Its side that the arrow comes into sits where the end was left.
+ */
+export function takeOffer(what: "note" | ShapeKind): void {
+  const { offer, items } = get();
+  if (!offer) return;
+  const arrow = items.find((item) => item.id === offer.arrow);
+  set({ offer: null });
+  if (arrow?.type !== "arrow") return;
+  const line = arrowRoute(arrow, boxFinder(items), measure);
+  const side = sideFacing(line?.endAngle ?? 0);
+  const { w, h } = what === "note" ? DEFAULTS.note : DEFAULTS.shape;
+  const x = Math.round(side === "left" ? offer.x + ARROW_GAP : side === "right" ? offer.x - ARROW_GAP - w : offer.x - w / 2);
+  const y = Math.round(side === "top" ? offer.y + ARROW_GAP : side === "bottom" ? offer.y - ARROW_GAP - h : offer.y - h / 2);
+  const id = newId(what === "note" ? "note" : "shape", ids());
+  const made: BoxItem = what === "note" ? { id, type: "note", x, y, w, h, color: lastNoteColor(), size: "auto", text: "" } : { id, type: "shape", shape: what, x, y, w, h, text: "" };
+  // The new thing goes under the arrows in the file, and the arrow's loose end takes hold of it.
+  change((list) => [...list.map((item) => (item.id === arrow.id && item.type === "arrow" ? { ...item, to: id } : item)), made]);
+  set({ selection: [id], editing: id, tool: "select" });
+}
+
+/** Give up on what an offer is for. With `remove`, the arrow it was for goes too. */
+export function closeOffer(remove = false): void {
+  const { offer } = get();
+  if (!offer) return;
+  set({ offer: null });
+  if (remove) {
+    change((list) => removeItems(list, new Set([offer.arrow])));
+    set({ selection: [] });
+  }
 }
 
 /**

@@ -1,9 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Image as ImageIcon, TriangleAlert } from "lucide-react";
-import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type TextItem } from "../../shared/board.ts";
+import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type ShapeItem, type ShapeKind, type TextItem } from "../../shared/board.ts";
 import type { InstanceStatus, MatterRuntime, TreeCallbacks } from "../../shared/bridge.ts";
+import { fitDashes } from "../../shared/arrow-look.ts";
 import type { Theme } from "../../shared/config.ts";
 import { startSize } from "../../shared/definitions.ts";
+import type { Size } from "../../shared/geometry.ts";
+import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts";
 import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
 import { imageUrl } from "../app/api.ts";
@@ -48,10 +51,17 @@ interface WordsProps {
   text: string;
   editing: boolean;
   placeholder: string;
+  /** Kept in the item, however the item keeps its words. */
+  onChange: (text: string) => void;
 }
 
-/** The words of a note or a text: plain when shown, a text box of the same size when typed into. */
-function Words({ id, text, editing, placeholder }: WordsProps) {
+/** Write the words of a note, a text or a shape back to it as they are typed. */
+function setText(id: string) {
+  return (text: string) => patchItems([id], (item) => (item.type === "note" || item.type === "text" || item.type === "shape" ? { ...item, text } : item), `text:${id}`);
+}
+
+/** The words of a note, a text, a shape or an arrow: plain when shown, a text box of the same size when typed into. */
+export function Words({ id, text, editing, placeholder, onChange }: WordsProps) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!editing) return;
@@ -69,7 +79,8 @@ function Words({ id, text, editing, placeholder }: WordsProps) {
         placeholder={placeholder}
         spellCheck={false}
         rows={1}
-        onChange={(event) => patchItems([id], (item) => (item.type === "note" || item.type === "text" ? { ...item, text: event.target.value } : item), `text:${id}`)}
+        aria-label={`Words of ${id}`}
+        onChange={(event) => onChange(event.target.value)}
         onBlur={stopEditing}
         onKeyDown={(event) => {
           if (event.key === "Escape") event.currentTarget.blur();
@@ -80,11 +91,100 @@ function Words({ id, text, editing, placeholder }: WordsProps) {
   );
 }
 
+/** The sizes a new note tries its words at, largest first. Past the last it has the size every note had before, the one a note keeps when its file says nothing, and it grows. */
+const NOTE_STEPS = ["1", "2", "3"] as const;
+/** The room a note keeps around its words: over and under together, and on both sides together. The style sheet sets the same. */
+const NOTE_ROOM = { h: 28, w: 32 };
+
 function NoteView({ item, selected, editing }: ViewProps<NoteItem>) {
   const ref = useMeasured(item.id);
+  const auto = item.size === "auto";
+  // The words are set at the largest size at which they fit the note as it is kept, and no word of them is cut. Before paint, so no wrong size is ever seen.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const words = element?.firstElementChild;
+    if (!element || !(words instanceof HTMLElement)) return;
+    delete element.dataset.step;
+    if (!auto) return;
+    for (const step of NOTE_STEPS) {
+      element.dataset.step = step;
+      if (words.offsetHeight <= item.h - NOTE_ROOM.h && wordsFit(element, words)) return;
+    }
+    delete element.dataset.step;
+  }, [ref, auto, item.text, item.w, item.h, editing]);
   return (
     <div ref={ref} className="m-ui m-item m-note" data-item={item.id} data-color={item.color} data-selected={selected} style={place(item, { width: item.w, minHeight: item.h })}>
-      <Words id={item.id} text={item.text} editing={editing} placeholder="Note" />
+      <Words id={item.id} text={item.text} editing={editing} placeholder="Note" onChange={setText(item.id)} />
+    </div>
+  );
+}
+
+/** True when no word is wider than the room there is for it. Words break anywhere to stay inside, which would hide one that did not fit, so they are asked with that off. */
+function wordsFit(note: HTMLElement, words: HTMLElement): boolean {
+  note.dataset.whole = "true";
+  const fits = words.scrollWidth <= words.clientWidth;
+  delete note.dataset.whole;
+  return fits;
+}
+
+/** The ink and the gap of a dashed border. */
+const BORDER_DASH = [5, 6] as const;
+
+/** A shape's outline, drawn to the size it is on the board. */
+export function ShapeOutline({ kind, size, dashed = false }: { kind: ShapeKind; size: Size; dashed?: boolean }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const { outline, lid } = shapePath(kind, size);
+  // The dashes are fitted to the outline, so they meet where it closes.
+  useLayoutEffect(() => {
+    for (const path of ref.current?.querySelectorAll("path") ?? []) {
+      if (dashed) path.style.strokeDasharray = fitDashes(path.getTotalLength(), BORDER_DASH, path.dataset.part !== "lid").join(" ");
+      else path.style.removeProperty("stroke-dasharray");
+    }
+  }, [outline, lid, dashed]);
+  return (
+    <svg ref={ref} className="m-shape-outline" aria-hidden="true">
+      <path d={outline} />
+      {lid && <path data-part="lid" d={lid} />}
+    </svg>
+  );
+}
+
+/** How a shape is drawn: its outline, filled and lined as the item says, and the room its words are kept in. */
+export function shapeLook(item: Pick<ShapeItem, "shape" | "fill" | "border" | "size" | "align">, size: Size) {
+  const side = sideRoom(item.shape, size.w);
+  const { top, bottom } = endRoom(item.shape, size);
+  return {
+    "data-kind": item.shape,
+    "data-color": item.fill ?? "paper",
+    "data-stroke": item.border ?? "ink",
+    "data-size": item.size ?? DEFAULTS.shape.size,
+    "data-align": item.align ?? "center",
+    style: { width: size.w, height: size.h, padding: `${top}px ${side}px ${bottom}px` },
+  };
+}
+
+function ShapeView({ item, selected, editing }: ViewProps<ShapeItem>) {
+  const ref = useMeasured(item.id);
+  const words = useRef<HTMLDivElement>(null);
+  // How tall the words are, which says how tall the shape must be to hold them. The room at their sides goes by the width alone, so this does not change as the shape grows.
+  const [tall, setTall] = useState(0);
+  useLayoutEffect(() => {
+    const element = words.current;
+    if (!element) return;
+    const read = () => setTall(element.offsetHeight);
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    read();
+    return () => observer.disconnect();
+  }, []);
+  const size = { w: item.w, h: Math.max(item.h, heightFor(item.shape, item.w, tall)) };
+  const { style, ...look } = shapeLook(item, size);
+  return (
+    <div ref={ref} className="m-ui m-item m-shape" data-item={item.id} {...look} data-selected={selected} style={place(item, style)}>
+      <ShapeOutline kind={item.shape} size={size} dashed={item.dashed === true} />
+      <div ref={words} className="m-shape-words">
+        <Words id={item.id} text={item.text} editing={editing} placeholder="" onChange={setText(item.id)} />
+      </div>
     </div>
   );
 }
@@ -93,7 +193,7 @@ function TextView({ item, selected, editing }: ViewProps<TextItem>) {
   const ref = useMeasured(item.id);
   return (
     <div ref={ref} className="m-ui m-item m-text" data-item={item.id} data-size={item.size} data-fixed={item.w !== undefined} data-selected={selected} style={place(item, { width: item.w ?? "max-content" })}>
-      <Words id={item.id} text={item.text} editing={editing} placeholder="Text" />
+      <Words id={item.id} text={item.text} editing={editing} placeholder="Text" onChange={setText(item.id)} />
     </div>
   );
 }
@@ -440,6 +540,8 @@ export const ItemView = memo(function ItemView({ item, selected, editing, using,
       return <NoteView item={item} selected={selected} editing={editing} />;
     case "text":
       return <TextView item={item} selected={selected} editing={editing} />;
+    case "shape":
+      return <ShapeView item={item} selected={selected} editing={editing} />;
     case "image":
       return <ImageView item={item} selected={selected} editing={editing} />;
     case "section":

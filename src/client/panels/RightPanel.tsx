@@ -1,5 +1,5 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight } from "lucide-react";
-import { isBox, linkedFrame, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
+import { isBox, linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
@@ -13,17 +13,9 @@ import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, SegmentedControl, Select, Swatches, Switch, TextField, usePresence } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, Select, Switch, TextField, usePresence } from "../ui/index.ts";
 
-const COLOR_NAMES: Readonly<Record<NoteColor, string>> = { yellow: "Yellow", pink: "Pink", blue: "Blue", green: "Green", purple: "Purple", gray: "Gray" };
-const COLORS = NOTE_COLORS.map((value) => ({ value, label: COLOR_NAMES[value], color: `var(--m-note-${value})` }));
-const TEXT_SIZES: readonly { value: TextSize; label: string }[] = [
-  { value: "small", label: "S" },
-  { value: "medium", label: "M" },
-  { value: "large", label: "L" },
-  { value: "huge", label: "XL" },
-];
-const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Arrow" };
+const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", shape: "Shape", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Connector" };
 /** The value the state picker uses for a component that follows its controls. */
 const LIVE = "\u0000live";
 /** The value the theme picker uses for a section or frame that follows the board. */
@@ -199,30 +191,16 @@ function ThemeProperty({ item }: { item: SectionItem | FrameItem }) {
 function ItemProperties({ item }: { item: BoxItem }) {
   const definition = useStore((state) => (item.type === "component" ? state.runtime.definitions.find((candidate) => candidate.id === item.component) : undefined));
   switch (item.type) {
+    // How a note, a text and a shape look is set on the bar over them.
     case "note":
-      return (
-        <PanelSection>
-          <Property label="Color">
-            <Swatches label="Color" value={item.color} options={COLORS} onChange={(color) => patch<typeof item>([item.id], (other) => ({ ...other, color }))} />
-          </Property>
-        </PanelSection>
-      );
     case "text":
-      return (
-        <PanelSection>
-          <Property label="Size">
-            <SegmentedControl label="Size" value={item.size} options={TEXT_SIZES} onChange={(size) => patch<typeof item>([item.id], (other) => ({ ...other, size }))} />
-          </Property>
-        </PanelSection>
-      );
+    case "shape":
+      return null;
     case "section":
       return (
         <PanelSection>
           <Property label="Name">
             <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
-          </Property>
-          <Property label="Color">
-            <Swatches label="Color" value={item.color} options={COLORS} onChange={(color) => patch<typeof item>([item.id], (other) => ({ ...other, color }))} />
           </Property>
           <ThemeProperty item={item} />
         </PanelSection>
@@ -316,7 +294,6 @@ export function RightPanel() {
   const free = chosen.filter((item) => !isHeld(item));
   const definition = only?.type === "component" ? definitions.find((candidate) => candidate.id === only.component) : undefined;
   const title = only ? (only.type === "component" ? (definition?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
-  const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
 
   return (
     <Panel
@@ -339,26 +316,7 @@ export function RightPanel() {
             {!isHeld(only) && <Layout item={only} />}
           </>
         ) : (
-          <>
-            {free.length > 1 && <Arrange count={free.length} />}
-            {allNotes && (
-            <PanelSection>
-              <Property label="Color">
-                <Swatches
-                  label="Color"
-                  value={chosen.every((item) => "color" in item && item.color === (chosen[0] as { color?: NoteColor }).color) ? (chosen[0] as { color: NoteColor }).color : undefined}
-                  options={COLORS}
-                  onChange={(color) =>
-                    patchItems(
-                      chosen.map((item) => item.id),
-                      (item) => (item.type === "note" || item.type === "section" ? { ...item, color } : item),
-                    )
-                  }
-                />
-              </Property>
-            </PanelSection>
-            )}
-          </>
+          free.length > 1 && <Arrange count={free.length} />
         )}
       </Scroll>
     </Panel>

@@ -1,6 +1,8 @@
 /** What can be done to a list of items. Pure: every function returns a new list. */
-import { DEFAULTS, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
-import { arrowLine, contains, fromPoints, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
+import { headTrim } from "../../shared/arrow-look.ts";
+import { DEFAULTS, endItem, endPoint, endSide, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type Item, type Line } from "../../shared/board.ts";
+import { route, type Place, type Route } from "../../shared/connector.ts";
+import { contains, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
 import { deepOrder, isHeld } from "../../shared/tree.ts";
 
 /**
@@ -19,6 +21,7 @@ export function hasPlace(item: BoxItem, measure: Measure): boolean {
 
 const FALLBACK: Readonly<Record<BoxItem["type"], Size>> = {
   note: { w: DEFAULTS.note.w, h: DEFAULTS.note.h },
+  shape: { w: DEFAULTS.shape.w, h: DEFAULTS.shape.h },
   text: { w: 80, h: 28 },
   image: { w: DEFAULTS.image.w, h: 240 },
   section: { w: DEFAULTS.section.w, h: DEFAULTS.section.h },
@@ -33,14 +36,20 @@ export function boundsOf(item: BoxItem, measure: Measure): Rect {
   const fallback = FALLBACK[item.type];
   const w = ("w" in item ? item.w : undefined) ?? seen?.w ?? fallback.w;
   let h = ("h" in item ? item.h : undefined) ?? seen?.h ?? fallback.h;
-  // A note grows to fit its words, so its `h` is the least it can be.
-  if (item.type === "note" && seen) h = Math.max(h, seen.h);
+  // A note grows to fit its words, and so does a shape, so its `h` is the least it can be.
+  if ((item.type === "note" || item.type === "shape") && seen) h = Math.max(h, seen.h);
   if ((item.type === "text" || (item.type === "image" && item.h === undefined)) && seen) h = seen.h;
   return { x: item.x, y: item.y, w, h };
 }
 
+/** What an arrow attaches to: everything with a box but a section and a frame, which are places to draw in. Over one of those, and over empty board, an end is left where it is put. */
+export const ATTACHES: ReadonlySet<Item["type"]> = new Set(["note", "text", "image", "component", "shape"]);
+
 /** How far short of a box an arrow attached to it stops. */
-const ARROW_GAP = 8;
+export const ARROW_GAP = 8;
+/** How far a line in right angles runs straight out of a side before it may turn, and how round its corners are. */
+export const ARROW_STUB = 24;
+export const ARROW_RADIUS = 12;
 
 /** Looks a box up by id. */
 export type FindBox = (id: string) => BoxItem | undefined;
@@ -50,16 +59,46 @@ export function boxFinder(items: readonly Item[]): FindBox {
   return (id) => boxes.get(id);
 }
 
+/** What of an arrow says where its line runs. Only its ends are needed: the rest is how an arrow is drawn when it says nothing. */
+export type Drawn = Pick<ArrowItem, "from" | "to"> & Partial<Pick<ArrowItem, "bend" | "fromHead" | "toHead" | "thickness">> & { line?: Line };
+
 /** The line an arrow draws, or nothing when an end is missing or the two ends meet. */
-export function arrowPath(arrow: Pick<ArrowItem, "from" | "to">, find: FindBox, measure: Measure): { start: Point; end: Point } | undefined {
-  const place = (end: ArrowEnd): Rect | Point | undefined => {
-    if (typeof end !== "string") return end;
-    const item = find(end);
-    return item && hasPlace(item, measure) ? boundsOf(item, measure) : undefined;
+export function arrowRoute(arrow: Drawn, find: FindBox, measure: Measure): Route | undefined {
+  const place = (end: ArrowEnd): Place | undefined => {
+    const point = endPoint(end);
+    if (point) return point;
+    const item = find(endItem(end) as string);
+    if (!item || !hasPlace(item, measure)) return undefined;
+    const side = endSide(end);
+    return { rect: boundsOf(item, measure), ...(item.type === "shape" ? { kind: item.shape } : {}), ...(side ? { side } : {}) };
   };
   const from = place(arrow.from);
   const to = place(arrow.to);
-  return from && to ? arrowLine(from, to, ARROW_GAP) : undefined;
+  if (!from || !to) return undefined;
+  const thickness = arrow.thickness ?? "regular";
+  return route(from, to, {
+    line: arrow.line ?? "straight",
+    ...(arrow.bend ? { bend: arrow.bend } : {}),
+    gap: ARROW_GAP,
+    stub: ARROW_STUB,
+    radius: ARROW_RADIUS,
+    trimStart: headTrim(arrow.fromHead ?? DEFAULTS.arrow.fromHead, thickness),
+    trimEnd: headTrim(arrow.toHead ?? DEFAULTS.arrow.toHead, thickness),
+  });
+}
+
+/** The two ends of the line an arrow draws. */
+export function arrowPath(arrow: Drawn, find: FindBox, measure: Measure): { start: Point; end: Point } | undefined {
+  const line = arrowRoute(arrow, find, measure);
+  return line ? { start: line.start, end: line.end } : undefined;
+}
+
+/** The box around a line. */
+export function boundsOfLine(line: Route): Rect {
+  const points = [line.start, line.end, ...line.flat];
+  const left = Math.min(...points.map((point) => point.x));
+  const top = Math.min(...points.map((point) => point.y));
+  return { x: left, y: top, w: Math.max(...points.map((point) => point.x)) - left, h: Math.max(...points.map((point) => point.y)) - top };
 }
 
 /** The box around `items`. An arrow counts by the line it draws among `all` the items on the board. */
@@ -68,8 +107,8 @@ export function boundsOfAll(items: readonly Item[], measure: Measure, all: reado
   return union(
     items.flatMap((item) => {
       if (isBox(item)) return hasPlace(item, measure) ? [boundsOf(item, measure)] : [];
-      const path = arrowPath(item, find, measure);
-      return path ? [fromPoints(path.start, path.end)] : [];
+      const line = arrowRoute(item, find, measure);
+      return line ? [boundsOfLine(line)] : [];
     }),
   );
 }
@@ -96,7 +135,7 @@ function outermostFirst<T extends BoxItem & Size>(holders: T[]): T[] {
 }
 
 /** The kinds of item a tool puts down with a click. */
-export type PutType = "note" | "text" | "section" | "frame" | "image";
+export type PutType = "note" | "text" | "shape" | "section" | "frame" | "image";
 
 /** How tall a line of text of the usual size is, which is all the size a new text has. */
 const TEXT_LINE = 28;
@@ -138,10 +177,13 @@ export function withCarried(items: readonly Item[], ids: readonly string[], meas
     }
   }
   if (holders.length === 0) return moving;
-  const goesAlong = (end: ArrowEnd) => (typeof end === "string" ? moving.has(end) : holders.some((outer) => hasPoint(outer, end)));
+  const goesAlong = (end: ArrowEnd) => {
+    const point = endPoint(end);
+    return point ? holders.some((outer) => hasPoint(outer, point)) : moving.has(endItem(end) as string);
+  };
   for (const item of items) {
     if (item.type !== "arrow" || moving.has(item.id)) continue;
-    const loose = typeof item.from !== "string" || typeof item.to !== "string";
+    const loose = endPoint(item.from) !== undefined || endPoint(item.to) !== undefined;
     if (loose && goesAlong(item.from) && goesAlong(item.to)) moving.add(item.id);
   }
   return moving;
@@ -153,15 +195,28 @@ function shifted<T extends Item>(item: T, from: Item, dx: number, dy: number): T
   if (isHeld(item)) return item;
   if (isBox(item) && isBox(from)) return { ...item, x: Math.round(from.x + dx), y: Math.round(from.y + dy) };
   if (item.type !== "arrow" || from.type !== "arrow") return item;
-  const end = (now: ArrowEnd, was: ArrowEnd): ArrowEnd => (typeof now === "string" || typeof was === "string" ? now : { x: Math.round(was.x + dx), y: Math.round(was.y + dy) });
+  const end = (now: ArrowEnd, was: ArrowEnd): ArrowEnd => {
+    const at = endPoint(was);
+    return at && endPoint(now) ? { x: Math.round(at.x + dx), y: Math.round(at.y + dy) } : now;
+  };
   return { ...item, from: end(item.from, from.from), to: end(item.to, from.to) };
+}
+
+/** A run of an elbow that was put somewhere by hand, moved by (dx, dy). */
+function shiftedBend(bend: NonNullable<ArrowItem["bend"]>, dx: number, dy: number): NonNullable<ArrowItem["bend"]> {
+  return "x" in bend ? { x: Math.round(bend.x + dx) } : { y: Math.round(bend.y + dy) };
 }
 
 export function moveBy(items: readonly Item[], origin: readonly Item[], ids: ReadonlySet<string>, dx: number, dy: number): Item[] {
   const start = new Map(origin.map((item) => [item.id, item]));
   return items.map((item) => {
     const from = start.get(item.id);
-    return from && ids.has(item.id) ? shifted(item, from, dx, dy) : item;
+    if (!from) return item;
+    const next = ids.has(item.id) ? shifted(item, from, dx, dy) : item;
+    if (next.type !== "arrow" || from.type !== "arrow" || !from.bend) return next;
+    // A run put somewhere by hand stays there, unless all of the arrow moves: then it goes too.
+    const goes = (end: ArrowEnd) => ids.has(endItem(end) ?? item.id);
+    return goes(from.from) && goes(from.to) ? { ...next, bend: shiftedBend(from.bend, dx, dy) } : next;
   });
 }
 
@@ -183,6 +238,7 @@ export function handlesFor(selected: readonly BoxItem[]): readonly Handle[] {
 
 const MIN_SIZE: Readonly<Record<BoxItem["type"], Size>> = {
   note: { w: 80, h: 48 },
+  shape: { w: 40, h: 32 },
   text: { w: 40, h: 1 },
   image: { w: 24, h: 24 },
   section: { w: 120, h: 80 },
@@ -243,7 +299,8 @@ export function resizeItems(items: readonly Item[], origin: readonly Item[], ids
 
 /** True when an end is attached to one of `ids`. */
 function attachedTo(end: ArrowEnd, ids: ReadonlySet<string>): boolean {
-  return typeof end === "string" && ids.has(end);
+  const id = endItem(end);
+  return id !== undefined && ids.has(id);
 }
 
 /** Remove items, any arrow left attached to something that is gone, and any link to a frame that is. */
@@ -283,11 +340,17 @@ export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>
   for (const item of source) {
     const id = ids.get(item.id) as string;
     if (item.type === "arrow") {
-      const end = (was: ArrowEnd): ArrowEnd | undefined => (typeof was === "string" ? ids.get(was) : { x: Math.round(was.x + dx), y: Math.round(was.y + dy) });
+      const end = (was: ArrowEnd): ArrowEnd | undefined => {
+        const at = endPoint(was);
+        if (at) return { x: Math.round(at.x + dx), y: Math.round(at.y + dy) };
+        const to = ids.get(endItem(was) as string);
+        const side = endSide(was);
+        return to === undefined ? undefined : side ? { item: to, side } : to;
+      };
       const start = end(item.from);
       const to = end(item.to);
       if (!start || !to) continue;
-      copies.push({ id, type: "arrow", from: start, to } satisfies ArrowItem);
+      copies.push({ ...item, id, from: start, to, ...(item.bend ? { bend: shiftedBend(item.bend, dx, dy) } : {}) } satisfies ArrowItem);
     } else if (item.type === "component") {
       const link = item.link === undefined ? {} : { link: ids.get(item.link) ?? item.link };
       if (item.parent !== undefined) copies.push({ ...item, ...link, id, parent: ids.get(item.parent) ?? item.parent });

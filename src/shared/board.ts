@@ -33,6 +33,8 @@ export interface NoteItem extends Placed {
   h: number;
   text: string;
   color: NoteColor;
+  /** `auto`: the words are set as large as fits the note, and smaller as more are typed. Left out, they keep one size. */
+  size?: "auto";
 }
 
 export interface TextItem extends Placed {
@@ -88,8 +90,58 @@ export interface ComponentItem extends Placed, Held {
   h?: number;
 }
 
-/** One end of an arrow: the id of the item it is attached to, or a point on the board it was left at. */
-export type ArrowEnd = string | { x: number; y: number };
+export const SHAPES = ["rectangle", "rounded", "ellipse", "diamond", "parallelogram", "cylinder"] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+
+export const ALIGNS = ["left", "center", "right"] as const;
+export type Align = (typeof ALIGNS)[number];
+
+/** A shape with words in it, for a diagram. */
+export interface ShapeItem extends Placed {
+  type: "shape";
+  shape: ShapeKind;
+  w: number;
+  /** It grows taller than this when the words need it. */
+  h: number;
+  text: string;
+  /** What it is filled with. Left out, the color of paper. */
+  fill?: NoteColor | "none";
+  /** The color of the line around it. Left out, ink. */
+  border?: NoteColor | "none";
+  /** The line around it is dashed. */
+  dashed?: true;
+  /** Left out, small. */
+  size?: TextSize;
+  /** Left out, the words are in the middle. */
+  align?: "left" | "right";
+}
+
+export const SIDES = ["top", "right", "bottom", "left"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** An end of an arrow fixed to the middle of one side of an item. */
+export interface SideEnd {
+  item: string;
+  side: Side;
+}
+
+/**
+ * One end of an arrow: the id of the item it is attached to, which it leaves by whichever side
+ * faces its other end; an item and the side it is fixed to; or a point on the board it was left at.
+ */
+export type ArrowEnd = string | SideEnd | { x: number; y: number };
+
+export const LINES = ["straight", "elbow", "curved"] as const;
+export type Line = (typeof LINES)[number];
+
+export const HEADS = ["none", "arrow", "triangle", "dot", "diamond"] as const;
+export type Head = (typeof HEADS)[number];
+
+export const THICKNESSES = ["thin", "regular", "thick"] as const;
+export type Thickness = (typeof THICKNESSES)[number];
+
+/** Where the run of an elbow that was moved by hand sits: `x` for a run that goes up and down, `y` for one that goes across. */
+export type Bend = { x: number } | { y: number };
 
 export interface ArrowItem {
   id: string;
@@ -98,9 +150,24 @@ export interface ArrowItem {
   type: "arrow";
   from: ArrowEnd;
   to: ArrowEnd;
+  /** How the line runs between its ends. Left out, straight. */
+  line?: "elbow" | "curved";
+  bend?: Bend;
+  /** What is drawn at each end. Left out, nothing where it starts and an arrow where it ends. */
+  fromHead?: Head;
+  toHead?: Head;
+  /** Left out, ink. */
+  color?: NoteColor;
+  /** Left out, regular. */
+  thickness?: "thin" | "thick";
+  dashed?: true;
+  /** Words on the line. */
+  label?: string;
+  /** How far along the line the words sit, from 0 where it starts to 1 where it ends. Left out, the middle. */
+  labelAt?: number;
 }
 
-export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem;
+export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem | ShapeItem;
 export type Item = BoxItem | ArrowItem;
 export type ItemType = Item["type"];
 
@@ -113,12 +180,17 @@ export interface Board {
 }
 
 export const DEFAULTS = {
-  note: { w: 220, h: 220, color: "yellow" as NoteColor },
+  note: { w: 240, h: 240, color: "yellow" as NoteColor },
+  shape: { w: 176, h: 112, shape: "rectangle" as ShapeKind, size: "small" as TextSize },
+  arrow: { fromHead: "none" as Head, toHead: "arrow" as Head },
   text: { size: "medium" as TextSize },
   image: { w: 360, h: 240 },
   section: { w: 640, h: 420, color: "gray" as NoteColor },
   frame: { w: 1440, h: 900 },
 };
+
+/** How wide and tall a note was made before notes sized their words. One in a file that leaves its size out still is. */
+const OLD_NOTE = 220;
 
 export function isBox(item: Item): item is BoxItem {
   return item.type !== "arrow";
@@ -191,9 +263,64 @@ function arrowEnd(value: unknown): ArrowEnd | undefined {
   if (typeof value === "string") return value || undefined;
   if (!value || typeof value !== "object") return undefined;
   const point = value as Record<string, unknown>;
+  const item = str(point.item);
+  // An item with a side that is not one of the four is attached to the item as a whole.
+  if (item) return SIDES.includes(point.side as Side) ? { item, side: point.side as Side } : item;
   const x = num(point.x);
   const y = num(point.y);
   return x !== undefined && y !== undefined ? { x, y } : undefined;
+}
+
+/** The id of the item an end is attached to, or nothing for an end left at a point. */
+export function endItem(end: ArrowEnd): string | undefined {
+  return typeof end === "string" ? end : "item" in end ? end.item : undefined;
+}
+
+/** The side an end is fixed to, when it is fixed to one. */
+export function endSide(end: ArrowEnd): Side | undefined {
+  return typeof end === "object" && "item" in end ? end.side : undefined;
+}
+
+/** The point an end was left at, or nothing for one attached to an item. */
+export function endPoint(end: ArrowEnd): { x: number; y: number } | undefined {
+  return typeof end === "object" && "x" in end ? end : undefined;
+}
+
+function bendOf(value: unknown): Bend | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const x = num(raw.x);
+  const y = num(raw.y);
+  return x !== undefined ? { x } : y !== undefined ? { y } : undefined;
+}
+
+/** What an arrow may say beyond its two ends. Anything left out, or not understood, is how an arrow is drawn when it says nothing. */
+function arrowLook(raw: Record<string, unknown>): Partial<ArrowItem> {
+  const line = raw.line === "elbow" || raw.line === "curved" ? raw.line : undefined;
+  const bend = line === "elbow" ? bendOf(raw.bend) : undefined;
+  const fromHead = oneOf(raw.fromHead, HEADS, DEFAULTS.arrow.fromHead);
+  const toHead = oneOf(raw.toHead, HEADS, DEFAULTS.arrow.toHead);
+  const color = NOTE_COLORS.includes(raw.color as NoteColor) ? (raw.color as NoteColor) : undefined;
+  const thickness = raw.thickness === "thin" || raw.thickness === "thick" ? raw.thickness : undefined;
+  const label = str(raw.label);
+  const at = num(raw.labelAt);
+  const labelAt = at === undefined ? undefined : Math.min(1, Math.max(0, at));
+  return {
+    ...(line ? { line } : {}),
+    ...(bend ? { bend } : {}),
+    ...(fromHead === DEFAULTS.arrow.fromHead ? {} : { fromHead }),
+    ...(toHead === DEFAULTS.arrow.toHead ? {} : { toHead }),
+    ...(color ? { color } : {}),
+    ...(thickness ? { thickness } : {}),
+    ...(raw.dashed === true ? { dashed: true as const } : {}),
+    ...(label ? { label } : {}),
+    ...(label && labelAt !== undefined && labelAt !== 0.5 ? { labelAt } : {}),
+  };
+}
+
+/** A fill or a border: one of the colors, `none`, or left out for the usual one. */
+function paint(value: unknown): NoteColor | "none" | undefined {
+  return value === "none" || NOTE_COLORS.includes(value as NoteColor) ? (value as NoteColor | "none") : undefined;
 }
 
 function readItem(raw: Record<string, unknown>, id: string): Item | string {
@@ -207,8 +334,31 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
   const slot = str(raw.slot)?.trim();
   const held = parent ? { parent, ...(slot ? { slot } : {}) } : {};
   switch (raw.type) {
-    case "note":
-      return { id, type: "note", x, y, w: w ?? DEFAULTS.note.w, h: h ?? DEFAULTS.note.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.note.color), text: str(raw.text) ?? "" };
+    case "note": {
+      // A note with no size of its own is the size its kind is made at: one that sizes its words, 240, and one from before that, 220.
+      const side = raw.size === "auto" ? DEFAULTS.note.w : OLD_NOTE;
+      return { id, type: "note", x, y, w: w ?? side, h: h ?? side, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.note.color), ...(raw.size === "auto" ? { size: "auto" as const } : {}), text: str(raw.text) ?? "" };
+    }
+    case "shape": {
+      const fill = paint(raw.fill);
+      const border = paint(raw.border);
+      const textSize = oneOf(raw.size, TEXT_SIZES, DEFAULTS.shape.size);
+      return {
+        id,
+        type: "shape",
+        shape: oneOf(raw.shape, SHAPES, DEFAULTS.shape.shape),
+        x,
+        y,
+        w: w ?? DEFAULTS.shape.w,
+        h: h ?? DEFAULTS.shape.h,
+        ...(fill ? { fill } : {}),
+        ...(border ? { border } : {}),
+        ...(raw.dashed === true ? { dashed: true as const } : {}),
+        ...(textSize === DEFAULTS.shape.size ? {} : { size: textSize }),
+        ...(raw.align === "left" || raw.align === "right" ? { align: raw.align } : {}),
+        text: str(raw.text) ?? "",
+      };
+    }
     case "text":
       return { id, type: "text", x, y, ...(w ? { w } : {}), size: oneOf(raw.size, TEXT_SIZES, DEFAULTS.text.size), text: str(raw.text) ?? "" };
     case "image": {
@@ -235,7 +385,7 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       const from = arrowEnd(raw.from);
       const to = arrowEnd(raw.to);
       if (!from || !to) return "an arrow needs `from` and `to`, each the id of an item or a point with `x` and `y`";
-      return { id, type: "arrow", from, to };
+      return { id, type: "arrow", from, to, ...arrowLook(raw) };
     }
     default:
       return `unknown type ${JSON.stringify(raw.type)}`;
@@ -348,17 +498,22 @@ function freeStrays(items: Item[], problems: string[]): Item[] {
   });
 }
 
-/** True when two ends are the same item, or the same point. */
+/** True when two ends are on the same item, whichever side of it each is on, or at the same point. */
 export function sameEnd(a: ArrowEnd, b: ArrowEnd): boolean {
-  if (typeof a === "string" || typeof b === "string") return a === b;
-  return a.x === b.x && a.y === b.y;
+  const first = endItem(a);
+  const second = endItem(b);
+  if (first !== undefined || second !== undefined) return first === second;
+  const from = endPoint(a);
+  const to = endPoint(b);
+  return from !== undefined && to !== undefined && from.x === to.x && from.y === to.y;
 }
 
 function isPlace(items: Item[], end: ArrowEnd): boolean {
-  return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
+  const id = endItem(end);
+  return id === undefined || items.some((item) => item.id === id && item.type !== "arrow");
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "page", "src", "component", "state", "values", "link", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

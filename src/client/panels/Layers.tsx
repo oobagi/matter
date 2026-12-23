@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Component, Image, Monitor, MoveUpRight, SquareDashed, StickyNote, Type, type LucideIcon } from "lucide-react";
+import { Component, Image, Monitor, SquareDashed, StickyNote, Type } from "lucide-react";
 import type { Item } from "../../shared/board.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
 import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, type DropTarget, type Layer } from "../app/layers.ts";
 import { takesComponents } from "../app/nesting.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
-import { EmptyState, ListRow, TextField } from "../ui/index.ts";
+import { EmptyState, ListRow, TextField, type IconType } from "../ui/index.ts";
+import { LINE_ICONS, SHAPE_ICONS } from "./kinds.ts";
 
-const ICONS: Readonly<Record<Item["type"], LucideIcon>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component, arrow: MoveUpRight };
+const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component };
+
+/** A shape and a connector show which kind they are. */
+function iconOf(item: Item): IconType {
+  if (item.type === "shape") return SHAPE_ICONS[item.shape];
+  if (item.type === "arrow") return LINE_ICONS[item.line ?? "straight"];
+  return ICONS[item.type];
+}
 /** How far the pointer travels before a press on a row counts as a drag. */
 const DRAG_THRESHOLD = 3;
 /** How far in each level of the list starts, and where the first one does. The stylesheet uses the same two. */
@@ -122,7 +130,7 @@ export function Layers() {
         <div key={item.id} className="m-row-edit" data-layer={item.id} style={{ paddingLeft: LEAD - FIELD_INSET + depth * INDENT }}>
           <TextField
             label="Name"
-            icon={ICONS[item.type]}
+            icon={iconOf(item)}
             value={name}
             autoFocus
             onChange={(next) => {
@@ -141,7 +149,7 @@ export function Layers() {
         <ListRow
           grab
           depth={depth}
-          icon={ICONS[item.type]}
+          icon={iconOf(item)}
           selected={selection.includes(item.id)}
           {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : {})}
           onPointerDown={onPointerDown(item.id)}

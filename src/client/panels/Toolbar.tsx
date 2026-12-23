@@ -1,23 +1,51 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2 } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
-import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
+import { setDraw, setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { PANEL_REACH } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
-import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
+import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
+import { LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
 import { ThemeButton } from "./ThemeButton.tsx";
 
-const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: string }[] = [
+interface ToolEntry {
+  tool: Tool;
+  icon: IconType;
+  label: string;
+  shortcut: string;
+}
+
+/** The tools that put one kind of thing down. Shape and Connector, which come between these, each stand for several. */
+const WRITING: readonly ToolEntry[] = [
   { tool: "note", icon: StickyNote, label: "Note", shortcut: "n" },
   { tool: "text", icon: Type, label: "Text", shortcut: "t" },
+];
+const PLACES: readonly ToolEntry[] = [
   { tool: "section", icon: SquareDashed, label: "Section", shortcut: "s" },
   { tool: "frame", icon: Monitor, label: "Frame", shortcut: "f" },
-  { tool: "arrow", icon: MoveUpRight, label: "Arrow", shortcut: "a" },
   { tool: "image", icon: Image, label: "Image", shortcut: "i" },
 ];
+
+const stay = () => {};
+
+/**
+ * A tool that stands for several kinds: its button shows the kind used last, which is what a press puts down,
+ * and while the tool is on the kinds are in a row over it, to pick another. The row goes when the tool does.
+ */
+function KindTool<T extends string>({ entry, on, kind, kinds, onKind }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={() => setTool(entry.tool)} />
+      <Popover open={on} onClose={stay} pinned anchor={button} label={entry.label} size="compact" side="top" align="center" gap={16}>
+        <SegmentedControl size="large" label={entry.label} value={kind} options={kinds} onChange={onKind} />
+      </Popover>
+    </>
+  );
+}
 
 /** What the board is for right now: arranging it, or using the components on it. */
 const MODES = [
@@ -88,6 +116,7 @@ function Tools() {
   const mode = tool === "interact" ? "interact" : "edit";
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
+  const draw = useStore((state) => state.draw);
 
   return (
     <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Tools">
@@ -103,7 +132,12 @@ function Tools() {
       <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
       <Separator direction="vertical" />
-      {TOOLS.map((entry) => (
+      {WRITING.map((entry) => (
+        <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
+      ))}
+      <KindTool entry={{ tool: "shape", icon: SHAPE_ICONS[draw.shape], label: "Shape", shortcut: "r" }} on={tool === "shape"} kind={draw.shape} kinds={SHAPE_OPTIONS} onKind={(shape) => setDraw({ shape })} />
+      <KindTool entry={{ tool: "arrow", icon: LINE_ICONS[draw.line], label: "Connector", shortcut: "a" }} on={tool === "arrow"} kind={draw.line} kinds={LINE_OPTIONS} onKind={(line) => setDraw({ line })} />
+      {PLACES.map((entry) => (
         <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
       ))}
       <Separator direction="vertical" />

@@ -4,7 +4,7 @@ This is the design of Matter and the reasons behind it. For how to use it, read 
 
 ## What it is
 
-A canvas that runs on your machine against one project. Boards hold notes, text, pictures, sections, screen frames and arrows, and the project's own UI components, live. A frame can be a page, built by putting those components inside one another the way the code would. Boards are plain JSON files inside the project.
+A canvas that runs on your machine against one project. Boards hold notes, text, shapes, pictures, sections, screen frames and connectors, and the project's own UI components, live. A frame can be a page, built by putting those components inside one another the way the code would. Boards are plain JSON files inside the project.
 
 ## What it is not
 
@@ -230,7 +230,9 @@ The dots behind the board are painted on a `<canvas>`. They sit on world coordin
 
 A drag or a resize snaps to what is on screen (`shared/snapping.ts`). The moving box, or the box around everything moving, lines its edges and center up with the edges and centers of the other items when they come within 6 px, and a guide is drawn through all of them. Where nothing lines up, a box snaps to the spot that leaves equal gaps between its neighbors, and the gaps are marked. Each axis is decided on its own. A resize that keeps its shape does not snap.
 
-An arrow's end is either attached to an item or left at a point. Attached, it is drawn to the edge of the item and has no position of its own, so it cannot go stale.
+A connector (an item of type `arrow`) has two ends, and each is attached to an item, fixed to one side of an item, or left at a point. Attached, it is drawn to the edge of the item and has no position of its own, so it cannot go stale. The line between them is worked out fresh every time it is drawn (`shared/connector.ts`): straight, an elbow of right angles that leaves each item by the side it is on and goes around it when it must, or a curve. The only thing an elbow remembers is where its middle stretch was dragged to. A shape's outline, and where a line meets it, come from `shared/shapes.ts`; heads and dashes from `shared/arrow-look.ts`.
+
+What a note, a text, a shape, a connector or a section looks like is set in one place, the style bar over the selection (`panels/StyleBar.tsx`), and nowhere in the right panel.
 
 ### Pictures
 
@@ -242,7 +244,7 @@ See [docs/board-format.md](docs/board-format.md). The choices behind it:
 
 - **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent. A component inside a page or another component is still an entry in that list: it names its `parent` and has no position, because the project's layout decides where it is.
 - **One item per line**, keys in a fixed order, so diffs are small and merges are sane.
-- **Ids are stable** and only attached arrow ends refer to them.
+- **Ids are stable** and only attached connector ends refer to them.
 - **Forgiving to read, strict to write.** Matter fills in what a hand-written file leaves out and writes it back complete.
 
 ## Component definitions

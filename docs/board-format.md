@@ -28,7 +28,9 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
     { "id": "area", "type": "section", "x": -40, "y": -60, "w": 820, "h": 420, "color": "gray", "title": "First pass" },
     { "id": "idea", "type": "note", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Show the draft as a message" },
     { "id": "shot", "type": "image", "x": 260, "y": 0, "w": 480, "h": 300, "src": "assets/screenshot.png" },
+    { "id": "step", "type": "shape", "shape": "diamond", "x": 0, "y": 300, "w": 176, "h": 112, "fill": "blue", "text": "Sent?" },
     { "id": "link", "type": "arrow", "from": "idea", "to": "shot" },
+    { "id": "next", "type": "arrow", "from": { "item": "idea", "side": "bottom" }, "to": "step", "line": "elbow", "label": "then" },
     { "id": "look", "type": "arrow", "from": { "x": 520, "y": 380 }, "to": { "x": 640, "y": 250 } }
   ]
 }
@@ -45,19 +47,20 @@ Matter writes one item per line with the keys in a fixed order, so changes show 
 
 ## Items
 
-Every item has an `id` and a `type`. The id must be unique on its board and should stay the same for the life of the item, because arrows point at ids. Any string works; Matter makes ids like `note-k3f9x2`.
+Every item has an `id` and a `type`. The id must be unique on its board and should stay the same for the life of the item, because connectors point at ids. Any string works; Matter makes ids like `note-k3f9x2`.
 
-Every item but an arrow, or a component [held by another](#pages-and-components-inside-others), has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
+Every item but a connector, or a component [held by another](#pages-and-components-inside-others), has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
 
 | `type` | Fields | Notes |
 |---|---|---|
-| `note` | `x`, `y`, `w`, `h`, `color`, `text` | Grows taller than `h` when the words need it. Default 220 x 220, yellow. |
+| `note` | `x`, `y`, `w`, `h`, `color`, `text`, and `size` | A sticky note. Grows taller than `h` when the words need it and is never shorter. Default 240 x 240, yellow. See below. |
+| `shape` | `shape`, `x`, `y`, `w`, `h`, `text`, and `fill`, `border`, `dashed`, `size`, `align` | A shape with words inside. Default a rectangle, 176 x 112. See below. |
 | `text` | `x`, `y`, `size`, `text`, and `w` if you want it to wrap | Without `w` it is as wide as its longest line. |
 | `image` | `x`, `y`, and `src`, `w`, `h` | Without a size it is 360 wide and keeps its shape. Without `src` it is an empty picture, waiting for one. See below. |
 | `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
 | `frame` | `x`, `y`, `w`, `h`, `title`, and `theme`, `page` | A screen. Default 1440 x 900. With `"page": true` it is a page. See below. |
 | `component` | `x`, `y`, `component`, and `state`, `values`, `link`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
-| `arrow` | `from`, `to` | Each end is the id of an item it is attached to, or a point `{ "x", "y" }` on the board. |
+| `arrow` | `from`, `to`, and `line`, `bend`, `fromHead`, `toHead`, `color`, `thickness`, `dashed`, `label`, `labelAt` | A connector. Each end is attached to an item or left at a point `{ "x", "y" }` on the board. See below. |
 
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
 
@@ -65,7 +68,42 @@ Every item but an arrow, or a component [held by another](#pages-and-components-
 
 **Frame sizes** offered in the app: Desktop 1440 x 900, Desktop HD 1920 x 1080, MacBook Air 1280 x 832, iPad 820 x 1180, iPhone 17 402 x 874, iPhone 17 Pro Max 440 x 956, Android phone 412 x 915. Any size is allowed.
 
-**Arrow ends.** An end given as an id is attached: the arrow runs to the edge of that item and follows it when it moves. An end given as a point stays where it is. The two can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` points from a note at a spot on the board. An arrow needs no `x` and `y` of its own.
+**Notes.** A note made in the app has `"size": "auto"`: its words are large and step down as they fill it, so a few words read from far off and a long note still fits. A note without `size` always has the small size, which is how notes were written before, so an old board reads as it did. A note with no `w` and `h` is 240 x 240 with `"size": "auto"` and 220 x 220 without.
+
+**Shapes.** `shape` is one of `rectangle`, `rounded`, `ellipse`, `diamond`, `parallelogram` (data in a flow chart) or `cylinder` (a database). Everything else may be left out:
+
+| Field | Values | Left out |
+|---|---|---|
+| `fill` | a color, or `none` | white |
+| `border` | a color, or `none` | charcoal |
+| `dashed` | `true` | a solid border |
+| `size` | a text size | `small` |
+| `align` | `left`, `right` | the words are centered |
+
+A shape grows taller than `h` when its words need it, like a note.
+
+**Connectors** are the items of type `arrow`. A connector needs no `x` and `y` of its own.
+
+An end is one of three things:
+
+- the id of an item, such as `"idea"`: attached to it. The line runs to the edge of that item, on whichever side faces the other end, and follows it when it moves.
+- an item and a side, such as `{ "item": "idea", "side": "right" }`: fixed to the middle of that side. Sides are `top`, `right`, `bottom`, `left`.
+- a point, such as `{ "x": 400, "y": 90 }`: it stays where it is.
+
+The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` points from a note at a spot on the board. A connector attaches to a note, a text, a shape, a picture or a component.
+
+| Field | Values | Left out |
+|---|---|---|
+| `line` | `elbow`, `curved` | a straight line |
+| `bend` | `{ "x": 320 }` or `{ "y": 140 }` | an elbow bends halfway |
+| `fromHead`, `toHead` | `none`, `arrow`, `triangle`, `dot`, `diamond` | nothing where it starts, an arrow where it ends |
+| `color` | a color | charcoal |
+| `thickness` | `thin`, `thick` | regular |
+| `dashed` | `true` | a solid line |
+| `label` | words drawn on the line | none |
+| `labelAt` | how far along the line the words sit, from 0 at the start to 1 at the end | 0.5, the middle |
+
+`bend` belongs to an elbow, and says where the stretch in its middle lies on the board: `x` for a stretch that runs up and down, `y` for one that runs across. Matter writes it when that stretch is dragged, and the line keeps it as the items move.
 
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
@@ -75,9 +113,9 @@ Every item but an arrow, or a component [held by another](#pages-and-components-
 
 **An empty picture** is an `image` with no `src`: a place kept for a picture, 360 x 240 unless it has a size. It is drawn as an empty box with a Choose image button. When a picture is put in it, the picture is shown whole, as large as fits that box and never larger than it is, and the item takes the picture's shape.
 
-**`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, and an arrow by what it joins.
+**`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, a shape by its first line or its kind, and a connector by its label or by what it joins.
 
-Text in a note or a text item is plain. A line break is `\n`.
+Text in a note, a text item, a shape or a label is plain. A line break is `\n`.
 
 ### Components
 
@@ -123,7 +161,7 @@ A component with a `parent` is the one exception. It is in what its `parent` nam
 
 ## Paint order
 
-Sections are drawn first, then frames, then everything else in the order of the file, then arrows. Later items cover earlier ones.
+Sections are drawn first, then frames, then everything else in the order of the file, then connectors. Later items cover earlier ones.
 
 The Layers list shows the same order from the front to the back. Dragging a row there moves the item in the file.
 
@@ -131,7 +169,7 @@ What a page or a component holds is drawn inside it, in layout order, and the La
 
 ## Matter is forgiving
 
-When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A component whose `parent` cannot hold it is put on the board on its own. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. A connector attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A setting it does not know, such as a color that is not one of the six, counts as left out. A component whose `parent` cannot hold it is put on the board on its own. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
 
 ## Live changes
 

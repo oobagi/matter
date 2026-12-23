@@ -45,15 +45,18 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 
 | | |
 |---|---|
-| **Note** | A sticky note in one of six colors. It grows with what you type. |
+| **Note** | A sticky note in one of six colors. It starts square, grows with what you type, and its words step down in size as they fill it. |
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything inside comes along. Click anywhere in it to select it. |
 | **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. Switch Page on and it holds your components the way a real screen does. |
-| **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
+| **Shape** | A rectangle, a rounded rectangle, an ellipse, a diamond, a parallelogram or a cylinder, with words inside. Enough for a flow chart. |
+| **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
 A project can have as many boards as you like. Changes save by themselves.
+
+Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
 The left panel has a tab for each thing a project brings. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way.
 
@@ -204,7 +207,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 |---|---|
 | Select, Hand | `V`, `H` |
 | Interact, and back to Edit | `P`, `Escape` |
-| Note, Text, Section, Frame, Arrow, Image | `N`, `T`, `S`, `F`, `A`, `I` |
+| Note, Text, Shape, Connector, Section, Frame, Image | `N`, `T`, `R`, `A`, `S`, `F`, `I` |
 | Pan | Scroll, or hold `Space` and drag |
 | Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
 | Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |

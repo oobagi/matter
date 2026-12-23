@@ -292,7 +292,8 @@ describe("links to a frame", () => {
 
 describe("footprint", () => {
   it("is the usual size of what a tool puts down, with its middle at the point", () => {
-    expect(footprint("note", { x: 500, y: 400 })).toEqual({ x: 390, y: 290, w: 220, h: 220 });
+    expect(footprint("note", { x: 500, y: 400 })).toEqual({ x: 380, y: 280, w: 240, h: 240 });
+    expect(footprint("shape", { x: 500, y: 400 })).toEqual({ x: 412, y: 344, w: 176, h: 112 });
     expect(footprint("section", { x: 0, y: 0 })).toEqual({ x: -320, y: -210, w: 640, h: 420 });
     expect(footprint("frame", { x: 720, y: 450 })).toEqual({ x: 0, y: 0, w: 1440, h: 900 });
     expect(footprint("image", { x: 180.4, y: 120.6 })).toEqual({ x: 0, y: 1, w: 360, h: 240 });

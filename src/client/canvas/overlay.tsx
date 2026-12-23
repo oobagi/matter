@@ -1,9 +1,16 @@
-import { isBox, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
-import { rectToScreen, toScreen, union, type Camera, type Handle, type Point, type Rect } from "../../shared/geometry.ts";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
+import { DEFAULTS, endItem, isBox, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
+import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
+import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
+import { sideMiddle } from "../../shared/shapes.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 import { isHeld } from "../../shared/tree.ts";
-import { arrowPath, boundsOf, boxFinder, handlesFor, hasPlace } from "../app/items.ts";
-import { measure, useStore } from "../app/store.ts";
+import { patchItems } from "../app/actions.ts";
+import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
+import { measure, reportSize, useStore } from "../app/store.ts";
+import { Words } from "./items.tsx";
 
 function boxStyle(rect: Rect) {
   return { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
@@ -40,33 +47,166 @@ function handleStyle(handle: Handle, box: Rect, withCorners: boolean) {
   return { shape: "strip", style: { left: (handle === "w" ? box.x : right) - strip / 2, top: box.y + 6, width: strip, height: Math.max(0, box.h - 12) } };
 }
 
-/** A line with its head, as an SVG path. */
-function arrowShape(start: Point, end: Point, size: number): string {
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
-  const wing = (turn: number) => `${end.x - size * Math.cos(angle + turn)},${end.y - size * Math.sin(angle + turn)}`;
-  return `M${start.x},${start.y} L${end.x},${end.y} M${wing(0.45)} L${end.x},${end.y} L${wing(-0.45)}`;
+/** What stands in for the words of an arrow while there are none yet. */
+const LABEL_PLACEHOLDER = "Label";
+/** How far around a line its cut is drawn: past what is drawn at its ends, and the band under it when it is selected. */
+const CUT_MARGIN = 64;
+
+type Look = Drawn & Partial<Pick<ArrowItem, "color" | "dashed">>;
+
+/** The box a line is cut away in, for the words on it. */
+function Cut({ id, line, hole }: { id: string; line: Route; hole: Rect }) {
+  const xs = line.flat.map((point) => point.x);
+  const ys = line.flat.map((point) => point.y);
+  const x = Math.min(...xs, hole.x) - CUT_MARGIN;
+  const y = Math.min(...ys, hole.y) - CUT_MARGIN;
+  const w = Math.max(...xs, hole.x + hole.w) + CUT_MARGIN - x;
+  const h = Math.max(...ys, hole.y + hole.h) + CUT_MARGIN - y;
+  return (
+    <mask id={id} maskUnits="userSpaceOnUse" x={x} y={y} width={w} height={h}>
+      <rect x={x} y={y} width={w} height={h} fill="#fff" />
+      <rect x={hole.x} y={hole.y} width={hole.w} height={hole.h} fill="#000" />
+    </mask>
+  );
 }
 
-/** The arrows, drawn in the world so they zoom with what they join. */
-export function Arrows({ items, selection }: { items: readonly Item[]; selection: ReadonlySet<string> }) {
-  useStore((state) => state.measured);
-  const arrows = items.filter((item): item is ArrowItem => item.type === "arrow");
-  if (arrows.length === 0) return null;
-  const find = boxFinder(items);
+/** One arrow: what takes the press for it, the band that says it is selected, its line, and what is drawn at each end. `hole` is where its words are. */
+function ArrowLine({ id, arrow, line, selected = false, hole }: { id?: string; arrow: Look; line: Route; selected?: boolean; hole?: Rect | undefined }) {
+  const cutId = `m-cut-${useId().replace(/[^\w-]/g, "")}`;
+  const thickness = arrow.thickness ?? "regular";
+  const dashes = arrow.dashed ? fitDashes(line.length, DASHES[thickness]).join(" ") : undefined;
+  const heads = [headPath(arrow.fromHead ?? DEFAULTS.arrow.fromHead, line.start, line.startAngle, thickness), headPath(arrow.toHead ?? DEFAULTS.arrow.toHead, line.end, line.endAngle, thickness)];
+  const cut = hole ? `url(#${cutId})` : undefined;
   return (
-    <svg className="m-arrows" aria-hidden="true">
-      {arrows.map((arrow) => {
-        const line = arrowPath(arrow, find, measure);
-        if (!line) return null;
-        return (
-          <g key={arrow.id} className="m-arrow" data-item={arrow.id} data-part="arrow" data-selected={selection.has(arrow.id)}>
-            <path className="m-arrow-hit" d={`M${line.start.x},${line.start.y} L${line.end.x},${line.end.y}`} />
-            <path className="m-arrow-line" d={arrowShape(line.start, line.end, 12)} />
-          </g>
-        );
-      })}
-    </svg>
+    <g className="m-arrow" data-item={id} data-part={id ? "arrow" : undefined} data-stroke={arrow.color ?? "ink"} data-weight={thickness} data-selected={selected}>
+      {hole && <Cut id={cutId} line={line} hole={hole} />}
+      {id && <path className="m-arrow-hit" d={line.d} />}
+      {id && <path className="m-arrow-band" d={line.d} mask={cut} />}
+      <g mask={cut}>
+        <path className="m-arrow-line" d={line.d} strokeDasharray={dashes} />
+        {/* An open arrow is two strokes of the line itself, and never dashed. The rest are filled. */}
+        {heads.map((head, index) => head && <path key={index === 0 ? "from" : "to"} className={head.filled ? "m-arrow-head" : "m-arrow-line"} d={head.d} />)}
+      </g>
+    </g>
   );
+}
+
+/** The words on an arrow, on its line. They are typed where they are, and say how much room they take, so the line can be cut away behind them. */
+function ArrowLabel({ arrow, line, editing, onSize }: { arrow: ArrowItem; line: Route; editing: boolean; onSize: (id: string, size: Size | undefined) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { at } = pointAlong(line.flat, arrow.labelAt ?? 0.5);
+  const id = arrow.id;
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const report = () => onSize(id, { w: element.offsetWidth, h: element.offsetHeight });
+    const observer = new ResizeObserver(report);
+    observer.observe(element);
+    report();
+    return () => {
+      observer.disconnect();
+      onSize(id, undefined);
+    };
+  }, [id, onSize]);
+  return (
+    <div ref={ref} className="m-ui m-arrow-label" data-item={id} data-part="tag" style={{ left: at.x, top: at.y }}>
+      <Words id={id} text={arrow.label ?? ""} editing={editing} placeholder={LABEL_PLACEHOLDER} onChange={(label) => patchItems([id], (item) => (item.type === "arrow" ? { ...item, label } : item), `label:${id}`)} />
+    </div>
+  );
+}
+
+/** Where on the board the words of an arrow are, as the box they fill. */
+export function labelBox(arrow: ArrowItem, line: Route, size: Size): Rect {
+  const { at } = pointAlong(line.flat, arrow.labelAt ?? 0.5);
+  return { x: at.x - size.w / 2, y: at.y - size.h / 2, w: size.w, h: size.h };
+}
+
+/** The arrows, drawn in the world so they zoom with what they join, and the one being drawn. */
+export function Arrows({ items, selection, editing }: { items: readonly Item[]; selection: ReadonlySet<string>; editing: string | null }) {
+  useStore((state) => state.measured);
+  const draft = useStore((state) => state.overlay.arrow);
+  // How much room each arrow's words take, known as soon as they are laid out, so the line is never seen running through them.
+  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(() => new Map());
+  const onSize = useCallback((id: string, size: Size | undefined) => {
+    reportSize(id, size);
+    setSizes((before) => {
+      const had = before.get(id);
+      if (size ? had?.w === size.w && had.h === size.h : !had) return before;
+      const next = new Map(before);
+      if (size) next.set(id, size);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const arrows = items.filter((item): item is ArrowItem => item.type === "arrow");
+  if (arrows.length === 0 && !draft) return null;
+  const find = boxFinder(items);
+  const drawn = arrows.flatMap((arrow) => {
+    const line = arrowRoute(arrow, find, measure);
+    return line ? [{ arrow, line, worded: arrow.label !== undefined || editing === arrow.id }] : [];
+  });
+  const drafted = draft ? arrowRoute(draft, find, measure) : undefined;
+  return (
+    <>
+      <svg className="m-arrows" aria-hidden="true">
+        {drawn.map(({ arrow, line, worded }) => {
+          const size = worded ? sizes.get(arrow.id) : undefined;
+          return <ArrowLine key={arrow.id} id={arrow.id} arrow={arrow} line={line} selected={selection.has(arrow.id)} hole={size && labelBox(arrow, line, size)} />;
+        })}
+        {draft && drafted && <ArrowLine arrow={draft} line={drafted} />}
+      </svg>
+      {drawn.map(({ arrow, line, worded }) => worded && <ArrowLabel key={arrow.id} arrow={arrow} line={line} editing={editing === arrow.id} onSize={onSize} />)}
+    </>
+  );
+}
+
+/** How far outside each side of what is selected the dot an arrow is drawn from sits, on screen: clear of the corner dots, and of the name over a component and the size under it. */
+const DOT_OFFSET = 18;
+const DOT_OVER_NAME = 36;
+const DOT_UNDER_SIZE = 40;
+const DOT_ICONS = { top: ArrowUp, right: ArrowRight, bottom: ArrowDown, left: ArrowLeft } as const;
+
+function dotStyle(box: Rect, side: Side, item: BoxItem, sized: boolean) {
+  const midX = box.x + box.w / 2;
+  const midY = box.y + box.h / 2;
+  switch (side) {
+    case "top":
+      return { left: midX, top: box.y - (item.type === "component" ? DOT_OVER_NAME : DOT_OFFSET) };
+    case "bottom":
+      return { left: midX, top: box.y + box.h + (sized ? DOT_UNDER_SIZE : DOT_OFFSET) };
+    case "left":
+      return { left: box.x - DOT_OFFSET, top: midY };
+    case "right":
+      return { left: box.x + box.w + DOT_OFFSET, top: midY };
+  }
+}
+
+/** How long a stretch of an elbow must be, on screen, to show the bar it is moved by, and how much of one must be left clear beside the words on it. */
+const BEND_ROOM = 48;
+const BEND_BESIDE = 34;
+/** How far past the point of a line the dot at its end sits, on screen, so it never covers what is drawn there. */
+const END_PAST = 8;
+
+/** Where the bar that moves a stretch of an elbow goes, on screen: its middle, or the middle of the longer part beside the words on it. Nothing when there is no room. */
+function bendAt(camera: Camera, run: Run, words: Rect | undefined): { x: number; y: number } | undefined {
+  const length = run.length * camera.z;
+  if (length < BEND_ROOM) return undefined;
+  const middle = toScreen(camera, run.at);
+  if (!words) return middle;
+  // A run that goes up and down lies along y, and one that goes across along x.
+  const along = run.axis === "x" ? "y" : "x";
+  const across = run.axis;
+  const size = along === "x" ? "w" : "h";
+  const thick = across === "x" ? "w" : "h";
+  const box = rectToScreen(camera, words);
+  if (middle[across] < box[across] || middle[across] > box[across] + box[thick]) return middle;
+  const from = middle[along] - length / 2;
+  const to = middle[along] + length / 2;
+  if (box[along] >= to || box[along] + box[size] <= from) return middle;
+  const before = box[along] - from;
+  const after = to - (box[along] + box[size]);
+  if (Math.max(before, after) < BEND_BESIDE) return undefined;
+  return { ...middle, [along]: before >= after ? from + before / 2 : to - after / 2 };
 }
 
 function guideStyle(camera: Camera, guide: Guide) {
@@ -91,6 +231,8 @@ export function Overlay() {
   const tool = useStore((state) => state.tool);
   const placing = useStore((state) => state.placing !== null);
   const hovered = useStore((state) => state.hovered);
+  const dragging = useStore((state) => state.dragging);
+  const offering = useStore((state) => state.offer !== null);
   useStore((state) => state.measured);
 
   const find = boxFinder(items);
@@ -105,19 +247,26 @@ export function Overlay() {
   const quiet = editing !== null || tool !== "select";
   const handles = quiet || taking ? [] : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
-  // A size is worth reading on things that are sized by hand: not on a note or a line of text.
-  const sized = !quiet && !taking && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
+  // A size is worth reading on things that are sized by hand: not on a note, a shape or a line of text.
+  const sized = !quiet && !taking && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && item.type !== "shape" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
-  // One arrow chosen on its own shows its two ends, to be dragged somewhere else.
+  // One arrow chosen on its own shows its two ends, to be dragged somewhere else, and the stretches of it that can be moved.
   const only = selection.length === 1 && !placing ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
-  const ends = only && !quiet ? arrowPath(only, find, measure) : undefined;
+  const ends = only && !quiet ? arrowRoute(only, find, measure) : undefined;
+  const words = only?.label !== undefined && ends ? measure(only.id) : undefined;
+  // One thing chosen on its own that an arrow can attach to shows a dot outside each side, to draw one from. The one an arrow is being drawn out of stays, pressed.
+  // Not what something else holds: around it are its neighbors in the page, and a dot there would lie on one of them and take its presses.
+  const drawing = overlay.arrow && typeof overlay.arrow.from === "object" && "side" in overlay.arrow.from ? overlay.arrow.from : undefined;
+  const source = chosen.length === 1 && selection.length === 1 && !quiet && !taking && !dragging && !offering && ATTACHES.has((chosen[0] as BoxItem).type) && !isHeld(chosen[0] as BoxItem) ? (chosen[0] as BoxItem) : undefined;
+  // The item an arrow end is over, with the middle of each side marked to attach to.
+  const aimed = overlay.sides ? find(overlay.sides.id) : undefined;
+  const aimedBox = aimed && hasPlace(aimed, measure) ? boundsOf(aimed, measure) : undefined;
   const targets = overlay.targets.flatMap((id) => {
     const item = find(id);
     return item && hasPlace(item, measure) ? [{ id, rect: screenBox(item) }] : [];
   });
   // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
   const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
-  const draft = overlay.arrow ? arrowPath(overlay.arrow, find, measure) : undefined;
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
@@ -149,18 +298,44 @@ export function Overlay() {
           {Math.round(sized.w)} × {Math.round(sized.h)}
         </span>
       )}
+      {source &&
+        group &&
+        SIDES.map((side) => {
+          const Icon = DOT_ICONS[side];
+          // While an arrow is drawn out of one, the others give way to it.
+          if (drawing && (drawing.item !== source.id || drawing.side !== side)) return null;
+          return (
+            <span key={side} className="m-side-dot" data-dot={side} data-pressed={drawing ? "true" : undefined} style={dotStyle(group, side, source, sized !== undefined)}>
+              <Icon size={14} strokeWidth={2} aria-hidden="true" />
+            </span>
+          );
+        })}
+      {aimed &&
+        aimedBox &&
+        SIDES.map((side) => {
+          const at = toScreen(camera, sideMiddle(aimedBox, side, aimed.type === "shape" ? aimed.shape : undefined));
+          return <span key={side} className="m-side-mark" data-on={overlay.sides?.side === side} style={{ left: at.x, top: at.y }} />;
+        })}
       {ends &&
+        only &&
+        !dragging &&
+        ends.runs.map((run, index) => {
+          const at = bendAt(camera, run, words && labelBox(only, ends, words));
+          // The bar lies along the stretch it moves: `data-run` is the way it moves, and `data-axis` the way it lies.
+          return at && <span key={`${run.axis}:${index}`} className="m-bend" data-run={run.axis} data-axis={run.axis === "x" ? "y" : "x"} style={{ left: at.x, top: at.y }} />;
+        })}
+      {ends &&
+        only &&
         (["from", "to"] as const).map((end) => {
-          const at = toScreen(camera, end === "from" ? ends.start : ends.end);
-          return <span key={end} className="m-end" data-end={end} data-attached={typeof only?.[end] === "string"} style={{ left: at.x, top: at.y }} />;
+          const attached = endItem(only[end]) !== undefined;
+          const tip = toScreen(camera, end === "from" ? ends.start : ends.end);
+          const angle = end === "from" ? ends.startAngle : ends.endAngle;
+          // On the outline it is attached to, or a little past the point of an end left on the board.
+          const past = attached ? Math.min(ARROW_GAP * camera.z, END_PAST) : END_PAST;
+          return <span key={end} className="m-end" data-end={end} data-attached={attached} style={{ left: tip.x + Math.cos(angle) * past, top: tip.y + Math.sin(angle) * past }} />;
         })}
       {overlay.marquee && <span className="m-marquee" style={boxStyle(overlay.marquee)} />}
       {overlay.draft && <span className="m-draft" data-landing={tool === "select" || undefined} style={boxStyle(rectToScreen(camera, overlay.draft))} />}
-      {draft && (
-        <svg className="m-arrows" aria-hidden="true">
-          <path className="m-arrow-line" data-draft="true" d={arrowShape(toScreen(camera, draft.start), toScreen(camera, draft.end), 12)} />
-        </svg>
-      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isBox, type ArrowEnd, type Item } from "../../shared/board.ts";
+import { isBox, type ArrowEnd, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../shared/bridge.ts";
 import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
@@ -10,7 +10,7 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  * the components, which then take the pointer and the keyboard themselves.
  * The rest each make one kind of item.
  */
-export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow" | "image";
+export type Tool = "select" | "hand" | "interact" | "note" | "text" | "shape" | "section" | "frame" | "arrow" | "image";
 
 /** What the left panel shows: what is on the board, the project's components, or its design tokens. */
 export type LeftTab = "layers" | "components" | "tokens";
@@ -75,6 +75,12 @@ export interface State {
   /** The board whose name is being typed in the list. */
   renaming: string | null;
   tool: Tool;
+  /** What the Shape and Arrow tools draw: the shape and the kind of line last picked. */
+  draw: { shape: ShapeKind; line: Line };
+  /** An arrow drawn off the side of an item and let go on empty board, and the point it was left at: what goes there is being picked. */
+  offer: { arrow: string; x: number; y: number } | null;
+  /** A drag is moving or sizing what is selected. */
+  dragging: boolean;
   camera: Camera;
   viewport: Size;
   /** Which side panels are open. One that is not is rolled up into its header. */
@@ -122,9 +128,11 @@ export interface Overlay {
   /** A section or an empty image being drawn, or where a component dragged out of a page would land. */
   draft: Rect | null;
   /** An arrow being drawn. */
-  arrow: { from: ArrowEnd; to: ArrowEnd } | null;
+  arrow: { from: ArrowEnd; to: ArrowEnd; line: Line } | null;
   /** The items an arrow end would attach to if it were let go now, or the one thing that would take dragged components. */
   targets: readonly string[];
+  /** The item an arrow end is over, whose sides are shown to attach to, and the side it would attach to if it were let go now. */
+  sides: { id: string; side: Side | null } | null;
   /** True when `targets` is what would take dragged components. */
   taking: boolean;
   /** The line a dragged component would go at among what a page or another component holds, in the world. */
@@ -136,7 +144,7 @@ export interface Overlay {
 }
 
 const NO_LIST: readonly never[] = [];
-export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, taking: false, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
+export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, taking: false, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
 let state: State = {
   info: null,
@@ -150,6 +158,9 @@ let state: State = {
   wording: null,
   renaming: null,
   tool: "select",
+  draw: { shape: "rectangle", line: "elbow" },
+  offer: null,
+  dragging: false,
   camera: { x: 0, y: 0, z: 1 },
   viewport: { w: 0, h: 0 },
   panels: { left: true, right: true },

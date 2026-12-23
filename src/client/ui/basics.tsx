@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
-import type { LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from "react";
 import type { Side } from "./floating.ts";
 import { Floating } from "./layer.tsx";
+
+/** What draws an icon at a given size: one of Lucide's, or one of Matter's own from glyphs.tsx. */
+export type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string; "aria-hidden"?: "true" }>;
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
@@ -93,7 +95,7 @@ export function Tooltip({ label, shortcut, side = "top", children }: TooltipProp
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** `primary` is the one main action, in solid ink. `secondary` is a quiet fill. `ghost` has no fill until hovered. */
   variant?: "primary" | "secondary" | "ghost";
-  icon?: LucideIcon;
+  icon?: IconType;
   ref?: Ref<HTMLButtonElement>;
 }
 
@@ -108,7 +110,7 @@ export function Button({ variant = "secondary", icon: Icon, className, children,
 }
 
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
-  icon: LucideIcon;
+  icon: IconType;
   /** Names the button for the tooltip and for screen readers. */
   label: string;
   shortcut?: string;
@@ -142,16 +144,18 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 
 interface SegmentedProps<T extends string> {
   label: string;
-  value: T;
+  /** Undefined marks none of them, for a setting several things have different values of. */
+  value: T | undefined;
   /** With an icon, a choice shows that alone, and its label and shortcut become its tooltip. */
-  options: readonly { value: T; label: string; icon?: LucideIcon; shortcut?: string }[];
+  options: readonly { value: T; label: string; icon?: IconType; shortcut?: string }[];
   onChange: (value: T) => void;
-  /** Large is the toolbar's size, 36 px. The default is 28 px, as wide as what holds it. */
-  size?: "medium" | "large";
+  /** Large is the toolbar's size, 36 px. The default is 28 px, as wide as what holds it. Compact is 28 px and only as wide as its choices, for a bar. */
+  size?: "medium" | "large" | "compact";
+  tooltipSide?: Side;
 }
 
 /** A few choices side by side, one of them on. */
-export function SegmentedControl<T extends string>({ label, value, options, onChange, size = "medium" }: SegmentedProps<T>) {
+export function SegmentedControl<T extends string>({ label, value, options, onChange, size = "medium", tooltipSide = "top" }: SegmentedProps<T>) {
   return (
     <div role="radiogroup" aria-label={label} className="m-segmented" data-size={size}>
       {options.map(({ value: choice, label: name, icon: Icon, shortcut }) => {
@@ -162,7 +166,7 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
         );
         if (!Icon) return segment;
         return (
-          <Tooltip key={choice} label={name} {...(shortcut ? { shortcut } : {})}>
+          <Tooltip key={choice} label={name} side={tooltipSide} {...(shortcut ? { shortcut } : {})}>
             {segment}
           </Tooltip>
         );
@@ -174,17 +178,21 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
 interface SwatchesProps<T extends string> {
   label: string;
   value: T | undefined;
-  options: readonly { value: T; label: string; color: string }[];
+  /** One with `none` is the choice of no color at all, drawn empty with a line across it. */
+  options: readonly { value: T; label: string; color?: string; none?: boolean }[];
   onChange: (value: T) => void;
+  /** False leaves out the fill behind the row, where what holds it is a surface already: a bar or a popover. */
+  tray?: boolean;
+  tooltipSide?: Side;
 }
 
 /** A row of colors to pick one from. */
-export function Swatches<T extends string>({ label, value, options, onChange }: SwatchesProps<T>) {
+export function Swatches<T extends string>({ label, value, options, onChange, tray = true, tooltipSide = "top" }: SwatchesProps<T>) {
   return (
-    <div role="radiogroup" aria-label={label} className="m-swatches">
+    <div role="radiogroup" aria-label={label} className="m-swatches" data-tray={tray}>
       {options.map((option) => (
-        <Tooltip key={option.value} label={option.label}>
-          <button type="button" role="radio" className="m-swatch" aria-checked={option.value === value} aria-label={option.label} style={{ background: option.color }} onClick={() => onChange(option.value)} />
+        <Tooltip key={option.value} label={option.label} side={tooltipSide}>
+          <button type="button" role="radio" className="m-swatch" aria-checked={option.value === value} aria-label={option.label} data-none={option.none || undefined} style={option.none ? undefined : { background: option.color }} onClick={() => onChange(option.value)} />
         </Tooltip>
       ))}
     </div>

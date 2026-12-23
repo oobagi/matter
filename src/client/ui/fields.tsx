@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { IconType } from "./basics.tsx";
 
 interface TextFieldProps {
   value: string;
@@ -7,7 +7,7 @@ interface TextFieldProps {
   onChange: (value: string) => void;
   label: string;
   placeholder?: string;
-  icon?: LucideIcon;
+  icon?: IconType;
   /** Send every keystroke, for a control that redraws as you type. Escape puts back what the field held when it was entered. */
   live?: boolean;
   /** A search field: every keystroke is sent, and Escape empties it. */

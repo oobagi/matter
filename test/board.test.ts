@@ -79,6 +79,57 @@ describe("parseBoard", () => {
     expect(board.items[1]).toMatchObject({ size: "medium" });
   });
 
+  it("reads a note made before notes sized their words as it was, and a new one at its own size", () => {
+    const { board } = parseBoard(`{ "items": [{ "id": "old", "type": "note", "text": "Hi" }, { "id": "new", "type": "note", "size": "auto", "text": "Hi" }, { "id": "kept", "type": "note", "w": 300, "h": 180, "size": "large", "text": "Hi" }] }`, "x");
+    expect(board.items).toEqual([
+      { id: "old", type: "note", x: 0, y: 0, w: 220, h: 220, color: "yellow", text: "Hi" },
+      { id: "new", type: "note", x: 0, y: 0, w: 240, h: 240, color: "yellow", size: "auto", text: "Hi" },
+      { id: "kept", type: "note", x: 0, y: 0, w: 300, h: 180, color: "yellow", text: "Hi" },
+    ]);
+    expect(serializeBoard(board)).toContain(`{ "id": "new", "type": "note", "x": 0, "y": 0, "w": 240, "h": 240, "color": "yellow", "size": "auto", "text": "Hi" }`);
+  });
+
+  it("reads a shape, fills in what it leaves out, and writes only what it says", () => {
+    const text = `{ "items": [
+      { "id": "a", "type": "shape", "text": "Start" },
+      { "id": "b", "type": "shape", "shape": "diamond", "x": 10, "y": 20, "w": 200, "h": 120, "fill": "blue", "border": "none", "dashed": true, "size": "large", "align": "left", "text": "Sent?" },
+      { "id": "c", "type": "shape", "shape": "star", "fill": "red", "border": "ink", "dashed": "yes", "size": "small", "align": "center", "text": "" }
+    ] }`;
+    const { board, problems } = parseBoard(text, "x");
+    expect(problems).toEqual([]);
+    expect(board.items).toEqual([
+      { id: "a", type: "shape", shape: "rectangle", x: 0, y: 0, w: 176, h: 112, text: "Start" },
+      { id: "b", type: "shape", shape: "diamond", x: 10, y: 20, w: 200, h: 120, fill: "blue", border: "none", dashed: true, size: "large", align: "left", text: "Sent?" },
+      { id: "c", type: "shape", shape: "rectangle", x: 0, y: 0, w: 176, h: 112, text: "" },
+    ]);
+    expect(serializeBoard(board)).toContain(`{ "id": "b", "type": "shape", "shape": "diamond", "x": 10, "y": 20, "w": 200, "h": 120, "fill": "blue", "border": "none", "dashed": true, "size": "large", "align": "left", "text": "Sent?" }`);
+    expect(parseBoard(serializeBoard(board), "x").board.items).toEqual(board.items);
+  });
+
+  it("reads an arrow from before it had a look exactly as it was written", () => {
+    const { board } = parseBoard(`{ "items": [{ "id": "n", "type": "note", "text": "" }, { "id": "m", "type": "note", "text": "" }, { "id": "a", "type": "arrow", "from": "n", "to": "m" }] }`, "x");
+    expect(board.items[2]).toEqual({ id: "a", type: "arrow", from: "n", to: "m" });
+    expect(serializeBoard(board)).toContain(`{ "id": "a", "type": "arrow", "from": "n", "to": "m" }`);
+  });
+
+  it("reads how an arrow runs and looks, an end fixed to a side, and writes them back the same", () => {
+    const line = `{ "id": "a", "type": "arrow", "from": { "item": "n", "side": "right" }, "to": "m", "line": "elbow", "bend": { "x": 320 }, "fromHead": "dot", "toHead": "triangle", "color": "blue", "thickness": "thick", "dashed": true, "label": "then", "labelAt": 0.25 }`;
+    const { board, problems } = parseBoard(`{ "items": [{ "id": "n", "type": "note", "text": "" }, { "id": "m", "type": "note", "text": "" }, ${line}] }`, "x");
+    expect(problems).toEqual([]);
+    expect(board.items[2]).toEqual({ id: "a", type: "arrow", from: { item: "n", side: "right" }, to: "m", line: "elbow", bend: { x: 320 }, fromHead: "dot", toHead: "triangle", color: "blue", thickness: "thick", dashed: true, label: "then", labelAt: 0.25 });
+    expect(serializeBoard(board)).toContain(line);
+  });
+
+  it("takes what an arrow says that it does not know, or that says nothing new, as left out", () => {
+    const { board } = parseBoard(
+      `{ "items": [{ "id": "n", "type": "note", "text": "" }, { "id": "a", "type": "arrow", "from": "n", "to": { "x": 500, "y": 0 }, "line": "wavy", "bend": { "x": 10 }, "fromHead": "none", "toHead": "arrow", "color": "red", "thickness": "regular", "dashed": false, "labelAt": 0.9 }, { "id": "b", "type": "arrow", "from": "n", "to": { "x": 0, "y": 500 }, "line": "curved", "bend": { "y": 10 }, "toHead": "none", "label": "x", "labelAt": 7 }] }`,
+      "x",
+    );
+    expect(board.items[1]).toEqual({ id: "a", type: "arrow", from: "n", to: { x: 500, y: 0 } });
+    // Only an elbow has a bend, and words sit somewhere on the line.
+    expect(board.items[2]).toEqual({ id: "b", type: "arrow", from: "n", to: { x: 0, y: 500 }, line: "curved", toHead: "none", label: "x", labelAt: 1 });
+  });
+
   it("throws only for text that is not JSON", () => {
     expect(() => parseBoard("{ nope", "x")).toThrow();
     expect(parseBoard("[]", "x").board.items).toEqual([]);

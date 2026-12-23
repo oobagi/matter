@@ -12,7 +12,7 @@ import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
-import { ItemView } from "./items.tsx";
+import { ItemView, shapeLook, ShapeOutline } from "./items.tsx";
 import { Arrows, Overlay } from "./overlay.tsx";
 import { WordEditor } from "./WordEditor.tsx";
 
@@ -54,6 +54,7 @@ function Footprint() {
   const drawing = useStore((state) => state.overlay.draft !== null);
   // A new note takes the color of the last one, so its footprint does too.
   const color = useStore((state) => state.items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color);
+  const shape = useStore((state) => state.draw.shape);
   if (!pointer || drawing || !isPutTool(tool)) return null;
   const box = footprint(tool, toWorld(camera, pointer));
   const at = { left: box.x, top: box.y };
@@ -61,6 +62,14 @@ function Footprint() {
   switch (tool) {
     case "note":
       return <div className="m-ui m-item m-note m-footprint" data-color={color} style={sized} />;
+    case "shape": {
+      const look = shapeLook({ shape }, box);
+      return (
+        <div className="m-ui m-item m-shape m-footprint" {...look} style={{ ...look.style, ...at }}>
+          <ShapeOutline kind={shape} size={box} />
+        </div>
+      );
+    }
     case "text":
       return (
         <div className="m-ui m-item m-text m-footprint" data-size={DEFAULTS.text.size} data-fixed="false" style={{ ...at, width: "max-content" }}>
@@ -146,7 +155,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
         {ordered.map((item) => (
           <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
-        <Arrows items={items} selection={chosen} />
+        <Arrows items={items} selection={chosen} editing={editing} />
         <Footprint />
         {editing !== null && wording !== null && <WordEditor key={`${editing} ${wording.control} ${wording.x} ${wording.y}`} id={editing} wording={wording} host={host} canvas={ref} />}
       </div>

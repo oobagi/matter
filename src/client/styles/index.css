@@ -54,12 +54,24 @@
   --m-empty: #ecece8;
   --m-empty-2: #e4e4df;
 
-  --m-note-yellow: #ffe680;
-  --m-note-pink: #ffc4d6;
-  --m-note-blue: #bcdcff;
-  --m-note-green: #c2ecc9;
-  --m-note-purple: #dccdff;
-  --m-note-gray: #e8e8e4;
+  --m-note-yellow: #ffe27a;
+  --m-note-pink: #ffbfd2;
+  --m-note-blue: #b8d9ff;
+  --m-note-green: #bde9c4;
+  --m-note-purple: #d8c9ff;
+  --m-note-gray: #dfdfd9;
+
+  /* Lines: connectors and the borders of shapes. Each reads at 3:1 or more on the board and on paper. */
+  --m-strong-ink: #55554f;
+  --m-strong-yellow: #b87d00;
+  --m-strong-pink: #d4477f;
+  --m-strong-blue: #2b7fd0;
+  --m-strong-green: #2e9155;
+  --m-strong-purple: #8458d8;
+  --m-strong-gray: #8a8a83;
+
+  /* What a shape is filled with until it is given a color. */
+  --m-paper: #ffffff;
 }
 
 @layer reset {
@@ -502,6 +514,19 @@
     border-radius: 8px;
   }
 
+  /* SegmentedControl, compact: as wide as its choices, for the style bar and what opens from it. */
+  .m-segmented[data-size="compact"] {
+    width: auto;
+    flex: none;
+  }
+  .m-segmented[data-size="compact"] .m-segment {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 32px;
+  }
+
   /* Tabs: across the whole width of the panel, on a track, with a white pill under the one that is on. Each is as wide as its word needs and they share what is left, so the room around every word is the same. Every one has the same weight, so none moves as another is picked. */
   .m-tabs {
     position: relative;
@@ -607,6 +632,20 @@
     flex-direction: column;
     gap: 12px;
     padding: 0 var(--m-inset) var(--m-inset);
+  }
+
+  /* Swatches with no tray, for a bar or a popover, which is already a surface. */
+  .m-swatches[data-tray="false"] {
+    width: auto;
+    height: 28px;
+    flex: none;
+    gap: 8px;
+    padding: 0 3px;
+    background: none;
+  }
+  /* The swatch that means none: empty, with a line across it. */
+  .m-swatch[data-none="true"] {
+    background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--m-text-2) 0 calc(50% + 0.75px), transparent 0) var(--m-surface);
   }
 
   /* Panel */
@@ -1344,6 +1383,40 @@
     border-radius: var(--m-radius-panel);
     animation: m-pop 120ms var(--m-ease);
   }
+  /* Popover, compact: one row of choices, as tall as the style bar. */
+  .m-popover[data-size="compact"] {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px;
+  }
+  /* Around the toolbar's large choices, the corner is the toolbar's own. */
+  .m-popover[data-size="compact"]:has(> .m-segmented[data-size="large"]) {
+    border-radius: 16px;
+  }
+
+
+  /* The style bar: what can be changed about the look of the selection, over it and in screen space. */
+  .m-stylebar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 6px;
+    border-radius: var(--m-radius-panel);
+    white-space: nowrap;
+    animation: m-fade 100ms var(--m-ease);
+  }
+
+  /* The point a row of choices opens from, where a connector was left on empty board. It takes no room and no press. */
+  .m-chrome > .m-offer-point {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
   /* The shortcuts sheet: two columns of what a key does and the key. */
   .m-help {
     display: flex;
@@ -1522,7 +1595,7 @@
   .m-canvas[data-tool="interact"] .m-world {
     cursor: auto;
   }
-  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image):hover {
+  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
     outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
   }
 
@@ -1604,68 +1677,163 @@
     background: color-mix(in srgb, var(--m-accent) 30%, transparent);
   }
 
-  /* Note */
+  /*
+   * Note. A sheet of paper held
+   * at the top: square corners, a thin lower edge, and a shadow that is
+   * narrower than the sheet and falls below it, as if the foot stands off the board.
+   * With no data-step its words are 15/21, as in every note made before.
+   */
   .m-note {
     display: flex;
     padding: 14px 16px;
-    border-radius: 6px;
-    background: var(--m-note-yellow);
+    border-radius: 2px;
+    background: var(--m-tint);
     box-shadow:
-      0 1px 1px rgba(20, 20, 15, 0.06),
-      0 10px 20px -12px rgba(20, 20, 15, 0.32);
+      inset 0 -1px 0 rgba(20, 20, 15, 0.07),
+      0 1px 2px rgba(20, 20, 15, 0.1),
+      0 8px 8px -6px rgba(20, 20, 15, 0.2),
+      0 20px 20px -14px rgba(20, 20, 15, 0.28);
     font-size: 15px;
     line-height: 21px;
   }
-  :is(.m-note, .m-section)[data-color="pink"] {
-    --m-tint: var(--m-note-pink);
+  /* The type of a note with room to spare. It steps down as words are added (spec.md). */
+  .m-note[data-step="1"] {
+    font-size: 24px;
+    line-height: 30px;
   }
-  :is(.m-note, .m-section)[data-color="blue"] {
-    --m-tint: var(--m-note-blue);
+  .m-note[data-step="2"] {
+    font-size: 20px;
+    line-height: 26px;
   }
-  :is(.m-note, .m-section)[data-color="green"] {
-    --m-tint: var(--m-note-green);
-  }
-  :is(.m-note, .m-section)[data-color="purple"] {
-    --m-tint: var(--m-note-purple);
-  }
-  :is(.m-note, .m-section)[data-color="gray"] {
-    --m-tint: var(--m-note-gray);
-  }
-  :is(.m-note, .m-section)[data-color="yellow"] {
-    --m-tint: var(--m-note-yellow);
-  }
-  .m-note {
-    background: var(--m-tint);
+  .m-note[data-step="3"] {
+    font-size: 17px;
+    line-height: 23px;
   }
 
-  /* Text */
-  .m-text {
+  /* While a note asks whether every word fits, its words are not broken to make them fit (canvas/items.tsx). */
+  .m-note[data-whole="true"] .m-words,
+  .m-note[data-whole="true"] .m-edit::after,
+  .m-note[data-whole="true"] .m-edit textarea {
+    overflow-wrap: normal;
+  }
+
+  /* The tints of a note and a section. A shape's fill uses them too. */
+  :is(.m-note, .m-section, .m-shape)[data-color="yellow"] {
+    --m-tint: var(--m-note-yellow);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="pink"] {
+    --m-tint: var(--m-note-pink);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="blue"] {
+    --m-tint: var(--m-note-blue);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="green"] {
+    --m-tint: var(--m-note-green);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="purple"] {
+    --m-tint: var(--m-note-purple);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="gray"] {
+    --m-tint: var(--m-note-gray);
+  }
+
+  /* The colors of lines: a connector, and a shape's border. */
+  :is(.m-arrow, .m-shape) {
+    --m-stroke: var(--m-strong-ink);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="yellow"] {
+    --m-stroke: var(--m-strong-yellow);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="pink"] {
+    --m-stroke: var(--m-strong-pink);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="blue"] {
+    --m-stroke: var(--m-strong-blue);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="green"] {
+    --m-stroke: var(--m-strong-green);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="purple"] {
+    --m-stroke: var(--m-strong-purple);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="gray"] {
+    --m-stroke: var(--m-strong-gray);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="none"] {
+    --m-stroke: transparent;
+  }
+
+  /* Text: the four sizes. A shape's words come in the same four. */
+  :is(.m-text, .m-shape) {
     font-size: 20px;
     line-height: 28px;
     font-weight: 500;
   }
-  .m-text[data-size="small"] {
+  :is(.m-text, .m-shape)[data-size="small"] {
     font-size: 14px;
     line-height: 20px;
     font-weight: 400;
   }
-  .m-text[data-size="large"] {
+  :is(.m-text, .m-shape)[data-size="large"] {
     font-size: 32px;
     line-height: 40px;
     font-weight: 600;
     letter-spacing: -0.01em;
   }
-  .m-text[data-size="huge"] {
+  :is(.m-text, .m-shape)[data-size="huge"] {
     font-size: 56px;
     line-height: 64px;
     font-weight: 650;
     letter-spacing: -0.02em;
   }
+
   .m-text[data-fixed="false"] :is(.m-words, .m-edit::after, .m-edit textarea) {
     white-space: pre;
   }
   .m-text[data-fixed="false"] .m-edit {
     min-width: 2ch;
+  }
+
+  /* Shape: its outline, drawn to its size, and the words in the middle of it. How far in they are kept is worked out from the outline and set as padding. */
+  .m-shape {
+    --m-tint: var(--m-paper);
+    display: flex;
+    align-items: center;
+    text-align: center;
+  }
+  .m-shape[data-color="none"] {
+    --m-tint: transparent;
+  }
+  .m-shape[data-align="left"] {
+    text-align: left;
+  }
+  .m-shape[data-align="right"] {
+    text-align: right;
+  }
+  .m-shape-outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: var(--m-tint);
+    stroke: var(--m-stroke);
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* The front edge of a cylinder's lid is a line and nothing more. */
+  .m-shape-outline [data-part="lid"] {
+    fill: none;
+  }
+  .m-shape-words {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .m-shape textarea {
+    text-align: inherit;
   }
 
   /* Image */
@@ -1889,27 +2057,69 @@
     overflow: visible;
     pointer-events: none;
   }
+  .m-arrow {
+    --m-weight: 2.5px;
+  }
+  .m-arrow[data-weight="thin"] {
+    --m-weight: 1.5px;
+  }
+  .m-arrow[data-weight="thick"] {
+    --m-weight: 4.5px;
+  }
+  /* A line always shows its own color, selected or not. */
   .m-arrow-line {
     fill: none;
-    stroke: #55554f;
-    stroke-width: 2.5;
+    stroke: var(--m-stroke);
+    stroke-width: var(--m-weight);
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .m-arrow[data-selected="true"] .m-arrow-line,
-  .m-arrow-line[data-draft="true"] {
-    stroke: var(--m-accent);
+  /* A filled end. The open arrow is an .m-arrow-line. */
+  .m-arrow-head {
+    fill: var(--m-stroke);
+    stroke: var(--m-stroke);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+  }
+  /* What says a connector is selected: a soft band under the line, 4 past each side of it on screen. Under the pointer it is fainter. */
+  .m-arrow-band {
+    fill: none;
+    stroke: none;
+    stroke-width: calc(var(--m-weight) + 8px / var(--m-zoom, 1));
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .m-canvas[data-tool="select"] .m-arrow:hover > .m-arrow-band {
+    stroke: var(--m-accent-soft);
+  }
+  .m-arrow[data-selected="true"] > .m-arrow-band,
+  .m-canvas[data-tool="select"] .m-arrow[data-selected="true"]:hover > .m-arrow-band {
+    stroke: var(--m-accent-ring);
   }
   /* What takes the press for an arrow: the line and 8 more on each side of it on screen, however far the board is zoomed. */
   .m-arrow-hit {
     fill: none;
     stroke: transparent;
-    stroke-width: calc(2.5px + 16px / var(--m-zoom, 1));
+    stroke-width: calc(var(--m-weight) + 16px / var(--m-zoom, 1));
     pointer-events: stroke;
   }
-  .m-canvas[data-tool="select"] .m-arrow:hover .m-arrow-line {
-    stroke: var(--m-accent);
+  /* A connector's words, centered on a point of its line. The line is cut away behind this box, so its padding is the gap. */
+  .m-arrow-label {
+    position: absolute;
+    display: block;
+    width: max-content;
+    max-width: 200px;
+    padding: 2px 8px;
+    translate: -50% -50%;
+    font-size: 14px;
+    line-height: 20px;
+    text-align: center;
+    cursor: grab;
   }
+  .m-arrow-label textarea {
+    text-align: inherit;
+  }
+
 
   /* Selection, drawn in screen space so its lines stay thin at any zoom. */
   .m-overlay {
@@ -2030,13 +2240,13 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  /* An end of the one selected arrow, to drag somewhere else. */
+  /* An end of the one selected connector: solid where it is attached, open where it is left at a point. */
   .m-end {
     position: absolute;
     display: block;
-    width: 11px;
-    height: 11px;
-    margin: -5.5px 0 0 -5.5px;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 0 0 1.5px var(--m-accent);
@@ -2045,7 +2255,90 @@
   }
   .m-end[data-attached="true"] {
     background: var(--m-accent);
-    box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  /* Takes the press 6 past the dot. */
+  .m-end::before,
+  .m-bend::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  /* The middle of a run of an elbow, to drag it sideways. */
+  .m-bend {
+    position: absolute;
+    display: block;
+    width: 18px;
+    height: 5px;
+    margin: -2.5px 0 0 -9px;
+    border-radius: 2.5px;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    pointer-events: auto;
+    cursor: ns-resize;
+  }
+  .m-bend[data-axis="y"] {
+    width: 5px;
+    height: 18px;
+    margin: -9px 0 0 -2.5px;
+    cursor: ew-resize;
+  }
+
+  /* A dot outside the middle of a side, to draw a connector from. The button is the 24 it grows to, so it takes the press before it has grown. */
+  .m-side-dot {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border-radius: 50%;
+    color: #fff;
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+  .m-side-dot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--m-accent) 55%, #fff);
+    box-shadow: 0 0 0 4.5px #fff;
+    scale: 0.3334;
+    transition: scale 120ms var(--m-ease);
+  }
+  .m-side-dot > svg {
+    position: relative;
+    opacity: 0;
+  }
+  .m-side-dot:is(:hover, [data-hover="true"], [data-pressed="true"])::before {
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    scale: 1;
+  }
+  .m-side-dot:is(:hover, [data-hover="true"], [data-pressed="true"]) > svg {
+    opacity: 1;
+  }
+  .m-side-dot[data-pressed="true"]::before {
+    background: color-mix(in srgb, var(--m-accent) 82%, #000);
+  }
+  /* The middle of each side of what an arrow end is over, to fix the end to. The one it would be fixed to is larger. */
+  .m-side-mark {
+    position: absolute;
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--m-accent) 55%, #fff);
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  .m-side-mark[data-on="true"] {
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    background: var(--m-accent);
   }
   .m-handle {
     position: absolute;

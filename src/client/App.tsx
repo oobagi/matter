@@ -13,7 +13,9 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { Placing } from "./canvas/Placing.tsx";
 import { Details } from "./panels/Details.tsx";
 import { LeftPanel } from "./panels/LeftPanel.tsx";
+import { Offer } from "./panels/Offer.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
+import { StyleBar } from "./panels/StyleBar.tsx";
 import { Dock, type DockFit } from "./panels/Toolbar.tsx";
 import { LayerContext } from "./ui/index.ts";
 
@@ -101,6 +103,9 @@ export function App({ host }: { host: HTMLElement }) {
       <Canvas host={host} />
       {/* Put away, it is all still there, only unseen and out of reach, so it comes back exactly as it was. */}
       <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} inert={bare}>
+        {/* First, so the panels lie over them. */}
+        <StyleBar />
+        <Offer />
         <LeftPanel host={host} />
         <RightPanel />
         <Dock onFit={setDock} />

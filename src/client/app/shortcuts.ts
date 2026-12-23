@@ -4,7 +4,7 @@ import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { get, set, type Tool } from "./store.ts";
 
-const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", s: "section", f: "frame", a: "arrow", i: "image" };
+const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", r: "shape", s: "section", f: "frame", a: "arrow", i: "image" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
 const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
 
@@ -133,7 +133,7 @@ export function attachShortcuts(): () => void {
         if (only && emptyImage(only.id)) {
           handled();
           chooseImage(only.id);
-        } else if (only && only.type !== "arrow" && only.type !== "image") {
+        } else if (only && only.type !== "image") {
           handled();
           startEditing(only.id);
         }

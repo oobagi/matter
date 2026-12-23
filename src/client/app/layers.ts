@@ -8,12 +8,12 @@
  * is a move on the board. A component in a page, or in another component,
  * is the exception: the file says what holds it, and what it comes after.
  */
-import { isBox, type ArrowItem, type BoxItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
+import { endItem, isBox, type ArrowItem, type BoxItem, type FrameItem, type Item, type SectionItem, type ShapeKind } from "../../shared/board.ts";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
-import { contains, fromPoints, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
+import { contains, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
 import { NEW_ITEM_GAP, placeNew } from "../../shared/placement.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
-import { arrowPath, boundsOf, boxFinder, moveBy, withCarried, type FindBox, type Measure } from "./items.ts";
+import { arrowRoute, boundsOf, boundsOfLine, boxFinder, moveBy, withCarried, type FindBox, type Measure } from "./items.ts";
 
 type Holder = SectionItem | FrameItem;
 
@@ -46,8 +46,8 @@ function rank(item: Item): number {
 /** The box a layer takes up: an item's own, or the one around the line an arrow draws. */
 function boxOf(item: Item, box: FindBox, measure: Measure): Rect | undefined {
   if (isBox(item)) return boundsOf(item, measure);
-  const path = arrowPath(item, box, measure);
-  return path ? fromPoints(path.start, path.end) : undefined;
+  const line = arrowRoute(item, box, measure);
+  return line ? boundsOfLine(line) : undefined;
 }
 
 /**
@@ -101,6 +101,9 @@ export function layerRows(tree: readonly Layer[], folded: (id: string) => boolea
   return tree.flatMap((node) => [node, ...(folded(node.item.id) ? [] : layerRows(node.children, folded))]);
 }
 
+/** What each shape is called. */
+export const SHAPE_NAMES: Readonly<Record<ShapeKind, string>> = { rectangle: "Rectangle", rounded: "Rounded rectangle", ellipse: "Ellipse", diamond: "Diamond", parallelogram: "Parallelogram", cylinder: "Cylinder" };
+
 function firstLine(text: string): string {
   return text.trim().split("\n")[0]?.trim() ?? "";
 }
@@ -129,6 +132,8 @@ export function layerName(item: Item, definitions: readonly Pick<DefinitionInfo,
       return firstLine(item.text) || "Note";
     case "text":
       return firstLine(item.text) || "Text";
+    case "shape":
+      return firstLine(item.text) || SHAPE_NAMES[item.shape];
     case "image":
       return (item.src && fileName(item.src)) || "Image";
     case "component": {
@@ -136,17 +141,20 @@ export function layerName(item: Item, definitions: readonly Pick<DefinitionInfo,
       return item.state ? `${name} · ${item.state}` : name;
     }
     case "arrow": {
-      // An arrow goes by what it joins, so a board with many of them does not list the same word over and over.
-      const end = (id: ArrowItem["from"]) => {
-        const found = typeof id === "string" ? items.find((other) => other.id === id) : undefined;
+      // A connector goes by what it joins, so a board with many of them does not list the same word over and over.
+      const end = (at: ArrowItem["from"]) => {
+        const id = endItem(at);
+        const found = id === undefined ? undefined : items.find((other) => other.id === id);
         return found && found.type !== "arrow" ? layerName(found, definitions) : undefined;
       };
       const from = end(item.from);
       const to = end(item.to);
+      // One with words on it goes by those.
+      if (item.label?.trim()) return firstLine(item.label);
       if (from && to) return `${from} to ${to}`;
-      if (from) return `Arrow from ${from}`;
-      if (to) return `Arrow to ${to}`;
-      return "Arrow";
+      if (from) return `Connector from ${from}`;
+      if (to) return `Connector to ${to}`;
+      return "Connector";
     }
   }
 }

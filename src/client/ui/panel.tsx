@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { ChevronRight, type LucideIcon } from "lucide-react";
-import { cx } from "./basics.tsx";
+import { ChevronRight } from "lucide-react";
+import { cx, type IconType } from "./basics.tsx";
 import { useRoll } from "./roll.ts";
 
 interface PanelProps {
@@ -158,7 +158,7 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   /** True for a row that can be dragged somewhere. */
   grab?: boolean;
   /** What kind of thing the row is, shown before its name. */
-  icon?: LucideIcon;
+  icon?: IconType;
   /** In a list with rows inside rows, how many rows this one is inside. Given, the row keeps room for the mark that folds it. */
   depth?: number;
   /** Given, the row holds other rows and folds them shut. */
