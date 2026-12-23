@@ -3,9 +3,9 @@
  * Vite serves it, so `react` here is the project's copy, and the components it
  * draws get the project's CSS, fonts and plugins for free.
  */
-import { Component, createElement, useEffect, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { Component, createContext, createElement, useContext, useEffect, useLayoutEffect, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { TreeNode } from "../shared/tree.ts";
@@ -115,8 +115,103 @@ function Live({ definition, values, set, slots, where, onDrawn }: LiveProps): Re
  */
 const drawn = new Map<string, { by: object; node: ReactNode }>();
 
-/** A held component takes no room of its own: what it draws is laid out by what holds it, as in the app. */
+/** An element that takes no room of its own: what is in it is laid out by what holds it. */
 const CONTENTS: CSSProperties = { display: "contents" };
+
+/**
+ * Matter puts no element around a held component. One more element would be
+ * one more child in the project's markup, and a rule that picks children out
+ * (`> * + *`, `:first-child`, `:has(> button)`) would see it in place of the
+ * component, so a page would not be laid out as the same code is in the app.
+ *
+ * Which component drew an element is read from React instead: on every node
+ * it draws, React keeps the fiber that drew it, and going up from there
+ * passes the `Held` it is in. Each held component's own outermost elements
+ * are then marked with its id, which is what the canvas goes by. The key is
+ * not a public part of React, so when it cannot be read Matter falls back to
+ * an element of its own around each one (`wrapped`).
+ */
+interface Fiber {
+  type: unknown;
+  return: Fiber | null;
+  memoizedProps: unknown;
+}
+
+const FIBER = /^__react(Fiber|InternalInstance)\$/;
+let fiberKey: string | undefined;
+
+function fiberOf(element: Element): Fiber | undefined {
+  const own = element as unknown as Record<string, Fiber | undefined>;
+  if (fiberKey !== undefined && own[fiberKey]) return own[fiberKey];
+  const key = Object.keys(element).find((name) => FIBER.test(name));
+  if (key === undefined) return undefined;
+  fiberKey = key;
+  return own[key];
+}
+
+/** The held components an element is the outermost drawing of, outermost first: every one between it and the element it is in. */
+function heldBy(fiber: Fiber): string[] {
+  const ids: string[] = [];
+  for (let up = fiber.return; up && typeof up.type !== "string"; up = up.return) {
+    if (up.type === Held) ids.unshift((up.memoizedProps as { node: TreeNode }).node.id);
+  }
+  return ids;
+}
+
+/** The element in the page a held component is drawn somewhere inside: the one `mount` or `mountTree` was given. */
+const Place = createContext<HTMLElement | undefined>(undefined);
+
+/** What each held component is, for its marks. `by` is the instance that said so, as for `drawn`. */
+const flags = new Map<string, { by: object; link: boolean; empty: boolean }>();
+/** The places that hold components, each watched for anything drawn or taken away in it. */
+const watched = new Map<HTMLElement, { held: number; changes: MutationObserver }>();
+/** The places whose marks may be out of date. */
+const stale = new Set<HTMLElement>();
+/** The elements Matter has marked, so it only ever takes away a mark of its own. */
+const marked = new WeakSet<Element>();
+let marking = false;
+let wrapped = false;
+
+function markSoon(place: HTMLElement): void {
+  if (wrapped) return;
+  stale.add(place);
+  if (marking) return;
+  marking = true;
+  // After React has finished the commit, and before the canvas next looks.
+  queueMicrotask(mark);
+}
+
+function setMark(element: Element, name: string, value: string | undefined): void {
+  if (value === undefined) element.removeAttribute(name);
+  else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
+function mark(): void {
+  marking = false;
+  let drew = false;
+  let read = false;
+  for (const place of stale) {
+    const walker = document.createTreeWalker(place, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node as Element;
+      const fiber = fiberOf(element);
+      drew = true;
+      read ||= fiber !== undefined;
+      const ids = fiber ? heldBy(fiber) : [];
+      if (ids.length === 0) {
+        if (!marked.has(element)) continue;
+        marked.delete(element);
+      } else marked.add(element);
+      setMark(element, ITEM_ATTRIBUTE, ids.length > 0 ? ids.map(heldMark).join(" ") : undefined);
+      setMark(element, LINK_ATTRIBUTE, ids.some((id) => flags.get(id)?.link) ? "" : undefined);
+      setMark(element, EMPTY_ATTRIBUTE, ids.some((id) => flags.get(id)?.empty) ? "" : undefined);
+    }
+  }
+  stale.clear();
+  if (flags.size === 0 || !drew || read) return;
+  wrapped = true;
+  for (const draw of mounted) draw();
+}
 
 const NO_HELD: TreeCallbacks = { onChange() {}, onStatus() {} };
 
@@ -159,6 +254,39 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
     },
     [node.id, self],
   );
+  const place = useContext(Place);
+  const link = node.link === true;
+  const empty = entry !== undefined && !problem && !state && isEmpty(entry.info, node.slots);
+  useLayoutEffect(() => {
+    if (!place) return;
+    let watching = watched.get(place);
+    if (!watching) {
+      watching = { held: 0, changes: new MutationObserver(() => markSoon(place)) };
+      watching.changes.observe(place, { childList: true, subtree: true });
+      watched.set(place, watching);
+    }
+    const counted = watching;
+    counted.held += 1;
+    return () => {
+      counted.held -= 1;
+      if (counted.held === 0) {
+        counted.changes.disconnect();
+        watched.delete(place);
+      }
+      markSoon(place);
+    };
+  }, [place]);
+  // Every time it is drawn: what it draws may be other elements now, and whether it is linked or empty may have changed.
+  useLayoutEffect(() => {
+    flags.set(node.id, { by: self, link, empty });
+    if (place) markSoon(place);
+  });
+  useLayoutEffect(
+    () => () => {
+      if (flags.get(node.id)?.by === self) flags.delete(node.id);
+    },
+    [node.id, self],
+  );
   if (!entry || problem) return null;
   const { definition, info } = entry;
   let inner: ReactNode;
@@ -166,7 +294,9 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board", onDrawn: (drew) => drawn.set(node.id, { by: self, node: drew }) });
   else inner = definition.states?.[0]?.node ?? null;
   const onError = (error: unknown) => held.onStatus(node.id, { kind: "error", message: error instanceof Error ? error.message : String(error) });
-  return createElement("div", { [ITEM_ATTRIBUTE]: node.id, ...(node.link ? { [LINK_ATTRIBUTE]: "" } : {}), ...(!state && isEmpty(info, node.slots) ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, createElement(Boundary, { key: generation, onError }, inner));
+  const safe = createElement(Boundary, { key: generation, onError }, inner);
+  if (!wrapped) return safe;
+  return createElement("div", { [ITEM_ATTRIBUTE]: heldMark(node.id), [WRAP_ATTRIBUTE]: "", ...(link ? { [LINK_ATTRIBUTE]: "" } : {}), ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, safe);
 }
 
 /**
@@ -181,7 +311,7 @@ function markEmpties(): void {
   if (document.getElementById("matter-empties")) return;
   const style = document.createElement("style");
   style.id = "matter-empties";
-  style.textContent = `[${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: 1px dashed rgb(143 143 143 / 0.8); outline-offset: -1px; }`;
+  style.textContent = `[${ITEM_ATTRIBUTE}][${EMPTY_ATTRIBUTE}]:empty, [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: 1px dashed rgb(143 143 143 / 0.8); outline-offset: -1px; }`;
   document.head.append(style);
 }
 
@@ -264,7 +394,7 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
       report({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     };
     report({ kind: "ok" });
-    root.render(createElement(Boundary, { key: `${generation}:${attempt}`, onError }, node));
+    root.render(createElement(Place.Provider, { value: element }, createElement(Boundary, { key: `${generation}:${attempt}`, onError }, node)));
   };
 
   mounted.add(draw);
@@ -288,7 +418,7 @@ function mountTree(element: HTMLElement, first: TreeProps, callbacks: TreeCallba
   const draw = () => {
     let node: ReactNode = props.nodes.map((child) => createElement(Held, { key: child.id, node: child, held: callbacks }));
     if (wrapper) node = createElement(wrapper, { definition: undefined, theme: props.theme, where: "board" }, node);
-    root.render(node);
+    root.render(createElement(Place.Provider, { value: element }, node));
   };
   mounted.add(draw);
   draw();

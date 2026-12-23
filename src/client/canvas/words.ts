@@ -3,16 +3,19 @@
  * a board is inert, so the browser will not say what is under the pointer:
  * the words are found by where they are.
  */
-import { ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
+import { heldIds, heldSelector, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 
 /** The element in the page everything on the board item `root` is drawn in. */
 export function placeOf(host: HTMLElement, root: string): Element | null {
   return host.querySelector(`:scope > [slot="matter-${CSS.escape(root)}"]`);
 }
 
-/** The element everything one component drew is in: its mark, when something holds it, or else its own place in the page. */
-export function drawnIn(host: HTMLElement, id: string): Element | null {
-  return host.querySelector(`[${ITEM_ATTRIBUTE}="${CSS.escape(id)}"]`) ?? placeOf(host, id);
+/** The elements everything one component drew is in: the ones marked as its own, when something holds it, or else its own place in the page. */
+export function drawnIn(host: HTMLElement, id: string): Element[] {
+  const own = [...host.querySelectorAll(heldSelector(id))];
+  if (own.length > 0) return own;
+  const place = placeOf(host, id);
+  return place ? [place] : [];
 }
 
 /** The boxes a run of words is drawn in, one for each line it runs over. */
@@ -55,7 +58,8 @@ export function wordsAt(host: HTMLElement, root: string, x: number, y: number): 
     }
   }
   if (!found) return undefined;
-  return { words: found.data, owner: found.parentElement?.closest(`[${ITEM_ATTRIBUTE}]`)?.getAttribute(ITEM_ATTRIBUTE) ?? root };
+  const mark = found.parentElement?.closest(`[${ITEM_ATTRIBUTE}]`);
+  return { words: found.data, owner: (mark && heldIds(mark).at(-1)) ?? root };
 }
 
 /**
@@ -63,22 +67,24 @@ export function wordsAt(host: HTMLElement, root: string, x: number, y: number): 
  * words may be drawn more than once, so it is the run nearest a point on the
  * screen. What the component holds is not looked in: those words are not its own.
  */
-export function findWords(scope: Element, words: string, near: { x: number; y: number }): Text | undefined {
+export function findWords(scopes: readonly Element[], words: string, near: { x: number; y: number }): Text | undefined {
   if (words === "") return undefined;
   let found: Text | undefined;
   let closest = Infinity;
-  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node instanceof Element && node !== scope && node.hasAttribute(ITEM_ATTRIBUTE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  });
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!(node instanceof Text) || node.data !== words) continue;
-    for (const rect of linesOf(node)) {
-      const dx = Math.max(rect.left - near.x, 0, near.x - rect.right);
-      const dy = Math.max(rect.top - near.y, 0, near.y - rect.bottom);
-      const distance = Math.hypot(dx, dy);
-      if (distance < closest) {
-        found = node;
-        closest = distance;
+  for (const scope of scopes) {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (node instanceof Element && node !== scope && node.hasAttribute(ITEM_ATTRIBUTE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!(node instanceof Text) || node.data !== words) continue;
+      for (const rect of linesOf(node)) {
+        const dx = Math.max(rect.left - near.x, 0, near.x - rect.right);
+        const dy = Math.max(rect.top - near.y, 0, near.y - rect.bottom);
+        const distance = Math.hypot(dx, dy);
+        if (distance < closest) {
+          found = node;
+          closest = distance;
+        }
       }
     }
   }

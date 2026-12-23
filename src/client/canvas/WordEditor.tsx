@@ -72,7 +72,7 @@ export function WordEditor({ id, wording, host, canvas }: { id: string; wording:
     const sheet = canvas.current;
     const scope = drawnIn(host, id);
     const words = wordsOf(get(), id, control);
-    if (!sheet || !scope || words === undefined) return;
+    if (!sheet || scope.length === 0 || words === undefined) return;
     const { camera } = get();
     const origin = sheet.getBoundingClientRect();
     let node = run.current;

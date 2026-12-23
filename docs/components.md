@@ -193,8 +193,8 @@ Matter has no layout settings of its own. A page is laid out by a component of y
 For Matter to show where a dragged component would go, a layout component needs to do three things:
 
 1. **List `slots`,** and put `slots.children` straight inside the element that lays them out.
-2. **Lay its children out with flex, grid or plain block flow,** and space them with `gap` or padding. Matter reads the direction from the browser, so there is nothing to declare. Do not space children with rules that pick them out, such as `> * + *` or `:first-child`: on a board each held component has an element of Matter's around it (`display: contents`, so it takes no room and is skipped by layout), and those rules would match that element in place of yours.
-3. **Take its children as they are.** One that reads, counts or clones its children sees Matter's elements on a board.
+2. **Lay its children out with flex, grid or plain block flow.** Matter reads the direction from the browser, so there is nothing to declare. Space them however your app does: Matter puts no element of its own around a held component, so the markup on a board is the markup in your app, and rules that pick children out (`> * + *`, `:first-child`, `:has(> button)`) match the same elements in both.
+3. **Take its children as they are.** One that reads, counts or clones its children in React sees Matter's own components there on a board, each of which draws yours.
 
 How a child sizes itself inside a stack is a prop too. In the sample app a `Stack` has `grow`, to take the room that is left, and `fill`, to be as large as what it is in. Words on a page are a component as well: a `Text` with your type styles as its variants.
 

@@ -16,7 +16,7 @@ import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, 
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
-import { ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
+import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
@@ -520,15 +520,16 @@ export function attachGestures(canvas: HTMLElement): () => void {
   /**
    * Under Interact a click on a linked component goes to its frame. The click is the component's as
    * well, and it has had it by now: this hears it on its way up. Which held component it was on is
-   * read from the mark the project's React drew around it.
+   * read from the mark on what it drew.
    */
   const onClick = (event: MouseEvent) => {
     if (get().tool !== "interact" || event.button !== 0) return;
     const path = event.composedPath();
     const target = hitIn(path);
     if (target.id === undefined || target.part !== "live") return;
-    const mark = path.find((node): node is Element => node instanceof Element && node.hasAttribute(ITEM_ATTRIBUTE));
-    followLink(mark?.getAttribute(ITEM_ATTRIBUTE) ?? target.id);
+    const drew = path.find((node): node is Element => node instanceof Element && node.hasAttribute(ITEM_ATTRIBUTE));
+    // An element two components share is marked for both, and the click is the inner one's.
+    followLink((drew && heldIds(drew).at(-1)) ?? target.id);
   };
 
   /** The words of a live component under the pointer that one of its text controls holds, in the board item `within`. */

@@ -4,24 +4,24 @@
  * holds them lays them out, so Matter learns their places by looking.
  */
 import { useEffect, type RefObject } from "react";
-import { ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
+import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { reportPlaces, type HeldPlace } from "../app/store.ts";
 
-/** True for an element that draws no box of its own, as the mark around a held component does not. */
+/** True for an element that draws no box of its own. */
 function isContents(element: Element): boolean {
-  return element.hasAttribute(ITEM_ATTRIBUTE) || getComputedStyle(element).display === "contents";
+  return getComputedStyle(element).display === "contents";
 }
 
-/** What one held component drew: its elements, and the box of each of those and of any words it drew bare. */
+/** What a marked element shows: itself, or when it draws no box of its own, the elements in it and any words it holds bare. */
 function drawnBy(marker: Element, elements: Element[], boxes: DOMRect[]): void {
+  if (!isContents(marker)) {
+    elements.push(marker);
+    boxes.push(marker.getBoundingClientRect());
+    return;
+  }
   for (const child of marker.childNodes) {
-    if (child instanceof Element) {
-      if (isContents(child)) drawnBy(child, elements, boxes);
-      else {
-        elements.push(child);
-        boxes.push(child.getBoundingClientRect());
-      }
-    } else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
+    if (child instanceof Element) drawnBy(child, elements, boxes);
+    else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
       const range = document.createRange();
       range.selectNodeContents(child);
       boxes.push(range.getBoundingClientRect());
@@ -60,14 +60,24 @@ export function useHeldPlaces(root: string, active: boolean, frame: RefObject<HT
       const zoom = outer.offsetWidth > 0 ? origin.width / outer.offsetWidth : 1;
       const seen = new Map<string, HeldPlace>();
       const now = new Set<Element>();
+      // A component that draws more than one element at its top has a mark on each of them.
+      const found = new Map<string, { marker: Element; elements: Element[]; boxes: DOMRect[] }>();
       for (const marker of inner.querySelectorAll(`[${ITEM_ATTRIBUTE}]`)) {
-        const id = marker.getAttribute(ITEM_ATTRIBUTE);
         const elements: Element[] = [];
         const boxes: DOMRect[] = [];
         drawnBy(marker, elements, boxes);
         for (const element of elements) now.add(element);
+        for (const id of heldIds(marker)) {
+          const earlier = found.get(id);
+          if (earlier) {
+            earlier.elements.push(...elements);
+            earlier.boxes.push(...boxes);
+          } else found.set(id, { marker, elements: [...elements], boxes: [...boxes] });
+        }
+      }
+      for (const [id, { marker, elements, boxes }] of found) {
         const drawn = boxes.filter((box) => box.width > 0 || box.height > 0);
-        if (!id || drawn.length === 0 || zoom <= 0) continue;
+        if (drawn.length === 0 || zoom <= 0) continue;
         const left = Math.min(...drawn.map((box) => box.left));
         const top = Math.min(...drawn.map((box) => box.top));
         const right = Math.max(...drawn.map((box) => box.right));

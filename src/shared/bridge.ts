@@ -33,11 +33,27 @@ export interface TreeProps {
 }
 
 /**
- * Marks what the runtime draws for one held component, by the item's id. The
- * mark is on an element that takes no room (`display: contents`), so what the
- * component draws is laid out by what holds it, as it would be in the app.
+ * Marks what the runtime drew for one held component, by the item's id. The
+ * mark is on the component's own outermost elements: Matter puts no element
+ * around a held component, so the project's markup is what it is in the app.
+ * A component that draws no element of its own shares the element of the one
+ * it holds, so a mark can carry more than one id, outermost first.
  */
 export const ITEM_ATTRIBUTE = "data-matter-item";
+
+/** Beside the mark when it is on an element of Matter's own around the component, which is only when React will not say what drew what. */
+export const WRAP_ATTRIBUTE = "data-matter-wrap";
+
+/** An id as it is written in a mark. The ids are kept as words, so one with a space in it is written without. */
+export const heldMark = (id: string): string => encodeURIComponent(id);
+
+/** The held components an element is marked for, outermost first. Nearly always one. */
+export function heldIds(element: Element): string[] {
+  return (element.getAttribute(ITEM_ATTRIBUTE) ?? "").split(" ").filter(Boolean).map(decodeURIComponent);
+}
+
+/** Selects the elements marked for one held component. */
+export const heldSelector = (id: string): string => `[${ITEM_ATTRIBUTE}~="${CSS.escape(heldMark(id))}"]`;
 
 /** Marks a component on a board that takes children and has none yet. */
 export const EMPTY_ATTRIBUTE = "data-matter-empty";
