@@ -24,7 +24,7 @@ export default {
 | `components` | The file that exports your definitions. |
 | `export` | Which export of that file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
 | `setup` | Modules to load first, for their effect: your global stylesheet, a font package, anything your app's entry file imports that your components count on. |
-| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client) and for the surface a component sits on. See [The wrapper](#the-wrapper). |
+| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client) and for the surface a component is shown on in its details. See [The wrapper](#the-wrapper). |
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
 | `dir` | Where boards and pictures are kept. Default `matter`. |
@@ -74,8 +74,8 @@ export default [
 | `render(values, set)` | The live component. `values` holds each control's current value. |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and a line about each, shown for reference. See below. |
-| `width` | How wide the live component starts, in pixels. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. |
-| `height` | How tall the live component starts, in pixels. Leave it out and it is as tall as it draws. |
+| `width` | How wide the live component starts, in pixels, when it fills its container. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. See [The box](#the-box-size-and-resizing). |
+| `height` | How tall the live component starts, in pixels, when it fills the height it is given. Leave it out and it is as tall as it draws. |
 
 Matter ignores fields it does not know, and hands them to your [wrapper](#the-wrapper).
 
@@ -152,10 +152,18 @@ Every component on a board sits in a box. The box is what you move, and you can 
 
 **How the box starts**
 
-- **Width.** The `width` of the state, or of the definition for the live component, when there is one. Without one, Matter measures the component. A component with a size of its own, such as a button, gets a box that fits it. A component that takes whatever room it is given has no size of its own and would collapse, so it starts 480 wide.
-- **Height.** The `height` of the state or the definition, when there is one. Without one, the box is as tall as the component draws, and stays that way as the width changes.
+On a board a component is only itself, so its box starts as the component's own size wherever it has one. Matter finds out by looking: the first time a component is put on a board it is given room, and Matter sees whether it takes it.
 
-A component written into a board file with no `w` or `h` starts the same way: Matter gives it these sizes when it reads the file, and writes them back. So a script or an agent can place a component by `x`, `y` and `component` alone.
+- **A component with a size of its own**, such as a button or a menu, gets a box that fits it exactly. The box you select is the component. A `width` or `height` in its definition does not change that.
+- **A component that fills its container** has no size of its own and would collapse, so it needs one to start at:
+  - **Width.** The `width` of the state, or of the definition for the live component. Without one it starts 480 wide.
+  - **Height.** The `height` of the state or the definition, when the component fills the height it is given too. Without one, the box is as tall as the component draws, and stays that way as the width changes.
+
+So `width` and `height` are the room a component is offered. One that takes the room starts at that size, and one that does not keeps its own. Each side is decided on its own: a reply box can take the width it is offered and keep its own height.
+
+A component written into a board file with no `w` or `h` starts the same way: Matter gives it these sizes once it has drawn, and writes them back. So a script or an agent can place a component by `x`, `y` and `component` alone. A `w` or `h` that is in the file is never changed.
+
+[Component details](#component-details) and the tiles in the panel are different: there a component is shown at the `width` and `height` its definition names, with whatever your [wrapper](#the-wrapper) draws around it.
 
 **Resizing.** Dragging an edge or a corner sets the box's width, and its height once you drag the top, the bottom or a corner. Both are kept in the board file as `w` and `h`. Resizing reflows the component, the way a narrower window would. It never scales it.
 
@@ -272,7 +280,7 @@ Matter only ever writes to the stylesheets named in `tokens`, and only when you 
 
 ## The wrapper
 
-`wrapper` names a file whose default export is a component. Matter draws it around every component instance, on the board and in the panel's tiles.
+`wrapper` names a file whose default export is a component. Matter draws it around every component instance: on a board, in a component's details and in the panel's tiles.
 
 ```ts
 export default {
@@ -281,26 +289,30 @@ export default {
 };
 ```
 
-It receives three props:
+It receives four props:
 
 | Prop | |
 |---|---|
 | `children` | The component, in Matter's own box. Draw it once. |
 | `definition` | The definition exactly as your file exported it, fields Matter does not know included. |
 | `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
+| `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components panel. A component being placed counts as on a board. |
 
-Use it for providers, and for the surface a component belongs on. Because `definition` carries your own fields, a definition can say what it sits on and the wrapper can draw it:
+Use it for providers, and for the surface a component is shown on. Because `definition` carries your own fields, a definition can say what it sits on and the wrapper can draw it:
 
 ```tsx
 // components.tsx
 { name: "Reply Box", stage: "sheet", render: () => <ReplyBox /> }
 
 // matter-wrapper.tsx
-export default function Wrapper({ children, definition }) {
-  if (definition.stage !== "sheet") return children;
+export default function Wrapper({ children, definition, where }) {
+  // On a board a component is only itself.
+  if (where === "board" || definition.stage !== "sheet") return children;
   return <div className="bg-sheet p-6">{children}</div>;
 }
 ```
+
+**Draw no surface on a board.** A board is where screens are built: a frame is the page, and a window, a section or a card is a component placed on it like any other. A surface drawn around every component there gets in the way, and its padding makes the box larger than the component. In the details and in a tile there is nothing around the component, so a surface there shows it where it belongs. Keep providers in every place.
 
 **How it is laid out.** From the outside in: the box on the board, then what your wrapper draws, then Matter's own box, then the component.
 
@@ -328,7 +340,7 @@ The details show, from the definition alone:
 
 There is no file behind them and nothing to keep up to date. Save the definitions file and the open details change with it.
 
-Each component in the details is drawn the way one on a board is: by your project, through your [wrapper](#the-wrapper), on the page's own background, at the size it would start at on a board. A state too wide for one column takes two columns or the whole row, so a wide one is never squeezed. Nothing in the details is arranged, so every component there works as it does in your app: a state that is a closed menu can be opened.
+Each component in the details is drawn by your project, through your [wrapper](#the-wrapper) with `where` set to `"details"`, on the page's own background, at the `width` and `height` its definition names. A state too wide for one column takes two columns or the whole row, so a wide one is never squeezed. Nothing in the details is arranged, so every component there works as it does in your app: a state that is a closed menu can be opened.
 
 While the details are open:
 
@@ -339,14 +351,14 @@ While the details are open:
 
 **Place** at the top picks up the live component with its controls as you have set them, or the first state of a component that has no `render`. The same button under a state picks up that state. The details close and the component follows the pointer, drawn at the size it will have on the board. Click on the board and it goes down there, selected and ready to move. Escape cancels, and Enter puts it down where it is.
 
-A drag from a tile does the same without opening the details: the component follows the pointer the way its tile shows it, and goes down where you let go.
+A drag from a tile does the same without opening the details: the component in its tile follows the pointer, drawn as it will be on the board, and goes down where you let go.
 
 ## Types, if you want them
 
 The objects above are all Matter needs. If you would like your editor to check them and Matter is installed in your project, it exports helpers:
 
 ```ts
-import { component, defineConfig, select, text, toggle } from "matter-canvas";
+import { component, defineConfig, select, text, toggle, type WrapperProps } from "matter-canvas";
 
 export default defineConfig({ components: "./src/components.tsx" });
 
@@ -355,6 +367,9 @@ component({
   controls: { kind: select(["primary", "secondary"]), label: text("Send"), disabled: toggle() },
   render: ({ kind, label, disabled }) => <Button kind={kind} disabled={disabled}>{label}</Button>,
 });
+
+// The wrapper's props. Give it your own definition type when it holds fields of your own.
+export default function Wrapper({ children, where }: WrapperProps) { ... }
 ```
 
 ## A project that already has a gallery
