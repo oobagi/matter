@@ -1,13 +1,15 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
+import { childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf, takeOut, topmost, withHeld, type Place } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones } from "./items.ts";
 import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
+import { slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
@@ -37,8 +39,9 @@ export function select(selection: string[]): void {
   set({ selection });
 }
 
+/** Everything on the board itself. What those things hold goes wherever they go. */
 export function selectAll(): void {
-  set({ selection: get().items.map((item) => item.id), editing: null });
+  set({ selection: get().items.filter((item) => !isHeld(item)).map((item) => item.id), editing: null });
 }
 
 export function startEditing(id: string): void {
@@ -133,6 +136,45 @@ export function addComponent(definition: DefinitionInfo, point: Point, look?: { 
   addItems([{ id: newId("component", ids()), type: "component", x: Math.round(point.x), y: Math.round(point.y), component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }]);
 }
 
+/** Put a component into a page, or into another component, at a place among what is there. */
+export function addComponentInto(definition: DefinitionInfo, place: Place, look?: { state: string | undefined; values?: Record<string, unknown> | undefined }): void {
+  const state = look ? look.state : firstState(definition);
+  const values = state === undefined && look?.values && Object.keys(look.values).length > 0 ? look.values : undefined;
+  const id = newId("component", ids());
+  const item: ComponentItem = { id, type: "component", parent: place.parent, x: 0, y: 0, component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}) };
+  change((list) => putInto([...list, item], [id], place));
+  set({ selection: [id], editing: null, tool: "select" });
+}
+
+/**
+ * Make a frame a page, or an ordinary frame again. A page takes in the
+ * components that sit wholly inside it, in the order they read: row by row
+ * down the frame, and left to right along each. Made ordinary again, what it held stays where it was drawn, on
+ * the board itself.
+ */
+export function setPage(id: string, page: boolean): void {
+  change((list) => {
+    const frame = list.find((item) => item.id === id);
+    if (frame?.type !== "frame" || (frame.page === true) === page) return list;
+    const { page: _page, ...plain } = frame;
+    if (!page) {
+      const places = new Map(childrenOf(list, id).flatMap((child) => (hasPlace(child, measure) ? [[child.id, boundsOf(child, measure)] as const] : [])));
+      // One that was never seen has no place to keep, and goes to the frame's corner.
+      for (const child of childrenOf(list, id)) if (!places.has(child.id)) places.set(child.id, { x: frame.x, y: frame.y, w: 0, h: 0 });
+      return takeOut(list, places).map((item) => (item.id === id ? plain : item));
+    }
+    const room = boundsOf(frame, measure);
+    const inside = list.filter((item): item is ComponentItem => item.type === "component" && !isHeld(item) && contains(room, boundsOf(item, measure)));
+    const order = readingOrder(inside.map((item) => boundsOf(item, measure)));
+    const next = list.map((item) => (item.id === id ? { ...plain, page: true as const } : item));
+    return putInto(
+      next,
+      order.map((index) => (inside[index] as ComponentItem).id),
+      { parent: id },
+    );
+  });
+}
+
 export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {
   const wanted = new Set(targets);
   change((list) => list.map((item) => (wanted.has(item.id) ? patch(item) : item)), merge ? { merge } : {});
@@ -141,21 +183,71 @@ export function patchItems(targets: readonly string[], patch: (item: Item) => It
 export function deleteSelection(): void {
   const { selection } = get();
   if (selection.length === 0) return;
-  change((list) => removeItems(list, new Set(selection)));
+  // What a thing holds goes with it.
+  change((list) => removeItems(list, withHeld(list, selection)));
   set({ selection: [], editing: null });
+}
+
+/**
+ * Add copies to the board. A copy of something held, whose holder was not
+ * copied with it, goes in right after the one it was made from.
+ */
+function withCopies(list: Item[], { copies, from }: Clones): Item[] {
+  const made = new Set(copies.map((copy) => copy.id));
+  let next = [...list, ...copies];
+  for (const copy of copies) {
+    if (copy.type !== "component" || copy.parent === undefined || made.has(copy.parent)) continue;
+    const siblings = childrenOf(next, copy.parent).filter((other) => other.id !== copy.id);
+    const after = siblings[siblings.findIndex((other) => other.id === from.get(copy.id)) + 1];
+    next = putInto(next, [copy.id], { parent: copy.parent, ...(copy.slot ? { slot: copy.slot } : {}), ...(after && !made.has(after.id) ? { before: after.id } : {}) });
+  }
+  return next;
+}
+
+/** The copies that are picked once they are on the board: not the ones that only came along inside another. */
+function outermost(copies: readonly Item[]): string[] {
+  const made = new Set(copies.map((copy) => copy.id));
+  return copies.filter((copy) => !(copy.type === "component" && copy.parent !== undefined && made.has(copy.parent))).map((copy) => copy.id);
 }
 
 export function duplicateSelection(): void {
   const { items, selection } = get();
-  const copies = cloneItems(copyable(items, new Set(selection)), ids(), 24, 24);
-  if (copies.length === 0) return;
-  change((list) => [...list, ...copies]);
-  set({ selection: copies.map((item) => item.id) });
+  const clones = cloneWithIds(copyable(items, withHeld(items, selection)), ids(), 24, 24);
+  if (clones.copies.length === 0) return;
+  change((list) => withCopies(list, clones));
+  set({ selection: outermost(clones.copies) });
+}
+
+/**
+ * Move one step among its neighbors each selected thing that something
+ * holds: earlier for a step up or to the left, later for one down or to the
+ * right. Hands back the list it was given when nothing can move.
+ */
+function stepHeld(list: Item[], selection: readonly string[], later: boolean): Item[] {
+  let next = list;
+  const chosen = topmost(list, selection);
+  for (const id of later ? chosen.toReversed() : chosen) {
+    const item = next.find((other) => other.id === id);
+    if (!item || !isHeld(item)) continue;
+    const slots = slotsFor(next.find((other) => other.id === item.parent)) ?? [];
+    const siblings = inSlot(next, item.parent, slotOf(item, slots), slots);
+    const at = siblings.findIndex((other) => other.id === id);
+    const to = later ? at + 1 : at - 1;
+    const swap = siblings[to];
+    // It never steps over another that is moving with it.
+    if (!swap || chosen.includes(swap.id)) continue;
+    const before = later ? siblings[to + 1] : swap;
+    next = putInto(next, [id], { parent: item.parent, ...(item.slot ? { slot: item.slot } : {}), ...(before ? { before: before.id } : {}) });
+  }
+  return next;
 }
 
 export function nudge(dx: number, dy: number): void {
-  const { selection } = get();
+  const { items, selection } = get();
   if (selection.length === 0) return;
+  // What something else holds has no place to nudge: an arrow key moves it among its neighbors there.
+  const held = items.filter((item) => selection.includes(item.id)).every(isHeld);
+  if (held) return change((list) => stepHeld(list, selection, dx > 0 || dy > 0), { merge: "nudge" });
   change((list) => moveBy(list, list, new Set(selection), dx, dy), { merge: "nudge" });
 }
 
@@ -172,13 +264,28 @@ export function distribute(axis: "x" | "y"): void {
 export function bringTo(where: "front" | "back"): void {
   const { selection } = get();
   if (selection.length === 0) return;
-  change((list) => reorder(list, new Set(selection), where));
+  change((list) => {
+    const held = topmost(list, selection).filter((id) => list.some((item) => item.id === id && isHeld(item)));
+    const free = new Set(selection.filter((id) => !held.includes(id) && !list.some((item) => item.id === id && isHeld(item))));
+    let next = free.size > 0 ? reorder(list, free, where) : list;
+    // Something held has no front or back: it goes last among its neighbors, or first.
+    for (const id of where === "front" ? held : held.toReversed()) {
+      const item = next.find((other) => other.id === id);
+      if (!item || !isHeld(item)) continue;
+      const slots = slotsFor(next.find((other) => other.id === item.parent)) ?? [];
+      const first = inSlot(next, item.parent, slotOf(item, slots), slots).find((other) => other.id !== id);
+      next = putInto(next, [id], { parent: item.parent, ...(item.slot ? { slot: item.slot } : {}), ...(where === "back" && first ? { before: first.id } : {}) });
+    }
+    return next;
+  });
 }
 
 /** The selection as clipboard text. */
 export function copyText(): string | undefined {
   const { items, selection } = get();
-  const copied = copyable(items, new Set(selection));
+  const picked = withHeld(items, selection);
+  // Something held is copied with where it was drawn, so that pasted on its own it has a place to go.
+  const copied = copyable(items, picked).map((item) => (item.type === "component" && isHeld(item) && !picked.has(item.parent) && hasPlace(item, measure) ? { ...item, x: Math.round(boundsOf(item, measure).x), y: Math.round(boundsOf(item, measure).y) } : item));
   return copied.length > 0 ? JSON.stringify({ [CLIPBOARD_KEY]: copied }) : undefined;
 }
 
@@ -198,15 +305,25 @@ export function pasteText(text: string, at?: Point): void {
     addItems([{ id: newId("text", ids()), type: "text", x: Math.round(point.x), y: Math.round(point.y), size: "medium", text: words, ...(words.length > 60 ? { w: 360 } : {}) }]);
     return;
   }
-  const bounds = boundsOfAll(copied, measure);
+  const board = get().items;
+  const within = new Set(copied.map((item) => item.id));
+  // Something held that was copied without its holder goes back beside the one it was copied from, when that is still here. Anywhere else it lands on the board itself.
+  const beside = (item: Item) => item.type === "component" && item.parent !== undefined && !within.has(item.parent) && !at && board.some((other) => other.id === item.id && other.type === "component" && other.parent === item.parent);
+  const loose = copied.map((item): Item => {
+    if (item.type !== "component" || item.parent === undefined || within.has(item.parent) || beside(item)) return item;
+    const { parent: _parent, slot: _slot, ...own } = item;
+    return own;
+  });
+  const free = loose.filter((item) => !(item.type === "component" && item.parent !== undefined));
+  const bounds = boundsOfAll(free, measure);
   const target = at ?? viewCenter();
-  const stillThere = copied.some((item) => get().items.some((other) => other.id === item.id));
+  const stillThere = copied.some((item) => board.some((other) => other.id === item.id));
   // Pasting next to what was copied reads as a duplicate; pasting elsewhere lands where you are looking.
   const dx = bounds && (at || !stillThere) ? target.x - (bounds.x + bounds.w / 2) : 24;
   const dy = bounds && (at || !stillThere) ? target.y - (bounds.y + bounds.h / 2) : 24;
-  const copies = cloneItems(copied, ids(), dx, dy);
-  change((list) => [...list, ...copies]);
-  set({ selection: copies.map((item) => item.id), editing: null });
+  const clones = cloneWithIds(loose, ids(), dx, dy);
+  change((list) => withCopies(list, clones));
+  set({ selection: outermost(clones.copies), editing: null });
 }
 
 const WEB_PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"]);
@@ -382,7 +499,7 @@ export function renameItem(id: string, name: string): void {
 
 /** Let dragged layers go at a place in the list. They stay selected. */
 export function dropLayersAt(targets: readonly string[], drop: LayerDrop): void {
-  change((list) => dropLayers(list, new Set(targets), drop, measure));
+  change((list) => dropLayers(list, new Set(targets), drop, measure, takesComponents));
   set({ selection: [...targets], editing: null });
 }
 

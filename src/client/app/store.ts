@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
-import type { ArrowEnd, Item } from "../../shared/board.ts";
+import { isBox, type ArrowEnd, type Item } from "../../shared/board.ts";
 import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../shared/bridge.ts";
-import type { Camera, Rect, Size } from "../../shared/geometry.ts";
+import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 
 /**
@@ -97,6 +97,8 @@ export interface State {
   /** Goes up when the page's stylesheets change, so a color read from them is read again. */
   styles: number;
   tokens: TokensState;
+  /** Why a component that something else holds could not be drawn, by its id. */
+  problems: Readonly<Record<string, string>>;
   /** The id of the component whose details are open over the board, or null when none are. */
   details: string | null;
   /** The name of the theme details were last shown in, or null to follow the board's. It is their own, so looking at a component in another theme never changes a board. */
@@ -105,12 +107,16 @@ export interface State {
 
 export interface Overlay {
   marquee: Rect | null;
-  /** A section or an empty image being drawn. */
+  /** A section or an empty image being drawn, or where a component dragged out of a page would land. */
   draft: Rect | null;
   /** An arrow being drawn. */
   arrow: { from: ArrowEnd; to: ArrowEnd } | null;
-  /** The items an arrow end would attach to if it were let go now. */
+  /** The items an arrow end would attach to if it were let go now, or the one thing that would take dragged components. */
   targets: readonly string[];
+  /** True when `targets` is what would take dragged components. */
+  taking: boolean;
+  /** The line a dragged component would go at among what a page or another component holds, in the world. */
+  drop: Rect | null;
   /** What the dragged box is lined up with, and the equal gaps beside it. */
   guides: readonly Guide[];
   gaps: readonly GapGuide[];
@@ -118,7 +124,7 @@ export interface Overlay {
 }
 
 const NO_LIST: readonly never[] = [];
-export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, guides: NO_LIST, gaps: NO_LIST, panning: false };
+export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, taking: false, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
 let state: State = {
   info: null,
@@ -151,6 +157,7 @@ let state: State = {
   pageDark: {},
   styles: 0,
   tokens: { open: false, files: [], edits: {}, saving: false },
+  problems: {},
   details: null,
   detailsTheme: null,
 };
@@ -180,8 +187,43 @@ export function useStore<T>(selector: (state: State) => T): T {
 const sizes = new Map<string, Size>();
 let pending = false;
 
-export function measure(id: string): Size | undefined {
-  return sizes.get(id);
+/**
+ * Where something another item holds was last seen: its box, measured from
+ * the corner of the item on the board that it is in, so it stays right
+ * while that item is dragged. `row` says it sits beside its neighbors.
+ */
+export interface HeldPlace extends Rect {
+  row: boolean;
+}
+
+const places = new Map<string, HeldPlace & { root: string }>();
+let indexed: { items: Item[]; byId: Map<string, Item> } | undefined;
+
+function itemById(id: string): Item | undefined {
+  if (indexed?.items !== state.items) indexed = { items: state.items, byId: new Map(state.items.map((item) => [item.id, item])) };
+  return indexed.byId.get(id);
+}
+
+/** The size of an item as the screen has it. For one that something else holds, where it is on the board as well. */
+export function measure(id: string): (Size & Partial<Point>) | undefined {
+  const place = places.get(id);
+  if (!place) return sizes.get(id);
+  const root = itemById(place.root);
+  return root && isBox(root) ? { x: root.x + place.x, y: root.y + place.y, w: place.w, h: place.h } : undefined;
+}
+
+/** True when something held sits beside its neighbors, and not under them. */
+export function sitsInRow(id: string): boolean {
+  return places.get(id)?.row ?? false;
+}
+
+function measuredSoon(): void {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => {
+    pending = false;
+    set({ measured: state.measured + 1 });
+  });
 }
 
 export function reportSize(id: string, size: Size | undefined): void {
@@ -193,12 +235,33 @@ export function reportSize(id: string, size: Size | undefined): void {
     if (before && Math.abs(before.w - size.w) < 0.5 && Math.abs(before.h - size.h) < 0.5) return;
     sizes.set(id, size);
   }
-  if (pending) return;
-  pending = true;
-  requestAnimationFrame(() => {
-    pending = false;
-    set({ measured: state.measured + 1 });
-  });
+  measuredSoon();
+}
+
+/** Say where everything in `root` is now. What is no longer in it has no place any more. Nothing at all, when `root` is gone. */
+export function reportPlaces(root: string, seen: ReadonlyMap<string, HeldPlace> | undefined): void {
+  let changed = false;
+  for (const [id, place] of places) {
+    if (place.root !== root || seen?.has(id)) continue;
+    places.delete(id);
+    changed = true;
+  }
+  for (const [id, place] of seen ?? []) {
+    const before = places.get(id);
+    const same = before && before.root === root && before.row === place.row && Math.abs(before.x - place.x) < 0.5 && Math.abs(before.y - place.y) < 0.5 && Math.abs(before.w - place.w) < 0.5 && Math.abs(before.h - place.h) < 0.5;
+    if (same) continue;
+    places.set(id, { ...place, root });
+    changed = true;
+  }
+  if (changed) measuredSoon();
+}
+
+/** Keep why a held component could not be drawn, or forget it once it can be. */
+export function reportProblem(id: string, problem: string | undefined): void {
+  const { problems } = state;
+  if (problems[id] === problem) return;
+  const { [id]: _gone, ...rest } = problems;
+  set({ problems: problem === undefined ? rest : { ...rest, [id]: problem } });
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

@@ -12,10 +12,13 @@ export type { Control, Definition, State } from "./shared/definitions.ts";
 export type { Board, Item } from "./shared/board.ts";
 export type { Where } from "./shared/bridge.ts";
 
-/** What a wrapper is given. `D` is your own definition type, when it holds fields of your own. */
+/**
+ * What a wrapper is given. `D` is your own definition type, when it holds fields of your own.
+ * Around a page the wrapper is drawn once, around everything the page holds, and `definition` is undefined.
+ */
 export interface WrapperProps<D = Definition> {
   children?: ReactNode;
-  definition: D;
+  definition: D | undefined;
   theme: Theme | undefined;
   where: Where;
 }
@@ -26,11 +29,12 @@ export function defineConfig(config: MatterConfig): MatterConfig {
 
 type Values<C> = { [K in keyof C]: C[K] extends { value: infer V } ? V : never };
 
-/** A definition whose `render` knows the type of every control. */
-export function component<C extends Record<string, Control>>(
-  definition: Omit<Definition, "controls" | "render"> & {
+/** A definition whose `render` knows the type of every control, and the name of every slot. */
+export function component<C extends Record<string, Control>, const S extends string = never>(
+  definition: Omit<Definition, "controls" | "render" | "slots"> & {
     controls?: C;
-    render?: (values: Values<C>, set: (patch: Partial<Values<C>>) => void) => ReturnType<NonNullable<Definition["render"]>>;
+    slots?: readonly S[];
+    render?: (values: Values<C>, set: (patch: Partial<Values<C>>) => void, slots: { [K in S]?: ReactNode }, where: Where) => ReturnType<NonNullable<Definition["render"]>>;
   },
 ): Definition {
   return definition as unknown as Definition;

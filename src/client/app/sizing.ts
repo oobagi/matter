@@ -190,7 +190,8 @@ export function startWidth(definition: DefinitionInfo, state: string | undefined
 export function withStartSizes(items: Item[], definitions: readonly DefinitionInfo[]): Item[] {
   let changed = false;
   const next = items.map((item) => {
-    if (item.type !== "component" || (item.w !== undefined && item.h !== undefined)) return item;
+    // One that something else holds is as large as it is there.
+    if (item.type !== "component" || item.parent !== undefined || (item.w !== undefined && item.h !== undefined)) return item;
     const definition = definitions.find((candidate) => candidate.id === item.component);
     if (!definition) return item;
     const size = boardSize(definition, item.state);

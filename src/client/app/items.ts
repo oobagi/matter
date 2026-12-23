@@ -1,9 +1,21 @@
 /** What can be done to a list of items. Pure: every function returns a new list. */
-import { DEFAULTS, isBox, newId, type ArrowEnd, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
+import { DEFAULTS, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
 import { arrowLine, contains, fromPoints, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
+import { deepOrder, isHeld } from "../../shared/tree.ts";
 
-/** The size of an item that sizes itself, as last seen on screen. */
-export type Measure = (id: string) => Size | undefined;
+/**
+ * The size of an item that sizes itself, as last seen on screen. For one
+ * that something else holds, `x` and `y` say where it was seen on the board
+ * as well: what holds it lays it out, so the file has no place for it.
+ */
+export type Measure = (id: string) => (Size & Partial<Point>) | undefined;
+
+const NOWHERE: Rect = { x: 0, y: 0, w: 0, h: 0 };
+
+/** False for something held that has not been seen on screen: it has no box to speak of yet. */
+export function hasPlace(item: BoxItem, measure: Measure): boolean {
+  return parentOf(item) === undefined || measure(item.id)?.x !== undefined;
+}
 
 const FALLBACK: Readonly<Record<BoxItem["type"], Size>> = {
   note: { w: DEFAULTS.note.w, h: DEFAULTS.note.h },
@@ -17,6 +29,7 @@ const FALLBACK: Readonly<Record<BoxItem["type"], Size>> = {
 /** The box an item takes up in the world. A size the file leaves out comes from the screen. */
 export function boundsOf(item: BoxItem, measure: Measure): Rect {
   const seen = measure(item.id);
+  if (parentOf(item) !== undefined) return seen?.x !== undefined && seen.y !== undefined ? { x: seen.x, y: seen.y, w: seen.w, h: seen.h } : NOWHERE;
   const fallback = FALLBACK[item.type];
   const w = ("w" in item ? item.w : undefined) ?? seen?.w ?? fallback.w;
   let h = ("h" in item ? item.h : undefined) ?? seen?.h ?? fallback.h;
@@ -42,7 +55,7 @@ export function arrowPath(arrow: Pick<ArrowItem, "from" | "to">, find: FindBox, 
   const place = (end: ArrowEnd): Rect | Point | undefined => {
     if (typeof end !== "string") return end;
     const item = find(end);
-    return item ? boundsOf(item, measure) : undefined;
+    return item && hasPlace(item, measure) ? boundsOf(item, measure) : undefined;
   };
   const from = place(arrow.from);
   const to = place(arrow.to);
@@ -54,27 +67,31 @@ export function boundsOfAll(items: readonly Item[], measure: Measure, all: reado
   const find = boxFinder(all);
   return union(
     items.flatMap((item) => {
-      if (isBox(item)) return [boundsOf(item, measure)];
+      if (isBox(item)) return hasPlace(item, measure) ? [boundsOf(item, measure)] : [];
       const path = arrowPath(item, find, measure);
       return path ? [fromPoints(path.start, path.end)] : [];
     }),
   );
 }
 
-/** Back to front: sections, then frames, then everything else in file order. */
+/**
+ * What is on the board itself, back to front: sections, then frames, then
+ * everything else in file order. What something else holds is drawn inside
+ * that, and is not among these.
+ */
 export function paintOrder(items: readonly Item[]): BoxItem[] {
-  const boxes = items.filter(isBox);
+  const boxes = items.filter((item): item is BoxItem => isBox(item) && !isHeld(item));
   return [...boxes.filter((item) => item.type === "section"), ...boxes.filter((item) => item.type === "frame"), ...boxes.filter((item) => item.type !== "section" && item.type !== "frame")];
 }
 
-/** The front-most box under a world point. */
+/** Everything with a box, back to front: each thing on the board itself, and after it what it holds, the deepest last. */
+export function everyBox(items: readonly Item[]): BoxItem[] {
+  return deepOrder(items, paintOrder(items));
+}
+
+/** The front-most box under a world point: of what is held, the deepest. */
 export function itemAt(items: readonly Item[], measure: Measure, point: { x: number; y: number }): BoxItem | undefined {
-  return paintOrder(items)
-    .toReversed()
-    .find((item) => {
-      const box = boundsOf(item, measure);
-      return point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h;
-    });
+  return everyBox(items).findLast((item) => hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point));
 }
 
 /**
@@ -88,7 +105,8 @@ export function withCarried(items: readonly Item[], ids: readonly string[], meas
   const holders = items.filter((item): item is BoxItem => moving.has(item.id) && (item.type === "section" || item.type === "frame")).map((holder) => boundsOf(holder, measure));
   for (const outer of holders) {
     for (const item of items) {
-      if (isBox(item) && !moving.has(item.id) && contains(outer, boundsOf(item, measure))) moving.add(item.id);
+      // What something else holds goes wherever that goes, and is never moved by itself.
+      if (isBox(item) && !isHeld(item) && !moving.has(item.id) && contains(outer, boundsOf(item, measure))) moving.add(item.id);
     }
   }
   if (holders.length === 0) return moving;
@@ -103,6 +121,8 @@ export function withCarried(items: readonly Item[], ids: readonly string[], meas
 
 /** An item moved by (dx, dy). An arrow moves only the ends left at a point: an attached end follows its item. */
 function shifted<T extends Item>(item: T, from: Item, dx: number, dy: number): T {
+  // Something held has no place of its own to change.
+  if (isHeld(item)) return item;
   if (isBox(item) && isBox(from)) return { ...item, x: Math.round(from.x + dx), y: Math.round(from.y + dy) };
   if (item.type !== "arrow" || from.type !== "arrow") return item;
   const end = (now: ArrowEnd, was: ArrowEnd): ArrowEnd => (typeof now === "string" || typeof was === "string" ? now : { x: Math.round(was.x + dx), y: Math.round(was.y + dy) });
@@ -124,7 +144,8 @@ function hasShape(item: BoxItem | undefined): boolean {
 
 /** Which grips an item offers. Text only gets wider; a picture keeps its shape. */
 export function handlesFor(selected: readonly BoxItem[]): readonly Handle[] {
-  if (selected.length === 0) return [];
+  // Something held is as large as what holds it makes it.
+  if (selected.length === 0 || selected.some(isHeld)) return [];
   if (selected.length > 1) return ["nw", "ne", "se", "sw"];
   const type = selected[0]?.type;
   if (type === "text") return ["e", "w"];
@@ -202,12 +223,19 @@ export function removeItems(items: readonly Item[], ids: ReadonlySet<string>): I
   return items.filter((item) => !ids.has(item.id) && !(item.type === "arrow" && (attachedTo(item.from, ids) || attachedTo(item.to, ids))));
 }
 
+/** Copies of items, and which item each was made from, by the copy's id. */
+export interface Clones {
+  copies: Item[];
+  from: Map<string, string>;
+}
+
 /**
  * Copies of `source` with new ids, moved by (dx, dy). An arrow is copied only
  * when everything it is attached to is, and then joins the copies. Its ends
- * left at a point move with the rest.
+ * left at a point move with the rest. A copy of something held is held by
+ * the copy of what held it, or by the same thing when that was not copied.
  */
-export function cloneItems(source: readonly Item[], taken: ReadonlySet<string>, dx: number, dy: number): Item[] {
+export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>, dx: number, dy: number): Clones {
   const used = new Set(taken);
   const ids = new Map<string, string>();
   for (const item of source) {
@@ -216,16 +244,24 @@ export function cloneItems(source: readonly Item[], taken: ReadonlySet<string>, 
     ids.set(item.id, id);
   }
   const copies: Item[] = [];
+  const from = new Map<string, string>();
   for (const item of source) {
     const id = ids.get(item.id) as string;
     if (item.type === "arrow") {
       const end = (was: ArrowEnd): ArrowEnd | undefined => (typeof was === "string" ? ids.get(was) : { x: Math.round(was.x + dx), y: Math.round(was.y + dy) });
-      const from = end(item.from);
+      const start = end(item.from);
       const to = end(item.to);
-      if (from && to) copies.push({ id, type: "arrow", from, to } satisfies ArrowItem);
-    } else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
+      if (!start || !to) continue;
+      copies.push({ id, type: "arrow", from: start, to } satisfies ArrowItem);
+    } else if (item.type === "component" && item.parent !== undefined) copies.push({ ...item, id, parent: ids.get(item.parent) ?? item.parent });
+    else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
+    from.set(id, item.id);
   }
-  return copies;
+  return { copies, from };
+}
+
+export function cloneItems(source: readonly Item[], taken: ReadonlySet<string>, dx: number, dy: number): Item[] {
+  return cloneWithIds(source, taken, dx, dy).copies;
 }
 
 /** The items to copy for a selection: the chosen ones, and the arrows that join two of them. */
@@ -255,7 +291,7 @@ function moveEach(items: readonly Item[], moves: ReadonlyMap<string, Point>, mea
 
 /** Line the chosen boxes up along one edge or the middle of the box around them all. */
 export function alignItems(items: readonly Item[], ids: ReadonlySet<string>, to: AlignTo, measure: Measure): Item[] {
-  const chosen = items.filter((item): item is BoxItem => isBox(item) && ids.has(item.id));
+  const chosen = items.filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id));
   const around = union(chosen.map((item) => boundsOf(item, measure)));
   if (!around || chosen.length < 2) return [...items];
   const moves = new Map<string, Point>();
@@ -272,7 +308,7 @@ export function alignItems(items: readonly Item[], ids: ReadonlySet<string>, to:
 export function distributeItems(items: readonly Item[], ids: ReadonlySet<string>, axis: "x" | "y", measure: Measure): Item[] {
   const length = axis === "x" ? "w" : "h";
   const chosen = items
-    .filter((item): item is BoxItem => isBox(item) && ids.has(item.id))
+    .filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id))
     .map((item) => ({ id: item.id, box: boundsOf(item, measure) }))
     .toSorted((a, b) => a.box[axis] - b.box[axis] || a.box[axis] + a.box[length] - (b.box[axis] + b.box[length]));
   const first = chosen[0];

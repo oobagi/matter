@@ -1,11 +1,27 @@
 import { isBox, type ArrowItem, type BoxItem, type Item } from "../../shared/board.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Point, type Rect } from "../../shared/geometry.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
-import { arrowPath, boundsOf, boxFinder, handlesFor } from "../app/items.ts";
+import { isHeld } from "../../shared/tree.ts";
+import { arrowPath, boundsOf, boxFinder, handlesFor, hasPlace } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 
 function boxStyle(rect: Rect) {
   return { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
+}
+
+/** The part of a stretch that is a little inside another, so a line there does not run into the outline around it. */
+function within(start: number, length: number, from: number, size: number) {
+  const inset = Math.min(5, size / 4);
+  const first = Math.min(Math.max(start, from + inset), from + size - inset);
+  const last = Math.max(Math.min(start + length, from + size - inset), first);
+  return { start: first, length: last - first };
+}
+
+/** Where a line with no thickness of its own is drawn, inside what would take the drop. How thick it is belongs to the style sheet. */
+function lineStyle(rect: Rect, holder: Rect) {
+  const across = within(rect.x, rect.w, holder.x, holder.w);
+  const down = within(rect.y, rect.h, holder.y, holder.h);
+  return { left: across.start, top: down.start, ...(rect.w === 0 ? { height: down.length } : { width: across.length }) };
 }
 
 /** Where a grip sits on the selection box, and whether it is a dot or an unseen strip along an edge. */
@@ -80,36 +96,43 @@ export function Overlay() {
   const find = boxFinder(items);
   const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
   // While a component is being placed, the line around it is the only one: it is what will be selected next.
-  const chosen = placing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
+  // Something held that has not been drawn has no box to put a line around.
+  const chosen = placing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
   const group = union(rects);
+  // While something would take what is dragged, the grips, the size and the name tag give way to the marks that show where it goes.
+  const taking = overlay.taking;
   const quiet = editing !== null || tool !== "select";
-  const handles = quiet ? [] : handlesFor(chosen);
+  const handles = quiet || taking ? [] : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
   // A size is worth reading on things that are sized by hand: not on a note or a line of text.
-  const sized = !quiet && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text") ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
+  const sized = !quiet && !taking && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
   // One arrow chosen on its own shows its two ends, to be dragged somewhere else.
   const only = selection.length === 1 && !placing ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
   const ends = only && !quiet ? arrowPath(only, find, measure) : undefined;
   const targets = overlay.targets.flatMap((id) => {
     const item = find(id);
-    return item ? [{ id, rect: screenBox(item) }] : [];
+    return item && hasPlace(item, measure) ? [{ id, rect: screenBox(item) }] : [];
   });
+  // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
+  const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
   const draft = overlay.arrow ? arrowPath(overlay.arrow, find, measure) : undefined;
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
-  const pointed = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
+  const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
+  const pointed = over && hasPlace(over, measure) ? over : undefined;
 
   return (
-    <div className="m-ui m-overlay">
+    <div className="m-ui m-overlay" data-taking={taking || undefined}>
       {rects.map((rect, index) => (
         <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} style={boxStyle(rect)} />
       ))}
       {group && chosen.length > 1 && <span className="m-outline" style={boxStyle(group)} />}
-      {pointed && <span className="m-outline" data-pointed="true" style={boxStyle(screenBox(pointed))} />}
+      {pointed && <span className="m-outline" data-pointed="true" data-kind={pointed.type} style={boxStyle(screenBox(pointed))} />}
       {targets.map((target) => (
-        <span key={target.id} className="m-outline" data-target="true" style={boxStyle(target.rect)} />
+        <span key={target.id} className="m-outline" data-target={taking ? "drop" : "true"} style={boxStyle(target.rect)} />
       ))}
+      {line && <span className="m-drop-line" data-axis={line.w === 0 ? "x" : "y"} style={lineStyle(line, targets[0]?.rect ?? line)} />}
       {overlay.guides.map((guide) => (
         <span key={`${guide.axis}:${guide.position}`} className="m-guide" data-axis={guide.axis} style={guideStyle(camera, guide)} />
       ))}
@@ -132,7 +155,7 @@ export function Overlay() {
           return <span key={end} className="m-end" data-end={end} data-attached={typeof only?.[end] === "string"} style={{ left: at.x, top: at.y }} />;
         })}
       {overlay.marquee && <span className="m-marquee" style={boxStyle(overlay.marquee)} />}
-      {overlay.draft && <span className="m-draft" style={boxStyle(rectToScreen(camera, overlay.draft))} />}
+      {overlay.draft && <span className="m-draft" data-landing={tool === "select" || undefined} style={boxStyle(rectToScreen(camera, overlay.draft))} />}
       {draft && (
         <svg className="m-arrows" aria-hidden="true">
           <path className="m-arrow-line" data-draft="true" d={arrowShape(toScreen(camera, draft.start), toScreen(camera, draft.end), 12)} />

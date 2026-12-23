@@ -3,13 +3,15 @@ import type { LucideIcon } from "lucide-react";
 
 interface TextFieldProps {
   value: string;
-  /** Called on every keystroke when `live`, or else once the field is left or Enter is pressed. */
+  /** Called on every keystroke when `live` or `search`, or else once the field is left or Enter is pressed. */
   onChange: (value: string) => void;
   label: string;
   placeholder?: string;
   icon?: LucideIcon;
-  /** Send every keystroke, for a search field or a control that redraws as you type. */
+  /** Send every keystroke, for a control that redraws as you type. Escape puts back what the field held when it was entered. */
   live?: boolean;
+  /** A search field: every keystroke is sent, and Escape empties it. */
+  search?: boolean;
   autoFocus?: boolean;
   /** Called when the field is left without a change, or Escape is pressed. */
   onCancel?: () => void;
@@ -17,10 +19,12 @@ interface TextFieldProps {
 }
 
 /** One line of text. */
-export function TextField({ value, onChange, label, placeholder, icon: Icon, live = false, autoFocus = false, onCancel, ref }: TextFieldProps) {
+export function TextField({ value, onChange, label, placeholder, icon: Icon, live = false, search = false, autoFocus = false, onCancel, ref }: TextFieldProps) {
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
   const cancelled = useRef(false);
+  const entered = useRef(value);
+  const sends = live || search;
   // When the value changes from outside, the draft starts over from it.
   if (seen !== value) {
     setSeen(value);
@@ -32,7 +36,7 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
       cancelled.current = false;
       return;
     }
-    if (!live && draft !== value) {
+    if (!sends && draft !== value) {
       onChange(draft);
       // A value that is kept comes back as `value`. One that is refused leaves the field showing what still holds.
       setDraft(value);
@@ -43,7 +47,8 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
     if (event.key === "Escape") {
       cancelled.current = true;
       setDraft(value);
-      if (live) onChange("");
+      if (search) onChange("");
+      else if (live && value !== entered.current) onChange(entered.current);
       onCancel?.();
       event.currentTarget.blur();
     }
@@ -58,11 +63,14 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
         type="text"
         aria-label={label}
         placeholder={placeholder}
-        value={live ? value : draft}
+        value={sends ? value : draft}
         autoFocus={autoFocus}
         spellCheck={false}
-        onFocus={(event) => autoFocus && event.currentTarget.select()}
-        onChange={(event) => (live ? onChange(event.target.value) : setDraft(event.target.value))}
+        onFocus={(event) => {
+          entered.current = value;
+          if (autoFocus) event.currentTarget.select();
+        }}
+        onChange={(event) => (sends ? onChange(event.target.value) : setDraft(event.target.value))}
         onBlur={commit}
         onKeyDown={onKeyDown}
       />

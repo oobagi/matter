@@ -177,3 +177,79 @@ describe("names", () => {
     expect(isBoardId("")).toBe(false);
   });
 });
+
+describe("pages and what is held", () => {
+  const file = `{ "items": [
+    { "id": "f", "type": "frame", "title": "Home", "page": true },
+    { "id": "s", "type": "component", "parent": "f", "component": "stack", "x": 40, "y": 50, "w": 300, "h": 200 },
+    { "id": "b", "type": "component", "parent": " s ", "slot": " footer ", "component": "button" }
+  ] }`;
+
+  it("reads a page, and what each component is in", () => {
+    const { board, problems } = parseBoard(file, "x");
+    expect(problems).toEqual([]);
+    expect(board.items[0]).toMatchObject({ id: "f", type: "frame", page: true });
+    // Something held is as large as it is drawn there, so a size in the file is dropped.
+    expect(board.items[1]).toEqual({ id: "s", type: "component", parent: "f", x: 40, y: 50, component: "stack" });
+    expect(board.items[2]).toEqual({ id: "b", type: "component", parent: "s", slot: "footer", x: 0, y: 0, component: "button" });
+  });
+
+  it("writes what is held with no place or size, and a page after its title", () => {
+    const text = serializeBoard(parseBoard(file, "x").board);
+    expect(text).toContain(`"title": "Home", "page": true }`);
+    expect(text).toContain(`{ "id": "s", "type": "component", "parent": "f", "component": "stack" }`);
+    expect(text).toContain(`{ "id": "b", "type": "component", "parent": "s", "slot": "footer", "component": "button" }`);
+    // Written and read again, it is the same file.
+    expect(serializeBoard(parseBoard(text, "x").board)).toBe(text);
+  });
+
+  it("keeps a frame a frame unless it says it is a page", () => {
+    const { board } = parseBoard(`{ "items": [{ "id": "f", "type": "frame", "page": false }, { "id": "g", "type": "frame", "page": "yes" }, { "id": "n", "type": "note", "page": true }] }`, "x");
+    for (const item of board.items) expect(item).not.toHaveProperty("page");
+  });
+
+  it("only lets a component be in something, and keeps the order they are written in", () => {
+    const { board, problems } = parseBoard(`{ "items": [{ "id": "f", "type": "frame", "page": true }, { "id": "n", "type": "note", "parent": "f" }, { "id": "b", "type": "component", "parent": "f", "component": "button" }, { "id": "a", "type": "component", "parent": "f", "component": "button" }] }`, "x");
+    expect(problems).toEqual([]);
+    expect(board.items[1]).not.toHaveProperty("parent");
+    expect(board.items.slice(2).map((item) => item.id)).toEqual(["b", "a"]);
+  });
+
+  it("puts on the board what names something that cannot hold it", () => {
+    const { board, problems } = parseBoard(
+      `{ "items": [
+        { "id": "plain", "type": "frame" },
+        { "id": "n", "type": "note" },
+        { "id": "gone", "type": "component", "parent": "nope", "slot": "side", "x": 5, "y": 6, "component": "button" },
+        { "id": "framed", "type": "component", "parent": "plain", "component": "button" },
+        { "id": "noted", "type": "component", "parent": "n", "component": "button" }
+      ] }`,
+      "x",
+    );
+    expect(board.items[2]).toEqual({ id: "gone", type: "component", x: 5, y: 6, component: "button" });
+    expect(board.items[3]).not.toHaveProperty("parent");
+    expect(board.items[4]).not.toHaveProperty("parent");
+    expect(problems).toEqual([
+      `"gone" was put on the board on its own: "nope" is not a page or a component on this board.`,
+      `"framed" was put on the board on its own: "plain" is not a page or a component on this board.`,
+      `"noted" was put on the board on its own: "n" is not a page or a component on this board.`,
+    ]);
+  });
+
+  it("puts on the board what is inside itself", () => {
+    const { board, problems } = parseBoard(
+      `{ "items": [
+        { "id": "a", "type": "component", "parent": "b", "component": "stack" },
+        { "id": "b", "type": "component", "parent": "a", "component": "stack" },
+        { "id": "self", "type": "component", "parent": "self", "component": "stack" },
+        { "id": "top", "type": "component", "component": "stack" },
+        { "id": "in", "type": "component", "parent": "top", "component": "button" }
+      ] }`,
+      "x",
+    );
+    for (const id of ["a", "b", "self"]) expect(board.items.find((item) => item.id === id)).not.toHaveProperty("parent");
+    expect(board.items[4]).toMatchObject({ id: "in", parent: "top" });
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toBe(`"a" was put on the board on its own: it is inside itself.`);
+  });
+});

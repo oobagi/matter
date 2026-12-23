@@ -186,7 +186,7 @@ function ComponentTile({ definition, host, page, theme, open }: PictureProps & {
     if (!start?.dragging) return;
     // Let go over the board, it goes down there. Anywhere else, it is given up.
     const root = event.currentTarget.getRootNode() as ShadowRoot;
-    dropPlacing(root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas"), { x: event.clientX, y: event.clientY });
+    dropPlacing(root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas"), { x: event.clientX, y: event.clientY }, event.metaKey || event.ctrlKey);
   };
   const onPointerCancel = () => {
     if (press.current?.dragging) cancelPlacing();
@@ -233,7 +233,7 @@ export function Components({ host }: { host: HTMLElement }) {
 
   return (
     <>
-      <TextField live icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
+      <TextField search icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
       {groups.map(([group, definitions]) => (
         <div key={group} role="group" aria-label={group} style={{ display: "contents" }}>
           {/* A group that is folded shut still shows what a search finds in it. */}

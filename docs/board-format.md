@@ -47,7 +47,7 @@ Matter writes one item per line with the keys in a fixed order, so changes show 
 
 Every item has an `id` and a `type`. The id must be unique on its board and should stay the same for the life of the item, because arrows point at ids. Any string works; Matter makes ids like `note-k3f9x2`.
 
-Every item but an arrow has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
+Every item but an arrow, or a component [held by another](#pages-and-components-inside-others), has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
 
 | `type` | Fields | Notes |
 |---|---|---|
@@ -55,8 +55,8 @@ Every item but an arrow has `x` and `y`: its top left corner on the board, in pi
 | `text` | `x`, `y`, `size`, `text`, and `w` if you want it to wrap | Without `w` it is as wide as its longest line. |
 | `image` | `x`, `y`, and `src`, `w`, `h` | Without a size it is 360 wide and keeps its shape. Without `src` it is an empty picture, waiting for one. See below. |
 | `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
-| `frame` | `x`, `y`, `w`, `h`, `title`, and `theme` | A screen. Default 1440 x 900. |
-| `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h` | One of the project's components. See below. |
+| `frame` | `x`, `y`, `w`, `h`, `title`, and `theme`, `page` | A screen. Default 1440 x 900. With `"page": true` it is a page. See below. |
+| `component` | `x`, `y`, `component`, and `state`, `values`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
 | `arrow` | `from`, `to` | Each end is the id of an item it is attached to, or a point `{ "x", "y" }` on the board. |
 
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
@@ -92,11 +92,32 @@ Text in a note or a text item is plain. A line break is `\n`.
 
 If no definition has that id, the board shows a small placeholder in its place and keeps the item as it is.
 
+### Pages and components inside others
+
+```json
+{ "id": "inbox", "type": "frame", "x": 0, "y": 0, "w": 1440, "h": 900, "title": "Inbox", "page": true },
+{ "id": "shell", "type": "component", "parent": "inbox", "component": "stack", "values": { "direction": "row", "fill": true } },
+{ "id": "list", "type": "component", "parent": "shell", "component": "card" },
+{ "id": "open", "type": "component", "parent": "list", "slot": "footer", "component": "button", "values": { "label": "Open" } }
+```
+
+| Field | |
+|---|---|
+| `page` on a frame | `true` makes the frame a page: it holds components one after the other from its top, as the app's own root element would. Left out, it is a plain frame. |
+| `parent` on a component | The id of what holds it: a page, or a component whose definition has [`slots`](components.md#components-that-hold-others). |
+| `slot` on a component | Which of its parent's slots it is in. Leave it out for the first. A page has no slots. |
+
+A component with a `parent` is laid out by what holds it, so it has no `x`, `y`, `w` or `h`, and Matter writes none. Where it comes among the others in the same place is its order in the file: the earlier, the nearer the start. Matter keeps everything a component holds right after it in the file, but any order reads the same.
+
+Only components can be held this way. A `parent` that is not on the board, is not a page or a component, or leads back around to the item itself is dropped, and the component is put on the board on its own. One named for a slot its parent does not have goes into the first.
+
 ## What contains what
 
 Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame. An arrow goes along when each of its ends does: a point inside the rectangle, or an item that is being carried.
 
 The Layers list in the app reads the same rule: an item is listed under the innermost section or frame that wholly holds it.
+
+A component with a `parent` is the one exception. It is in what its `parent` names, whatever its rectangle, and goes wherever that goes.
 
 ## Paint order
 
@@ -104,9 +125,11 @@ Sections are drawn first, then frames, then everything else in the order of the 
 
 The Layers list shows the same order from the front to the back. Dragging a row there moves the item in the file.
 
+What a page or a component holds is drawn inside it, in layout order, and the Layers list shows those first to last under whatever lies over the page.
+
 ## Matter is forgiving
 
-When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. An arrow attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A component whose `parent` cannot hold it is put on the board on its own. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
 
 ## Live changes
 

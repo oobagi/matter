@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, handlesFor, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried } from "../src/client/app/items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, everyBox, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried, type Measure } from "../src/client/app/items.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 
 const none = () => undefined;
@@ -193,5 +193,64 @@ describe("aligning and spacing", () => {
     expect(at(aligned, "s")).toEqual([0, 0]);
     expect(at(aligned, "held")).toEqual([50, 50]);
     expect(at(aligned, "lone")).toEqual([0, 400]);
+  });
+});
+
+describe("components held by a page or by another component", () => {
+  // A page with a stack in it, the stack with two buttons, and a button out on the board.
+  const page: Item = { id: "page", type: "frame", x: 100, y: 100, w: 400, h: 300, title: "Home", page: true };
+  const held = (id: string, parent: string): Item => ({ id, type: "component", parent, x: 0, y: 0, component: "button" });
+  const items: Item[] = [page, held("stack", "page"), held("one", "stack"), held("two", "stack"), { id: "free", type: "component", x: 600, y: 100, component: "button" }];
+  // Where each was drawn. "two" has not been drawn yet.
+  const seen: Measure = (id) => ({ stack: { x: 100, y: 100, w: 400, h: 60 }, one: { x: 110, y: 110, w: 80, h: 40 }, free: { w: 80, h: 40 } })[id];
+  const box = (id: string) => items.find((item) => item.id === id) as BoxItem;
+
+  it("are where they were drawn, and nowhere until they are", () => {
+    expect(boundsOf(box("one"), seen)).toEqual({ x: 110, y: 110, w: 80, h: 40 });
+    expect(boundsOf(box("two"), seen)).toEqual({ x: 0, y: 0, w: 0, h: 0 });
+    expect(hasPlace(box("one"), seen)).toBe(true);
+    expect(hasPlace(box("two"), seen)).toBe(false);
+    // Something on the board has a place whether or not it was drawn.
+    expect(hasPlace(box("free"), none)).toBe(true);
+  });
+
+  it("are painted by what holds them, and found under a point deepest first", () => {
+    expect(paintOrder(items).map((item) => item.id)).toEqual(["page", "free"]);
+    expect(everyBox(items).map((item) => item.id)).toEqual(["page", "stack", "one", "two", "free"]);
+    expect(itemAt(items, seen, { x: 120, y: 120 })?.id).toBe("one");
+    expect(itemAt(items, seen, { x: 300, y: 120 })?.id).toBe("stack");
+    expect(itemAt(items, seen, { x: 300, y: 300 })?.id).toBe("page");
+    // One that has not been drawn is never under the pointer, not even at the corner of the board.
+    expect(itemAt(items, seen, { x: 0, y: 0 })).toBeUndefined();
+  });
+
+  it("are left out of the box around a selection until they are drawn", () => {
+    expect(boundsOfAll([box("one"), box("two")], seen, items)).toEqual({ x: 110, y: 110, w: 80, h: 40 });
+    expect(boundsOfAll([box("two")], seen, items)).toBeUndefined();
+  });
+
+  it("have no grips, and are not moved, lined up or spaced on their own", () => {
+    expect(handlesFor([box("one")])).toEqual([]);
+    expect(handlesFor([box("free"), box("one")])).toEqual([]);
+    expect(moveBy(items, items, new Set(["one", "free"]), 10, 10).map((item) => ("x" in item ? item.x : undefined))).toEqual([100, 0, 0, 0, 610]);
+    expect(alignItems(items, new Set(["one", "free"]), "left", seen)).toEqual(items);
+    expect(distributeItems(items, new Set(["stack", "one", "free"]), "x", seen)).toEqual(items);
+  });
+
+  it("go where the page goes, without a move of their own", () => {
+    // A page carries what floats wholly inside it. What it holds by name needs no carrying.
+    expect([...withCarried(items, ["page"], seen)]).toEqual(["page"]);
+  });
+
+  it("are copied into the copy of what held them, or beside the original when that was not copied", () => {
+    const taken = new Set(items.map((item) => item.id));
+    const both = cloneWithIds([box("stack"), box("one")], taken, 24, 24);
+    const [stack, one] = both.copies;
+    expect(stack).toMatchObject({ type: "component", parent: "page", x: 0, y: 0 });
+    expect(one).toMatchObject({ type: "component", parent: stack?.id });
+    expect(both.from.get(one?.id as string)).toBe("one");
+    const alone = cloneWithIds([box("one")], taken, 24, 24).copies[0];
+    expect(alone).toMatchObject({ parent: "stack", x: 0, y: 0 });
+    expect(alone?.id).not.toBe("one");
   });
 });

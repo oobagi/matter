@@ -3,19 +3,23 @@
  * Vite serves it, so `react` here is the project's copy, and the components it
  * draws get the project's CSS, fonts and plugins for free.
  */
-import { Component, createElement, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { Component, createElement, useEffect, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { BOX_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type Where } from "../shared/bridge.ts";
+import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, ITEM_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
+import type { TreeNode } from "../shared/tree.ts";
 
 interface Loaded {
   definition: Definition;
   info: DefinitionInfo;
 }
 
-/** What the project's wrapper is given: the component, the definition exactly as the project exported it, the theme, and where it is drawn. */
-type Wrapper = ComponentType<{ children?: ReactNode; definition: Definition; theme: Theme | undefined; where: Where }>;
+/**
+ * What the project's wrapper is given: the component, the definition exactly as the project exported it, the theme, and where it is drawn.
+ * Around a page it is drawn once, around everything the page holds, and there is no one definition to give it.
+ */
+type Wrapper = ComponentType<{ children?: ReactNode; definition: Definition | undefined; theme: Theme | undefined; where: Where }>;
 
 /**
  * The box every component is drawn in: a row as large as the item on the
@@ -85,9 +89,80 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 }
 
+interface LiveProps {
+  definition: Definition;
+  values: Record<string, unknown>;
+  set: (patch: Record<string, unknown>) => void;
+  slots: Record<string, ReactNode>;
+  where: Where;
+}
+
 /** `render` is called as a component, so a definition may use hooks in it. */
-function Live({ definition, values, set }: { definition: Definition; values: Record<string, unknown>; set: (patch: Record<string, unknown>) => void }): ReactNode {
-  return definition.render ? definition.render(values as Record<string, never>, set) : null;
+function Live({ definition, values, set, slots, where }: LiveProps): ReactNode {
+  return definition.render ? definition.render(values as Record<string, never>, set, slots, where) : null;
+}
+
+/** A held component takes no room of its own: what it draws is laid out by what holds it, as in the app. */
+const CONTENTS: CSSProperties = { display: "contents" };
+
+const NO_HELD: TreeCallbacks = { onChange() {}, onStatus() {} };
+
+/**
+ * What a component is handed for each of its slots: the components put in
+ * it, in order. One that names no slot, or a slot the definition does not
+ * have, goes in the first. A slot nothing is in is left out, so the
+ * definition can tell, and show what it likes there.
+ */
+function slotContent(info: DefinitionInfo, nodes: Record<string, TreeNode[]> | undefined, held: TreeCallbacks): Record<string, ReactNode> {
+  const first = info.slots[0];
+  if (!nodes || first === undefined) return {};
+  const lists: Record<string, ReactElement[]> = {};
+  for (const [name, list] of Object.entries(nodes)) {
+    const slot = info.slots.includes(name) ? name : first;
+    (lists[slot] ??= []).push(...list.map((node) => createElement(Held, { key: node.id, node, held })));
+  }
+  return lists;
+}
+
+/** True when a component that takes children has none in its first slot: on a board it then keeps a little room, so there is somewhere to drop one. */
+function isEmpty(info: DefinitionInfo, nodes: Record<string, TreeNode[]> | undefined): boolean {
+  const first = info.slots[0];
+  if (first === undefined) return false;
+  return !Object.entries(nodes ?? {}).some(([name, list]) => list.length > 0 && (name === first || !info.slots.includes(name)));
+}
+
+/** One component that another component, or a page, holds, with what it holds in turn. */
+function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNode {
+  const entry = loaded.get(node.component);
+  const state = entry && node.state !== undefined ? entry.definition.states?.find((candidate) => candidate.label === node.state) : undefined;
+  const problem = !entry ? `No component has the id "${node.component}".` : node.state !== undefined && !state ? `${entry.info.name} has no state named "${node.state}".` : undefined;
+  useEffect(() => {
+    held.onStatus(node.id, problem ? { kind: "missing", message: problem } : { kind: "ok" });
+  }, [held, node.id, problem]);
+  if (!entry || problem) return null;
+  const { definition, info } = entry;
+  let inner: ReactNode;
+  if (state) inner = state.show ? createElement("div", { className: `show-${state.show}`, style: CONTENTS }, state.node) : state.node;
+  else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board" });
+  else inner = definition.states?.[0]?.node ?? null;
+  const onError = (error: unknown) => held.onStatus(node.id, { kind: "error", message: error instanceof Error ? error.message : String(error) });
+  return createElement("div", { [ITEM_ATTRIBUTE]: node.id, ...(!state && isEmpty(info, node.slots) ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: CONTENTS }, createElement(Boundary, { key: generation, onError }, inner));
+}
+
+/**
+ * Something that takes children and has none would be nothing at all on a
+ * board, with nowhere to drop the first one. So while it is empty it keeps a
+ * little room, with a faint dashed line around it. The line is a middle gray,
+ * which shows on a light surface and on a dark one: a component in a dark
+ * theme can sit on the light board, where its own text color would be lost.
+ * This is only ever on a board, never in what is exported.
+ */
+function markEmpties(): void {
+  if (document.getElementById("matter-empties")) return;
+  const style = document.createElement("style");
+  style.id = "matter-empties";
+  style.textContent = `[${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: 1px dashed rgb(143 143 143 / 0.8); outline-offset: -1px; }`;
+  document.head.append(style);
 }
 
 function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCallbacks): InstanceHandle {
@@ -121,10 +196,11 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
 
     let node: ReactNode;
     if (state) node = state.show ? createElement("div", { className: `show-${state.show}`, style: { display: "contents" } }, state.node) : state.node;
-    else if (definition.render) node = createElement(Live, { definition, values: controlValues(info.controls, props.values), set: callbacks.onChange });
+    else if (definition.render) node = createElement(Live, { definition, values: controlValues(info.controls, props.values), set: callbacks.onChange, slots: slotContent(info, props.slots, callbacks.held ?? NO_HELD), where: props.where ?? "board" });
     else node = definition.states?.[0]?.node ?? null;
 
-    node = createElement("div", { [BOX_ATTRIBUTE]: "", style: BOX_STYLE }, node);
+    const empty = !state && (props.where ?? "board") === "board" && isEmpty(info, props.slots);
+    node = createElement("div", { [BOX_ATTRIBUTE]: "", ...(empty ? { [EMPTY_ATTRIBUTE]: "" } : {}), style: BOX_STYLE }, node);
     if (wrapper) node = createElement(wrapper, { definition, theme: props.theme, where: props.where ?? "board" }, node);
     if (crashed) {
       crashed = false;
@@ -152,6 +228,29 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
   };
 }
 
+/** A page: its components one after the other, as in the app's own root, each with what it holds. */
+function mountTree(element: HTMLElement, first: TreeProps, callbacks: TreeCallbacks): TreeHandle {
+  const root: Root = createRoot(element);
+  let props = first;
+  const draw = () => {
+    let node: ReactNode = props.nodes.map((child) => createElement(Held, { key: child.id, node: child, held: callbacks }));
+    if (wrapper) node = createElement(wrapper, { definition: undefined, theme: props.theme, where: "board" }, node);
+    root.render(node);
+  };
+  mounted.add(draw);
+  draw();
+  return {
+    update(next) {
+      props = next;
+      draw();
+    },
+    unmount() {
+      mounted.delete(draw);
+      root.unmount();
+    },
+  };
+}
+
 export const runtime: MatterRuntime = {
   snapshot: () => snapshot,
   subscribe(listener) {
@@ -159,7 +258,10 @@ export const runtime: MatterRuntime = {
     return () => listeners.delete(listener);
   },
   mount,
+  mountTree,
 };
+
+markEmpties();
 
 (window as unknown as Record<string, unknown>)[RUNTIME_KEY] = runtime;
 window.dispatchEvent(new CustomEvent(RUNTIME_EVENT));

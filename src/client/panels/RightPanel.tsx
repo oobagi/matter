@@ -3,8 +3,10 @@ import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, t
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
+import { isHeld, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
-import { align, chooseImage, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
+import { slotsFor } from "../app/nesting.ts";
 import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
@@ -72,6 +74,33 @@ export function ControlField({ name, control, value, onChange }: { name: string;
   }
 }
 
+/** Which of its holder's places a held component is in, when the holder has more than one. */
+function SlotProperty({ item }: { item: ComponentItem }) {
+  const holder = useStore((state) => (item.parent === undefined ? undefined : state.items.find((other) => other.id === item.parent)));
+  // Read again when the definitions are, so a slot added to one shows up.
+  useStore((state) => state.runtime.definitions);
+  const slots = slotsFor(holder) ?? [];
+  if (!isHeld(item) || slots.length < 2) return null;
+  return (
+    <PanelSection>
+      <Property label="Slot">
+        <Select
+          label="Slot"
+          value={slotOf(item, slots)}
+          options={slots.map((slot) => ({ value: slot, label: slot }))}
+          onChange={(next) =>
+            patch<ComponentItem>([item.id], (other) => {
+              const { slot: _slot, ...rest } = other;
+              // The first slot is where one goes when the file names none.
+              return next === slots[0] ? rest : { ...rest, slot: next };
+            })
+          }
+        />
+      </Property>
+    </PanelSection>
+  );
+}
+
 function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
   const folded = useStore((state) => state.folded);
   if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
@@ -106,6 +135,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
           </Property>
         </PanelSection>
       )}
+      <SlotProperty item={item} />
       {item.state === undefined && controls.length > 0 && (
         <PanelSection title="Controls" fold={foldOf(folded, "controls")}>
           {controls.map(([name, control]) => (
@@ -205,6 +235,9 @@ function ItemProperties({ item }: { item: BoxItem }) {
             />
           </Property>
           <ThemeProperty item={item} />
+          <Property label="Page">
+            <Switch label="Page" checked={item.page === true} onChange={(page) => setPage(item.id, page)} />
+          </Property>
         </PanelSection>
       );
     }
@@ -267,6 +300,8 @@ export function RightPanel() {
   if (!chosen) return null;
 
   const only = chosen.length === 1 ? chosen[0] : undefined;
+  // What something else holds is laid out by that: it has no place or size of its own to set, and nothing to line up.
+  const free = chosen.filter((item) => !isHeld(item));
   const title = only ? (only.type === "component" ? (definitions.find((definition) => definition.id === only.component)?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
   const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
 
@@ -275,11 +310,11 @@ export function RightPanel() {
       {only ? (
         <>
           <ItemProperties item={only} />
-          <Layout item={only} />
+          {!isHeld(only) && <Layout item={only} />}
         </>
       ) : (
         <>
-          <Arrange count={chosen.length} />
+          {free.length > 1 && <Arrange count={free.length} />}
           {allNotes && (
           <PanelSection>
             <Property label="Color">

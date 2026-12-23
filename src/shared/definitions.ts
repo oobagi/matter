@@ -4,6 +4,7 @@
  * from Matter to write one. See docs/components.md.
  */
 import type { ReactNode } from "react";
+import type { Where } from "./bridge.ts";
 
 /** One thing to play with on a live component. `value` is where it starts. */
 export type Control =
@@ -39,8 +40,14 @@ export interface Definition {
   /** One or two sentences: what it is for. */
   about?: string;
   controls?: Record<string, Control>;
-  /** The live component. `set` writes a control back, so a switch can switch. */
-  render?: (values: Record<string, never>, set: (patch: Record<string, unknown>) => void) => ReactNode;
+  /**
+   * The live component. `set` writes a control back, so a switch can switch.
+   * `slots` holds what was put inside it on a board, by slot name; a slot nothing was put in is undefined.
+   * `where` says where it is drawn, so it can show sample children in its tile and none on a board.
+   */
+  render?: (values: Record<string, never>, set: (patch: Record<string, unknown>) => void, slots: Record<string, ReactNode>, where: Where) => ReactNode;
+  /** The names of the places in it that take other components, such as `children`. The first is where one goes when nobody says. */
+  slots?: readonly string[];
   states?: readonly State[];
   /** Prop name to its type, in a few words. */
   props?: Record<string, string>;
@@ -65,6 +72,8 @@ export interface DefinitionInfo {
   controls: Record<string, Control>;
   /** True when it has a `render`, so it can be live. */
   live: boolean;
+  /** The places in it that take other components. Empty when it takes none. */
+  slots: string[];
   states: ({ label: string } & StartSize)[];
   props: Record<string, string>;
   width?: number;
@@ -133,6 +142,7 @@ export function describe(definition: Definition): DefinitionInfo {
     about: definition.about ?? "",
     controls,
     live: typeof definition.render === "function",
+    slots: typeof definition.render === "function" && Array.isArray(definition.slots) ? definition.slots.filter((slot): slot is string => typeof slot === "string" && slot !== "") : [],
     states,
     props: { ...definition.props },
     ...(width ? { width } : {}),

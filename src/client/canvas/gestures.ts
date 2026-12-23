@@ -12,10 +12,12 @@
 import { isBox, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
+import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, select, startEditing, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowPath, boundsOf, boxFinder, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
+import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
+import { dropUnder, heldAt } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
 
@@ -35,7 +37,10 @@ type Gesture =
   | { kind: "pan"; start: Point; cameraX: number; cameraY: number }
   /** On the board under a component's details: a drag moves the view, and a press that goes nowhere closes them. */
   | { kind: "look"; start: Point; cameraX: number; cameraY: number; moved: boolean }
-  | { kind: "move"; start: Point; origin: Item[]; ids: Set<string>; moved: boolean; pressed: string; narrowOnClick: boolean; bounds: Rect | undefined; others: Rect[] }
+  /** `nests` is true when everything dragged is a component, which a page or another component can take in. */
+  | { kind: "move"; start: Point; origin: Item[]; ids: Set<string>; moved: boolean; pressed: string; narrowOnClick: boolean; bounds: Rect | undefined; others: Rect[]; nests: boolean }
+  /** A drag of components that something holds: to another place in it, into something else, or out onto the board. Nothing changes until they are let go. */
+  | { kind: "carry"; start: Point; ids: string[]; moved: boolean; pressed: string; narrowOnClick: boolean; boxes: Map<string, Rect> }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
   | { kind: "marquee"; start: Point; base: string[] }
   | { kind: "draw"; start: Point; what: "section" | "image" }
@@ -54,6 +59,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   let gesture: Gesture | undefined;
   /** Escape was pressed: the drag goes on until the button is let go, and then nothing is changed. */
   let givenUp = false;
+  /** The held component the pointer is over, which is marked on the board. */
+  let pointed: string | null = null;
   /** When and where a press on the board last closed a component's details. */
   let closed = { at: -Infinity, x: 0, y: 0 };
   /** True for the second press of a double press whose first one closed a component's details. Closing them is all the two do. */
@@ -116,7 +123,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const corner = toWorld(state.camera, { x: 0, y: 0 });
     const visible = { ...corner, w: state.viewport.w / state.camera.z, h: state.viewport.h / state.camera.z };
     return state.items
-      .filter((item): item is BoxItem => isBox(item) && !moving.has(item.id))
+      .filter((item): item is BoxItem => isBox(item) && !isHeld(item) && !moving.has(item.id))
       .map((item) => boundsOf(item, measure))
       .filter((box) => intersects(box, visible));
   };
@@ -126,8 +133,25 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const state = get();
     const ids = withCarried(state.items, state.selection, measure);
     // The whole group snaps as one box, so the things in it keep their places among themselves.
-    const bounds = union(state.items.filter((item): item is BoxItem => isBox(item) && ids.has(item.id)).map((item) => boundsOf(item, measure)));
-    return { kind: "move", start, origin: state.items, ids, moved: false, pressed, narrowOnClick, bounds, others: snapTargets(state, ids) };
+    const bounds = union(state.items.filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id)).map((item) => boundsOf(item, measure)));
+    const chosen = state.items.filter((item) => state.selection.includes(item.id));
+    const nests = chosen.length > 0 && chosen.every((item) => item.type === "component" && !isHeld(item));
+    return { kind: "move", start, origin: state.items, ids, moved: false, pressed, narrowOnClick, bounds, others: snapTargets(state, ids), nests };
+  };
+
+  /** A drag of the held components in the selection, from `start`. */
+  const carryOf = (start: Point, pressed: string, narrowOnClick: boolean): Gesture => {
+    const state = get();
+    const held = state.items.filter((item): item is BoxItem => isBox(item) && isHeld(item) && state.selection.includes(item.id));
+    const ids = topmost(state.items, held.map((item) => item.id));
+    const boxes = new Map(held.filter((item) => ids.includes(item.id) && hasPlace(item, measure)).map((item) => [item.id, boundsOf(item, measure)]));
+    return { kind: "carry", start, ids, moved: false, pressed, narrowOnClick, boxes };
+  };
+
+  /** What shows where dragged components would go: the thing that would take them, and the line among what it holds. */
+  const dropMarks = (world: Point, moving: ReadonlySet<string>, free: boolean): Pick<State["overlay"], "targets" | "taking" | "drop"> => {
+    const drop = free ? undefined : dropUnder(world, moving);
+    return { targets: drop ? [drop.place.parent] : NO_OVERLAY.targets, taking: drop !== undefined, drop: drop?.line ?? null };
   };
 
   /** Where an arrow end goes when it is put down here: onto the item under it, or left at the point. */
@@ -161,7 +185,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // The component riding the pointer goes down where the press is.
       event.preventDefault();
       settle();
-      dropPlacing(canvas, { x: event.clientX, y: event.clientY });
+      dropPlacing(canvas, { x: event.clientX, y: event.clientY }, event.metaKey || event.ctrlKey);
       return;
     }
     if (state.tool === "interact") {
@@ -210,18 +234,28 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return select([target.id]);
     }
     if (target.id) {
-      const id = target.id;
-      // What is open keeps the press: the words being typed, or the component in use. Its label still picks it up.
-      if (state.editing === id && target.part !== "label") return;
+      let id = target.id;
+      // What is open keeps the press: the words being typed, or the component in use, with everything drawn along with it. Its label still picks it up.
+      if (state.editing !== null && rootOf(state.items, state.editing) === id && target.part !== "label") return;
+      // A page, or a component that holds others, is one element on the canvas. Which of the things in it was pressed is read from where they are.
+      const deep = target.part === "label" || target.part === "edge" ? undefined : heldAt(id, world);
+      let inside: string | undefined;
+      if (deep) {
+        // A press inside something selected is on that thing, so it can be dragged by what it holds. A click there, with no drag, goes in to what was pressed.
+        const outer = event.shiftKey ? undefined : [...ancestorsOf(state.items, deep)].find((up) => state.selection.includes(up));
+        if (outer) inside = deep;
+        id = outer ?? deep;
+      }
       const chosen = state.selection.includes(id);
       settle();
       let selection = state.selection;
       if (event.shiftKey) selection = chosen ? selection.filter((other) => other !== id) : [...selection, id];
       else if (!chosen) selection = [id];
       select(selection);
-      const narrowOnClick = chosen && !event.shiftKey && selection.length > 1;
+      const narrowOnClick = inside !== undefined || (chosen && !event.shiftKey && selection.length > 1);
       if (!selection.includes(id)) return event.preventDefault();
-      return begin(event, moveOf(world, id, narrowOnClick));
+      const pressed = state.items.find((item) => item.id === id);
+      return begin(event, pressed && isHeld(pressed) ? carryOf(world, inside ?? id, narrowOnClick) : moveOf(world, inside ?? id, narrowOnClick));
     }
 
     settle();
@@ -229,8 +263,23 @@ export function attachGestures(canvas: HTMLElement): () => void {
     begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [] });
   };
 
+  /** Mark the held component under the pointer, so it is plain what a press would pick. */
+  const mark = (id: string | null) => {
+    // The Layers list marks things too. Over the board, the pointer is here and not there, so whatever it left marked is let go.
+    if (id === pointed && get().hovered === id) return;
+    pointed = id;
+    if (get().hovered !== id) set({ hovered: id });
+  };
+  const hover = (event: PointerEvent) => {
+    const state = get();
+    if (state.tool !== "select" || state.placing || state.details !== null || state.editing !== null || state.spaceHeld) return mark(null);
+    const target = hitIn(event.composedPath());
+    mark(target.id && target.part !== "label" && target.part !== "edge" && target.part !== "action" ? (heldAt(target.id, worldPoint(event)) ?? null) : null);
+  };
+
   const onPointerMove = (event: PointerEvent) => {
-    if (!gesture || givenUp) return;
+    if (!gesture) return hover(event);
+    if (givenUp) return;
     const state = get();
     const point = screenPoint(event);
     const world = toWorld(state.camera, point);
@@ -271,8 +320,23 @@ export function attachGestures(canvas: HTMLElement): () => void {
           if (held !== "y") dy = snapped.y - bounds.y;
           lines = { guides: snapped.guides.filter((guide) => guide.axis !== held), gaps: snapped.gaps.filter((gap) => gap.axis !== held) };
         }
-        set({ overlay: { ...NO_OVERLAY, guides: lines.guides, gaps: lines.gaps } });
+        // Over something that would take it in, that is what is shown, and not what it lines up with.
+        const marks = gesture.nests ? dropMarks(world, ids, !snapping) : undefined;
+        set({ overlay: marks?.targets.length ? { ...NO_OVERLAY, ...marks } : { ...NO_OVERLAY, guides: lines.guides, gaps: lines.gaps } });
         change((items) => moveBy(items, origin, ids, dx, dy));
+        break;
+      }
+      case "carry": {
+        const dx = world.x - gesture.start.x;
+        const dy = world.y - gesture.start.y;
+        if (!gesture.moved) {
+          if (Math.hypot(dx, dy) * state.camera.z < DRAG_THRESHOLD) break;
+          gesture.moved = true;
+        }
+        const marks = dropMarks(world, new Set(gesture.ids), !snapping);
+        // With nothing under it to take it, it would land on the board itself, here.
+        const landing = marks.targets.length > 0 ? undefined : union([...gesture.boxes.values()].map((box) => ({ ...box, x: box.x + dx, y: box.y + dy })));
+        set({ overlay: { ...NO_OVERLAY, ...marks, draft: landing ?? null } });
         break;
       }
       case "resize": {
@@ -292,6 +356,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
             const line = arrowPath(item, find, measure);
             return line !== undefined && lineTouches(area, line.start, line.end);
           }
+          // What something else holds is picked by a press, not swept up with what holds it.
+          if (isHeld(item)) return false;
           const box = boundsOf(item, measure);
           // A section or frame is chosen only when all of it is inside, so a drag across one picks what it holds.
           return item.type === "section" || item.type === "frame" ? contains(area, box) : intersects(area, box);
@@ -345,9 +411,30 @@ export function attachGestures(canvas: HTMLElement): () => void {
         }
         break;
       case "move":
-        if (done.moved) endGesture();
-        else if (done.narrowOnClick && !dropped) select([done.pressed]);
+        if (done.moved) {
+          // Let go over a page or a component that takes others, components go into it. Command or Control leaves them on the board.
+          const drop = !dropped && done.nests && !(event.metaKey || event.ctrlKey) ? dropUnder(world, done.ids) : undefined;
+          if (drop) change((items) => putInto(items, items.filter((item) => state.selection.includes(item.id)).map((item) => item.id), drop.place));
+          endGesture();
+        } else if (done.narrowOnClick && !dropped) select([done.pressed]);
         break;
+      case "carry": {
+        if (!done.moved) {
+          if (done.narrowOnClick && !dropped) select([done.pressed]);
+          break;
+        }
+        if (dropped) break;
+        const drop = event.metaKey || event.ctrlKey ? undefined : dropUnder(world, new Set(done.ids));
+        if (drop) change((items) => putInto(items, done.ids, drop.place));
+        else {
+          // Out on the board, each one keeps the place under the pointer it was picked up by.
+          const dx = world.x - done.start.x;
+          const dy = world.y - done.start.y;
+          const places = new Map(done.ids.map((id) => [id, { x: (done.boxes.get(id)?.x ?? done.start.x) + dx, y: (done.boxes.get(id)?.y ?? done.start.y) + dy }]));
+          change((items) => takeOut(items, places));
+        }
+        break;
+      }
       case "resize":
       case "end":
         endGesture();
@@ -373,7 +460,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
   const onPointerUp = (event: PointerEvent) => {
     // A plain click may have picked something the properties panel now covers.
-    const clicked = gesture === undefined || (gesture.kind === "move" && !gesture.moved);
+    const clicked = gesture === undefined || ((gesture.kind === "move" || gesture.kind === "carry") && !gesture.moved);
     finish(event, false);
     // Wait a frame, so the click itself still lands where it was aimed.
     if (clicked && event.button === 0) requestAnimationFrame(revealSelection);
@@ -382,11 +469,24 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
   /** Whether the pointer is over the board is kept, so a key can go by it: Space moves the board only from there. */
   const onPointerEnter = () => set({ overBoard: true });
-  const onPointerLeave = () => set({ overBoard: false });
+  const onPointerLeave = () => {
+    // Only what the board marked is the board's to let go: by now the Layers list may have marked the row the pointer went to.
+    if (pointed !== null && get().hovered === pointed) set({ hovered: null });
+    pointed = null;
+    set({ overBoard: false });
+  };
 
-  /** A component being placed follows the pointer wherever it goes in the window, over the panels too. */
+  /** A component being placed follows the pointer wherever it goes in the window, over the panels too. Over the board, what would take it in is marked. */
   const onWindowPointerMove = (event: PointerEvent) => {
-    if (get().placing) movePlacing({ x: event.clientX, y: event.clientY });
+    const state = get();
+    if (!state.placing) return;
+    movePlacing({ x: event.clientX, y: event.clientY });
+    const overBoard = root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas") === canvas;
+    const marks = overBoard ? dropMarks(worldPoint(event), new Set(), event.metaKey || event.ctrlKey) : undefined;
+    const before = state.overlay;
+    if (marks?.targets.length) {
+      if (before.targets[0] !== marks.targets[0] || before.drop?.x !== marks.drop?.x || before.drop?.y !== marks.drop?.y || before.drop?.w !== marks.drop?.w || before.drop?.h !== marks.drop?.h) set({ overlay: { ...NO_OVERLAY, ...marks } });
+    } else if (before.targets.length > 0 || before.drop) set({ overlay: NO_OVERLAY });
   };
 
   /** Escape gives a drag up: what was being moved, sized or drawn goes back to how it was. */
@@ -401,6 +501,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return;
     }
     if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look") return;
+    if (gesture.kind === "carry" && !gesture.moved) return;
     event.stopPropagation();
     event.preventDefault();
     givenUp = true;
@@ -414,7 +515,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
     if (state.tool !== "select") return;
     if (closedBy(event)) return;
     const target = hitAt(event.clientX, event.clientY);
-    const item = state.items.find((candidate) => candidate.id === target.id);
+    // Inside something that is open for use, a double click is the component's own.
+    if (state.editing !== null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
+    const deep = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? heldAt(target.id, worldPoint(event)) : undefined;
+    const item = state.items.find((candidate) => candidate.id === (deep ?? target.id));
     if (!item || state.editing === item.id) return;
     // On an empty image it goes for the picture.
     if (emptyImage(item.id)) return chooseImage(item.id);

@@ -6,6 +6,7 @@
  */
 import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
+import type { TreeNode } from "./tree.ts";
 
 /** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components panel. */
 export type Where = "board" | "details" | "tile";
@@ -18,7 +19,25 @@ export interface InstanceProps {
   theme?: Theme;
   /** Where it is drawn, handed on to the project's wrapper. A board, when left out. */
   where?: Where;
+  /** What it holds in each of its slots, drawn inside it. */
+  slots?: Record<string, TreeNode[]>;
 }
+
+/** What a page holds: its components top to bottom, each with everything in it, drawn as one tree by the project's React. */
+export interface TreeProps {
+  nodes: TreeNode[];
+  theme?: Theme;
+}
+
+/**
+ * Marks what the runtime draws for one held component, by the item's id. The
+ * mark is on an element that takes no room (`display: contents`), so what the
+ * component draws is laid out by what holds it, as it would be in the app.
+ */
+export const ITEM_ATTRIBUTE = "data-matter-item";
+
+/** Marks a component on a board that takes children and has none yet. */
+export const EMPTY_ATTRIBUTE = "data-matter-empty";
 
 /**
  * Marks the element the runtime draws each component in: a centered row as
@@ -33,10 +52,24 @@ export interface InstanceCallbacks {
   /** A live component wrote one of its controls back. */
   onChange(patch: Record<string, unknown>): void;
   onStatus(status: InstanceStatus): void;
+  /** For the components it holds in its slots. */
+  held?: TreeCallbacks;
 }
 
 export interface InstanceHandle {
   update(props: InstanceProps): void;
+  unmount(): void;
+}
+
+export interface TreeCallbacks {
+  /** A live component in the tree wrote one of its controls back. */
+  onChange(id: string, patch: Record<string, unknown>): void;
+  /** One of its components could not be drawn, or can be again. */
+  onStatus(id: string, status: InstanceStatus): void;
+}
+
+export interface TreeHandle {
+  update(props: TreeProps): void;
   unmount(): void;
 }
 
@@ -50,6 +83,7 @@ export interface MatterRuntime {
   snapshot(): RuntimeSnapshot;
   subscribe(listener: () => void): () => void;
   mount(element: HTMLElement, props: InstanceProps, callbacks: InstanceCallbacks): InstanceHandle;
+  mountTree(element: HTMLElement, props: TreeProps, callbacks: TreeCallbacks): TreeHandle;
 }
 
 export const RUNTIME_KEY = "__matterRuntime";

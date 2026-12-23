@@ -71,7 +71,8 @@ export default [
 | `group` | The heading it is listed under. |
 | `about` | A sentence or two, shown when an instance is selected and in the component's [details](#component-details). |
 | `controls` | The things to play with. See below. |
-| `render(values, set)` | The live component. `values` holds each control's current value. |
+| `render(values, set, slots, where)` | The live component. `values` holds each control's current value. The rest is covered below. |
+| `slots` | The places in the component that take other components, by name. See [Components that hold others](#components-that-hold-others). |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and a line about each, shown for reference. See below. |
 | `width` | How wide the live component starts, in pixels, when it fills its container. Leave it out and Matter works it out. Over 200, its tile in the panel gets a full row. See [The box](#the-box-size-and-resizing). |
@@ -146,6 +147,58 @@ props: {
 
 Matter takes as a type what is written like one: `string`, `boolean`, `function`, a name such as `ReactNode`, choices with `|` between them, a function with `=>`, an object in `{ }`, and any of these with `[]` after it. A word or two before a colon counts as the type as well, so `icon name: shown before the label` reads as it was meant. Words after a type and a comma, as in `number, or a list of them`, go with what the prop is for. Anything else is what the prop is for.
 
+## Components that hold others
+
+A window, a card or a stack is a component other components go inside. A definition says so with `slots`, a list of names, and `render` gets what was put in each as its third argument:
+
+```tsx
+{
+  name: "Card",
+  controls: { title: { type: "text", value: "Maple removal" } },
+  slots: ["children", "footer"],
+  render: ({ title }, set, slots) => (
+    <Card title={title} footer={slots.footer}>
+      {slots.children ?? <Button kind="secondary">Follow up</Button>}
+    </Card>
+  ),
+}
+```
+
+On a board, a component dragged over this one goes into it: from the board, from the Components panel, or with Place. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
+
+- **`slots.<name>`** is what was put in that slot, in order, ready to hand to the component as a prop or as its children. A slot nothing is in is `undefined`, so `??` can show something else there.
+- **The first name is the usual one.** A component dropped on this one goes into it. With two or more slots, the properties panel has a Slot menu for the selected child.
+- **A named state holds nothing.** A state is a fixed look, so only the live component takes others.
+- **The fourth argument, `where`,** is `"board"`, `"details"` or `"tile"`, the same as the [wrapper](#the-wrapper) gets. Use it to show a sample in the tile and the details and nothing on a board:
+
+```tsx
+render: (values, set, slots, where) => (
+  <Stack {...values}>{slots.children ?? (where === "board" ? null : <Sample />)}</Stack>
+),
+```
+
+**An empty one keeps a little room on a board.** A stack with nothing in it would draw as nothing, with nowhere to drop the first thing. So while a component's first slot is empty, the element it draws is kept at least 48 pixels each way, with a faint dashed line around it. For that it has to draw an element with nothing in it, as the stack above does. This is only on a board, and is never part of an export.
+
+### Pages
+
+A frame can be a **page**: select it and switch Page on in the properties panel. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. Switching it on takes in the components already lying wholly inside the frame, in reading order. Switching it off puts them back on the board where they were drawn.
+
+A page is made only of your components. Notes, arrows and pictures can still lie over it, as over any frame, but they are not part of it. So everything about a page can be written with your own components and their props, and nothing in it is a size or a gap that only Matter knows.
+
+### Layout comes from your components
+
+Matter has no layout settings of its own. A page is laid out by a component of yours that takes children: a `Stack`, a `Row`, a `Grid`, whatever your app builds screens from. Its direction, gap, padding and alignment are its controls, so the choices on a board are the ones your code has. If your app has no such component yet, it is a small one to add, and the [sample app](../examples/sample-app/src/ui/Stack.tsx) has one to copy.
+
+For Matter to show where a dragged component would go, a layout component needs to do three things:
+
+1. **List `slots`,** and put `slots.children` straight inside the element that lays them out.
+2. **Lay its children out with flex, grid or plain block flow,** and space them with `gap` or padding. Matter reads the direction from the browser, so there is nothing to declare. Do not space children with rules that pick them out, such as `> * + *` or `:first-child`: on a board each held component has an element of Matter's around it (`display: contents`, so it takes no room and is skipped by layout), and those rules would match that element in place of yours.
+3. **Take its children as they are.** One that reads, counts or clones its children sees Matter's elements on a board.
+
+How a child sizes itself inside a stack is a prop too. In the sample app a `Stack` has `grow`, to take the room that is left, and `fill`, to be as large as what it is in. Words on a page are a component as well: a `Text` with your type styles as its variants.
+
+**Draw the component and nothing around it.** What a held component draws is laid out by the component that holds it, exactly as in your app. A `<div className="w-full">` around the component in `render` becomes the thing that is laid out, and the component inside it no longer follows the stack. Put providers and surfaces in the [wrapper](#the-wrapper).
+
 ## The box: size and resizing
 
 Every component on a board sits in a box. The box is what you move, and you can resize it from its edges and corners, like a frame. The component lives inside it.
@@ -164,6 +217,8 @@ So `width` and `height` are the room a component is offered. One that takes the 
 A component written into a board file with no `w` or `h` starts the same way: Matter gives it these sizes once it has drawn, and writes them back. So a script or an agent can place a component by `x`, `y` and `component` alone. A `w` or `h` that is in the file is never changed.
 
 [Component details](#component-details) and the tiles in the panel are different: there a component is shown at the `width` and `height` its definition names, with whatever your [wrapper](#the-wrapper) draws around it.
+
+**A component inside a page or another component has no box.** It is as large as what holds it lays it out, so it has no grips and no `w` or `h`. Change its size the way your code would: with a prop of its own, or of the stack it is in.
 
 **Resizing.** Dragging an edge or a corner sets the box's width, and its height once you drag the top, the bottom or a corner. Both are kept in the board file as `w` and `h`. Resizing reflows the component, the way a narrower window would. It never scales it.
 
@@ -294,7 +349,7 @@ It receives four props:
 | Prop | |
 |---|---|
 | `children` | The component, in Matter's own box. Draw it once. |
-| `definition` | The definition exactly as your file exported it, fields Matter does not know included. |
+| `definition` | The definition exactly as your file exported it, fields Matter does not know included. Around a [page](#pages) it is `undefined`. |
 | `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
 | `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components panel. A component being placed counts as on a board. |
 
@@ -307,12 +362,14 @@ Use it for providers, and for the surface a component is shown on. Because `defi
 // matter-wrapper.tsx
 export default function Wrapper({ children, definition, where }) {
   // On a board a component is only itself.
-  if (where === "board" || definition.stage !== "sheet") return children;
+  if (where === "board" || definition?.stage !== "sheet") return children;
   return <div className="bg-sheet p-6">{children}</div>;
 }
 ```
 
 **Draw no surface on a board.** A board is where screens are built: a frame is the page, and a window, a section or a card is a component placed on it like any other. A surface drawn around every component there gets in the way, and its padding makes the box larger than the component. In the details and in a tile there is nothing around the component, so a surface there shows it where it belongs. Keep providers in every place.
+
+**Once around everything that goes together.** A component on a board is wrapped once, with all it holds inside. A [page](#pages) is wrapped once too, around everything in it, and then there is no one definition to hand over, so `definition` is `undefined`. Nothing is drawn around each held component, so providers reach all of them and no surface gets between a stack and its children.
 
 **How it is laid out.** From the outside in: the box on the board, then what your wrapper draws, then Matter's own box, then the component.
 
@@ -368,6 +425,13 @@ component({
   render: ({ kind, label, disabled }) => <Button kind={kind} disabled={disabled}>{label}</Button>,
 });
 
+// With `slots`, `render` knows the names: `slots.children` here, and nothing else.
+component({
+  name: "Stack",
+  slots: ["children"],
+  render: (values, set, slots, where) => <Stack>{slots.children}</Stack>,
+});
+
 // The wrapper's props. Give it your own definition type when it holds fields of your own.
 export default function Wrapper({ children, where }: WrapperProps) { ... }
 ```
@@ -395,4 +459,6 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 - **A component throws.** The instance shows the error in its place. The rest of the board keeps working.
 - **A provider is missing.** Add a `wrapper`.
 - **A component is a sliver, or does not follow its box.** See [The box](#the-box-size-and-resizing): its outermost element needs `width: 100%`, and `height: 100%` to follow the height.
+- **A component will not go into another.** The one it is dropped on needs `slots`, and its `render` has to put `slots.children` somewhere. A named state takes nothing.
+- **A component in a stack ignores the stack's gap or alignment.** Its `render` draws something around it. See [Layout comes from your components](#layout-comes-from-your-components).
 - **A component in a dark frame is still light.** Your dark values are tied to `<html>` or to the computer's setting. See [Themes](#themes).

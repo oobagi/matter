@@ -45,13 +45,14 @@ describe("describe", () => {
       about: "Two halves.",
       controls: button.controls,
       live: true,
+      slots: [],
       states: [{ label: "Default" }, { label: "Wide", width: 720 }, { label: "Half", width: 384 }, { label: "Exact", width: 300 }],
       props: { kind: "primary | secondary" },
     });
   });
 
   it("fills the gaps of a bare definition", () => {
-    expect(describeDefinition(badge)).toEqual({ id: "badge", name: "Badge", group: "Components", about: "", controls: {}, live: false, states: [{ label: "Only" }], props: {} });
+    expect(describeDefinition(badge)).toEqual({ id: "badge", name: "Badge", group: "Components", about: "", controls: {}, live: false, slots: [], states: [{ label: "Only" }], props: {} });
   });
 });
 
@@ -93,5 +94,19 @@ describe("startSize", () => {
 describe("controlValues", () => {
   it("starts from each control's value and lays an item's own on top", () => {
     expect(controlValues(button.controls ?? {}, { busy: true })).toEqual({ kind: "primary", busy: true });
+  });
+});
+
+describe("slots", () => {
+  it("are the places a live component lists for other components", () => {
+    expect(describeDefinition({ name: "Card", slots: ["children", "footer"], render: () => null }).slots).toEqual(["children", "footer"]);
+  });
+
+  it("are none for a component with only states, which is a fixed picture", () => {
+    expect(describeDefinition({ name: "Card", slots: ["children"], states: [{ label: "Only", node: null }] }).slots).toEqual([]);
+  });
+
+  it("leave out what is not a name", () => {
+    expect(describeDefinition({ name: "Card", slots: ["children", "", 3] as unknown as string[], render: () => null }).slots).toEqual(["children"]);
   });
 });

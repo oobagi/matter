@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { Component, Image, Monitor, MoveUpRight, SquareDashed, StickyNote, Type, type LucideIcon } from "lucide-react";
 import type { Item } from "../../shared/board.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
-import { canDropLayers, dropTargetAt, isHolder, layerName, layerRows, layerTree, type DropTarget, type Layer } from "../app/layers.ts";
+import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, type DropTarget, type Layer } from "../app/layers.ts";
+import { takesComponents } from "../app/nesting.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
 import { EmptyState, ListRow, TextField } from "../ui/index.ts";
@@ -23,7 +24,7 @@ interface Drag {
 
 /**
  * What is on the board, as a list: the front-most thing first, and what a
- * section or a frame holds under it. A press picks a thing and brings it into
+ * section, a frame or a component holds under it. A press picks a thing and brings it into
  * sight, a double press renames it, and a drag moves it in front of or behind
  * its neighbors, or into or out of a section or a frame.
  */
@@ -34,7 +35,7 @@ export function Layers() {
   const folded = useStore((state) => state.folded);
   // What a section or a frame holds goes by sizes read from the screen, so the list is read again when one changes.
   useStore((state) => state.measured);
-  const rows = layerRows(layerTree(items, measure), (id) => folded[layerFoldKey(id)] === true);
+  const rows = layerRows(layerTree(items, measure, takesComponents), (id) => folded[layerFoldKey(id)] === true);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -47,7 +48,7 @@ export function Layers() {
   const last = selection.at(-1);
   useEffect(() => {
     if (last === undefined) return;
-    const all = layerRows(layerTree(get().items, measure));
+    const all = layerRows(layerTree(get().items, measure, takesComponents));
     for (let parent = all.find((row) => row.item.id === last)?.parent ?? null; parent !== null; parent = all.find((row) => row.item.id === parent)?.parent ?? null) {
       if (get().folded[layerFoldKey(parent)]) toggleFold(layerFoldKey(parent), false);
     }
@@ -68,7 +69,7 @@ export function Layers() {
     const part = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height));
     const depth = Math.max(0, Math.floor((event.clientX - box.left - LEAD) / INDENT));
     const target = dropTargetAt(rows, index, part, depth);
-    return target && canDropLayers(get().items, new Set(ids), target.drop, measure) ? target : undefined;
+    return target && canDropLayers(get().items, new Set(ids), target.drop, measure, takesComponents) ? target : undefined;
   };
 
   const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
@@ -142,7 +143,7 @@ export function Layers() {
           depth={depth}
           icon={ICONS[item.type]}
           selected={selection.includes(item.id)}
-          {...(isHolder(item) && layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : {})}
+          {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : {})}
           onPointerDown={onPointerDown(item.id)}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

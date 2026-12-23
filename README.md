@@ -49,7 +49,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything inside comes along. |
-| **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. |
+| **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. Switch Page on and it holds your components the way a real screen does. |
 | **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
@@ -96,6 +96,21 @@ Each one shows up in the Components tab of the left panel as a tile with the com
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
 A component on the board sits in a box you can resize from its edges and corners. A component that fills its container follows the box, and one with its own size keeps it. Resizing reflows it and never scales it.
+
+### Building a screen
+
+A screen in your app is components inside components, and a board builds one the same way. A definition lists the places that take other components:
+
+```tsx
+{
+  name: "Stack",
+  controls: { direction: { type: "select", options: ["column", "row"], value: "column" } },
+  slots: ["children"],
+  render: ({ direction }, set, slots) => <Stack direction={direction}>{slots.children}</Stack>,
+}
+```
+
+Select a frame and switch **Page** on, then drag a stack into it and components into the stack. Drag inside a stack to change the order; a line shows where a thing would go. Layout is your own components all the way down: the gaps, the padding and the type styles on a page are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#components-that-hold-others).
 
 ### Component details
 
@@ -172,8 +187,9 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
 | Type in the selected note or text, use the selected component, or choose a file for the selected empty picture | `Enter`, or double click |
-| Nudge | Arrow keys, with `Shift` for 10 |
+| Nudge, or step a component in a page or a stack past its neighbor | Arrow keys, with `Shift` for 10 |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
+| Leave a dragged component on the board, over a page or a stack | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |
 | Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
 | Align centers, middles | `Alt H`, `Alt V` |

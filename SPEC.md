@@ -4,7 +4,7 @@ This is the design of Matter and the reasons behind it. For how to use it, read 
 
 ## What it is
 
-A canvas that runs on your machine against one project. Boards hold notes, text, pictures, sections, screen frames and arrows, and the project's own UI components, live. Boards are plain JSON files inside the project.
+A canvas that runs on your machine against one project. Boards hold notes, text, pictures, sections, screen frames and arrows, and the project's own UI components, live. A frame can be a page, built by putting those components inside one another the way the code would. Boards are plain JSON files inside the project.
 
 ## What it is not
 
@@ -13,6 +13,7 @@ An earlier, much larger Matter tried to be a design tool that edits code, with m
 - It never writes to your source code, with one exception: Save in the Tokens panel writes changed values into the token stylesheets the config names.
 - One person, one machine. No accounts, no server to host, no multiplayer.
 - No desktop app. A local server and a browser tab.
+- No layout or styling of its own on a page. A page is the project's components and their props and nothing else: no pixel gaps, paddings or sizes that only Matter knows. What cannot be written with the project's components cannot be on a page.
 - No design-tool features: no vector drawing, no export. The Layers list is there to find, name and arrange what is on a board, and nothing more: no hiding, no locking.
 
 When a feature would break one of these, the answer is no.
@@ -160,6 +161,22 @@ On a board the box starts as the component itself wherever it has a size of its 
 
 A component that asks for no width is looked at the same way in its tile and its details (`fillsWidth`), where one that asks for a size is shown at that size.
 
+### Pages, and components inside components
+
+A screen in code is components inside components, laid out by the project's own layout components. A board builds one the same way, so that everything on a page can be said in the project's code.
+
+**In the file** a component may name a `parent`: a frame that is a page (`"page": true`), or a component whose definition lists `slots`. It then has no position or size, and its place among the others is its order in the file (`shared/board.ts`, `shared/tree.ts`). This is the one hierarchy a board has, and it is explicit because nothing else could say it: where a held component is drawn is decided by the project's CSS, not by Matter.
+
+**A definition** lists the places that take components in `slots`, and its `render` is handed what was put in each (`shared/definitions.ts`). Matter knows nothing more about layout. Direction, gap, padding and how a child grows are the layout component's own controls, so the choices on a board are the ones the code has.
+
+**Drawing.** Everything a board item holds is drawn with it as one React tree by the project's React (`Held` in `runtime/runtime.ts`), so context, layout and events work as they do in the app. Each held component has one element of Matter's around it, `display: contents` with the item's id, which takes no room. A page is one more root (`mountTree`): its components in order, with the wrapper drawn once around all of them and given no definition.
+
+**Where things are.** Matter reads where each held component ended up from those elements (`canvas/held.ts`): the box around what each one drew, relative to the item on the board that holds them, in board pixels, and whether its holder lays out across or down, from the computed style. A `ResizeObserver` and a `MutationObserver` keep that current. Selection outlines, the pointer and drops all work from these boxes (`app/nesting.ts`), so nothing about hit testing depends on the project's markup.
+
+**Picking and moving.** A press picks the deepest component under the pointer. A press inside something already selected acts on that, so a stack is dragged by its children, and a click there narrows to what was pressed. Dragging a held component changes nothing until it is let go: an outline marks what would take it and a line marks where among its neighbors (`dropAt` in `shared/tree.ts`), or a box marks where it would land on the board. A component from the board, from a tile or from Place goes in the same way. Command or Control leaves it on the board.
+
+**Empty.** A layout component with nothing in it draws nothing, so there would be nowhere to drop the first thing. The runtime marks an empty one on a board and a style of Matter's gives the empty element a little room and a dashed line. It is the only thing Matter styles inside the project's page, it is on boards only, and an export never has it.
+
 ### Themes
 
 A theme is a name and a class. Matter puts the class on the element each component is drawn into, so two themes can share a page. The theme of an item is its own if it is a frame or a section that names one, or that of the smallest themed frame or section that wholly holds it, or else the board's (`app/themes.ts`). It is worked out from geometry, like what a frame carries.
@@ -184,7 +201,7 @@ Items are absolutely placed inside one element that is moved and scaled by a CSS
 
 State is a small store read with `useSyncExternalStore`. Undo keeps whole lists of items, and the board's theme with them: a board is small, and whole snapshots are simple and always right. Typing and nudging merge into one step; a drag is one step.
 
-A section or a frame carries what lies wholly inside it. That is worked out from geometry when a drag starts, so there is no hierarchy to keep in sync, in the file or in memory.
+A section or a frame carries what lies wholly inside it. That is worked out from geometry when a drag starts, so there is no hierarchy to keep in sync, in the file or in memory. The one exception is a component held by a page or by another component, which names its `parent`: see [Pages, and components inside components](#pages-and-components-inside-components).
 
 The dots behind the board are painted on a `<canvas>`. They sit on world coordinates at a spacing that is always a power of two, and a finer level fades in as there is room for it, so they keep their size on screen and never crowd or vanish at any zoom (`canvas/dot-grid.ts`).
 
@@ -200,7 +217,7 @@ The Image tool puts down an empty picture: a click for 360 x 240, a drag for any
 
 See [docs/board-format.md](docs/board-format.md). The choices behind it:
 
-- **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent.
+- **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent. A component inside a page or another component is still an entry in that list: it names its `parent` and has no position, because the project's layout decides where it is.
 - **One item per line**, keys in a fixed order, so diffs are small and merges are sane.
 - **Ids are stable** and only attached arrow ends refer to them.
 - **Forgiving to read, strict to write.** Matter fills in what a hand-written file leaves out and writes it back complete.
@@ -219,11 +236,11 @@ Every panel and the details open and close with one motion (`ui/presence.ts`): a
 
 Two tabs, Layers and Components (`panels/LeftPanel.tsx`). Layers holds the boards and a list of what is on the open one. Components holds the project's components. Only the tab in view is mounted, so the tiles cost nothing while they are not shown. The address of a component's details opens the Components tab.
 
-The Layers list (`panels/Layers.tsx`, `app/layers.ts`) is worked out from the items each time, by the same geometry that decides what a section or a frame carries: an item is listed under the innermost section or frame that wholly holds it. There is still no hierarchy, in the file or in memory. Rows run from the front to the back, in paint order.
+The Layers list (`panels/Layers.tsx`, `app/layers.ts`) is worked out from the items each time, by the same geometry that decides what a section or a frame carries: an item is listed under the innermost section or frame that wholly holds it. A component with a `parent` is listed under that, in layout order, below whatever lies over the page. Rows otherwise run from the front to the back, in paint order.
 
 A click on a row selects its item, and the board moves only when the item is out of view. Pointing at a row outlines the item on the board. A double click renames it: a `name` on the item, or the `title` of a section or a frame. A selection made on the board opens the rows above it and scrolls its row into view.
 
-A drag in the list makes two kinds of change, both of them plain changes to the flat list. Moving a row among its neighbors changes the order of the file. Moving it into a section or a frame, or out of one, moves the item on the board: into the first free place inside, or out beside the outermost holder it left. A drop into a holder the item does not fit in is refused. An arrow can be put in order and nothing else, because where an arrow is comes from its ends.
+A drag in the list makes two kinds of change, both of them plain changes to the flat list. Moving a row among its neighbors changes the order of the file. Moving it into a section or a frame, or out of one, moves the item on the board: into the first free place inside, or out beside the outermost holder it left. A drop into a holder the item does not fit in is refused. An arrow can be put in order and nothing else, because where an arrow is comes from its ends. A component dropped on a page, or on a component that takes others, goes into it by name at the place it was dropped, and one dragged out lands on the board beside it.
 
 ### Folding
 

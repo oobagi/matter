@@ -19,6 +19,14 @@ interface Placed {
   y: number;
 }
 
+/** What an item says when something else holds it. Its place then comes from that, so its `x` and `y` are not kept. */
+export interface Held {
+  /** The id of what it is in: a component that takes children, or a frame that is a page. Its place among the others there is its place in the file. */
+  parent?: string;
+  /** Which of a component's slots it is in. Left out, the first. */
+  slot?: string;
+}
+
 export interface NoteItem extends Placed {
   type: "note";
   w: number;
@@ -61,9 +69,11 @@ export interface FrameItem extends Placed {
   title: string;
   /** The name of the theme it and everything wholly inside it are shown in. Left out, the board's. */
   theme?: string;
+  /** A page: the components put in it are laid out as they would be in the app's own root, one after the other, and it can be exported. */
+  page?: true;
 }
 
-export interface ComponentItem extends Placed {
+export interface ComponentItem extends Placed, Held {
   type: "component";
   /** The id of a component definition. */
   component: string;
@@ -110,6 +120,21 @@ export const DEFAULTS = {
 
 export function isBox(item: Item): item is BoxItem {
   return item.type !== "arrow";
+}
+
+/** The id of what holds an item, when something does. */
+export function parentOf(item: Item): string | undefined {
+  return item.type === "component" ? item.parent : undefined;
+}
+
+/** True for a frame that is a page. */
+export function isPage(item: Item | undefined): item is FrameItem & { page: true } {
+  return item?.type === "frame" && item.page === true;
+}
+
+/** True for what can hold components by name: a page, or a component, which may have slots. */
+export function canHold(item: Item | undefined): boolean {
+  return isPage(item) || item?.type === "component";
 }
 
 /** A short id that says what the item is, such as `note-k3f9x2`. */
@@ -169,6 +194,9 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
   const h = size(raw.h);
   const named = str(raw.theme)?.trim();
   const theme = named ? { theme: named } : {};
+  const parent = str(raw.parent)?.trim();
+  const slot = str(raw.slot)?.trim();
+  const held = parent ? { parent, ...(slot ? { slot } : {}) } : {};
   switch (raw.type) {
     case "note":
       return { id, type: "note", x, y, w: w ?? DEFAULTS.note.w, h: h ?? DEFAULTS.note.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.note.color), text: str(raw.text) ?? "" };
@@ -183,13 +211,15 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
     case "section":
       return { id, type: "section", x, y, w: w ?? DEFAULTS.section.w, h: h ?? DEFAULTS.section.h, color: oneOf(raw.color, NOTE_COLORS, DEFAULTS.section.color), title: str(raw.title) ?? "Section", ...theme };
     case "frame":
-      return { id, type: "frame", x, y, w: w ?? DEFAULTS.frame.w, h: h ?? DEFAULTS.frame.h, title: str(raw.title) ?? "Frame", ...theme };
+      return { id, type: "frame", x, y, w: w ?? DEFAULTS.frame.w, h: h ?? DEFAULTS.frame.h, title: str(raw.title) ?? "Frame", ...theme, ...(raw.page === true ? { page: true as const } : {}) };
     case "component": {
       const component = str(raw.component);
       if (!component) return "a component needs the id of a definition in `component`";
       const state = str(raw.state);
       const values = raw.values && typeof raw.values === "object" && !Array.isArray(raw.values) ? (raw.values as Record<string, unknown>) : undefined;
-      return { id, type: "component", x, y, ...(w ? { w } : {}), ...(h ? { h } : {}), component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}) };
+      // What is held by something else is as large as it is there, so a size in the file means nothing and is dropped.
+      const box = parent ? {} : { ...(w ? { w } : {}), ...(h ? { h } : {}) };
+      return { id, type: "component", ...held, x, y, ...box, component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}) };
     }
     case "arrow": {
       const from = arrowEnd(raw.from);
@@ -250,9 +280,10 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     items.push(name ? { ...item, name } : item);
   });
 
-  const kept = items.filter((item) => {
+  const freed = freeStrays(items, problems);
+  const kept = freed.filter((item) => {
     if (item.type !== "arrow") return true;
-    const ok = !sameEnd(item.from, item.to) && isPlace(items, item.from) && isPlace(items, item.to);
+    const ok = !sameEnd(item.from, item.to) && isPlace(freed, item.from) && isPlace(freed, item.to);
     if (!ok) problems.push(`Arrow "${item.id}" was skipped: each end must be an item on the board or a point, and the two must differ.`);
     return ok;
   });
@@ -260,6 +291,43 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
   const name = str(file.name)?.trim() || fallbackName;
   const theme = str(file.theme)?.trim();
   return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: kept }, problems };
+}
+
+/**
+ * An item can only be in something that is on the board, can hold it, and is not inside the item itself.
+ * One that names anything else is put on the board on its own, where its `x` and `y` say.
+ */
+function freeStrays(items: Item[], problems: string[]): Item[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const free = new Set<string>();
+  for (const item of items) {
+    const parent = parentOf(item);
+    if (parent === undefined) continue;
+    let why: string | undefined;
+    if (!canHold(byId.get(parent))) why = `"${parent}" is not a page or a component on this board`;
+    else {
+      // Going up from it must end at something that is in nothing, and never come back to it.
+      const seen = new Set([item.id]);
+      for (let up: string | undefined = parent; up !== undefined; up = parentOf(byId.get(up) as Item)) {
+        if (seen.has(up)) {
+          why = "it is inside itself";
+          break;
+        }
+        seen.add(up);
+        if (!byId.has(up)) break;
+      }
+    }
+    if (why) {
+      free.add(item.id);
+      problems.push(`"${item.id}" was put on the board on its own: ${why}.`);
+    }
+  }
+  if (free.size === 0) return items;
+  return items.map((item) => {
+    if (!free.has(item.id) || item.type !== "component") return item;
+    const { parent: _parent, slot: _slot, ...rest } = item;
+    return rest;
+  });
 }
 
 /** True when two ends are the same item, or the same point. */
@@ -272,7 +340,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
 }
 
-const KEY_ORDER = ["id", "type", "name", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "src", "component", "state", "values", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "page", "src", "component", "state", "values", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {
@@ -288,7 +356,10 @@ function inline(value: unknown): string {
 
 function itemLine(item: Item): string {
   const record = item as unknown as Record<string, unknown>;
+  // What is held by something else has its place from that, so it keeps none of its own.
+  const placed = parentOf(item) === undefined;
   const ordered = Object.keys(record)
+    .filter((key) => placed || (key !== "x" && key !== "y"))
     .toSorted((a, b) => order(a) - order(b))
     .map((key) => [key, record[key]]);
   return inline(Object.fromEntries(ordered));

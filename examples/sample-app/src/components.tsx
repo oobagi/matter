@@ -1,15 +1,40 @@
 // This app's components, as Matter definitions. Each one is a plain object:
 // a name, a group, controls to play with, a live `render`, and named states.
+// One that takes other components inside it lists where in `slots`.
+import type { ReactNode } from "react";
 import { Badge } from "@/ui/Badge";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Composer } from "@/ui/Composer";
 import { Field } from "@/ui/Field";
+import { Stack, type Space } from "@/ui/Stack";
 import { Switch } from "@/ui/Switch";
+import { Text } from "@/ui/Text";
 import { TopBar } from "@/ui/TopBar";
 
 const kinds = ["primary", "secondary", "quiet"] as const;
 const tones = ["neutral", "good", "warning"] as const;
+const spaces = ["none", "small", "medium", "large"] as const;
+const aligns = ["stretch", "start", "center", "end"] as const;
+const justifies = ["start", "center", "end", "between"] as const;
+const surfaces = ["none", "page", "card"] as const;
+const variants = ["title", "heading", "body", "small"] as const;
+const textTones = ["default", "muted", "brand"] as const;
+
+/** What a definition's `render` is handed after its values: a way to write one back, what was put in each slot, and where it is drawn. */
+type Slots = Record<string, ReactNode>;
+type Where = "board" | "details" | "tile";
+
+interface StackValues {
+  direction: "column" | "row";
+  gap: Space;
+  padding: Space;
+  align: (typeof aligns)[number];
+  justify: (typeof justifies)[number];
+  surface: (typeof surfaces)[number];
+  grow: boolean;
+  fill: boolean;
+}
 
 export default [
   {
@@ -80,13 +105,15 @@ export default [
     surface: "page",
     width: 360,
     controls: { title: { type: "text", value: "Maple removal" }, body: { type: "text", value: "Quote sent Tuesday. No reply yet." }, action: { type: "toggle", value: true } },
-    render: ({ title, body, action }: { title: string; body: string; action: boolean }) => (
-      <Card title={title} body={body}>
-        {action && <Button kind="secondary">Follow up</Button>}
+    // Two places take components on a board: below the text, in place of the sample action, and along the bottom.
+    slots: ["children", "footer"],
+    render: ({ title, body, action }: { title: string; body: string; action: boolean }, _set: unknown, slots: Slots) => (
+      <Card title={title} body={body} footer={slots.footer}>
+        {slots.children ?? (action && <Button kind="secondary">Follow up</Button>)}
       </Card>
     ),
     states: [{ label: "No action", width: 360, node: <Card title="Maple removal" body="Quote sent Tuesday." /> }],
-    props: { title: "string", body: "string", children: "anything below the text" },
+    props: { title: "string", body: "string", children: "anything below the text", footer: "actions along the bottom" },
   },
   {
     name: "Top Bar",
@@ -96,5 +123,47 @@ export default [
     controls: { title: { type: "text", value: "Sample app" } },
     render: ({ title }: { title: string }) => <TopBar title={title} />,
     props: { title: "string" },
+  },
+  {
+    name: "Stack",
+    group: "Layout",
+    about: "Lays what is put in it out one after the other, down or across, with this app's own spacing. Screens are built from stacks.",
+    controls: {
+      direction: { type: "select", options: ["column", "row"], value: "column" },
+      gap: { type: "select", options: spaces, value: "medium" },
+      padding: { type: "select", options: spaces, value: "none" },
+      align: { type: "select", options: aligns, value: "stretch" },
+      justify: { type: "select", options: justifies, value: "start" },
+      surface: { type: "select", options: surfaces, value: "none" },
+      grow: { type: "toggle", value: false },
+      fill: { type: "toggle", value: false },
+    },
+    slots: ["children"],
+    // On a board it holds what was put in it, and nothing until then. In its tile and its details it shows a sample.
+    render: (values: StackValues, _set: unknown, slots: Slots, where: Where) => (
+      <Stack {...values}>
+        {slots.children ??
+          (where === "board" ? null : (
+            <>
+              <Badge tone="good">Paid</Badge>
+              <Button kind="secondary">Follow up</Button>
+            </>
+          ))}
+      </Stack>
+    ),
+    props: { direction: "column | row", gap: "none | small | medium | large", padding: "none | small | medium | large", align: "stretch | start | center | end", justify: "start | center | end | between", surface: "none | page | card", grow: "boolean", fill: "boolean", children: "what it lays out" },
+  },
+  {
+    name: "Text",
+    group: "Layout",
+    about: "Words in one of this app's type styles.",
+    controls: { text: { type: "text", value: "Maple removal" }, variant: { type: "select", options: variants, value: "body" }, tone: { type: "select", options: textTones, value: "default" } },
+    render: ({ text, variant, tone }: { text: string; variant: (typeof variants)[number]; tone: (typeof textTones)[number] }) => (
+      <Text variant={variant} tone={tone}>
+        {text}
+      </Text>
+    ),
+    states: variants.map((variant) => ({ label: variant, node: <Text variant={variant}>Maple removal</Text> })),
+    props: { variant: "title | heading | body | small", tone: "default | muted | brand", children: "the words" },
   },
 ];

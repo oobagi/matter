@@ -6,10 +6,11 @@
  */
 import { startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { toWorld, type Camera, type Point, type Size } from "../../shared/geometry.ts";
-import { addComponent } from "./actions.ts";
+import { addComponent, addComponentInto } from "./actions.ts";
 import { closeDetails } from "./details.ts";
+import { dropUnder } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
-import { get, set } from "./store.ts";
+import { get, NO_OVERLAY, set } from "./store.ts";
 
 /** How a component goes down: in one of its states, or live with these control values. */
 export interface Look {
@@ -53,22 +54,29 @@ export function movePlacing(at: Point): void {
 
 /** Give it up: nothing goes on the board. */
 export function cancelPlacing(): void {
-  if (get().placing) set({ placing: null });
+  if (get().placing) set({ placing: null, overlay: NO_OVERLAY });
 }
 
 /**
- * Put it down with its middle at a point of the window, on `canvas`. It is
+ * Put it down with its middle at a point of the window, on `canvas`. Over a
+ * page, or over a component that takes others, it goes into that, among
+ * what is there; `free` leaves it on the board itself all the same. It is
  * selected, as anything new is. With no canvas under the point it is given
  * up. Says whether it went down.
  */
-export function dropPlacing(canvas: Element | null | undefined, at: Point): boolean {
+export function dropPlacing(canvas: Element | null | undefined, at: Point, free = false): boolean {
   const { placing, camera, runtime } = get();
   if (!placing) return false;
   const size = drawn;
-  set({ placing: null });
+  set({ placing: null, overlay: NO_OVERLAY });
   const definition = runtime.definitions.find((candidate) => candidate.id === placing.definition);
   if (!canvas || !definition) return false;
   const rect = canvas.getBoundingClientRect();
+  const drop = free ? undefined : dropUnder(toWorld(camera, { x: at.x - rect.left, y: at.y - rect.top }), new Set());
+  if (drop) {
+    addComponentInto(definition, drop.place, { state: placing.state, values: placing.values });
+    return true;
+  }
   // Put down before it has drawn, it goes by what its definition says of its size.
   const start = boardSize(definition, placing.state);
   const offered = startSize(definition, placing.state);

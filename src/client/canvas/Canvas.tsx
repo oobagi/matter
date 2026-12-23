@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Theme } from "../../shared/config.ts";
+import { rootOf } from "../../shared/tree.ts";
 import { paintOrder } from "../app/items.ts";
+import { keptTrees } from "../app/nesting.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
@@ -66,6 +68,9 @@ export function Canvas({ host }: { host: HTMLElement }) {
 
   const chosen = useMemo(() => new Set(selection), [selection]);
   const ordered = useMemo(() => paintOrder(items), [items]);
+  const held = useMemo(() => keptTrees(items), [items]);
+  // Something held that is open for use opens all of what it is in: one tree is drawn together.
+  const inUse = useMemo(() => (editing === null ? null : rootOf(items, editing)), [items, editing]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
@@ -79,7 +84,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
       <Grid />
       <div className="m-world" style={world}>
         {ordered.map((item) => (
-          <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} host={host} theme={themeOf(item)} />
+          <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
         <Arrows items={items} selection={chosen} />
       </div>

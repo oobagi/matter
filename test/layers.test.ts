@@ -232,3 +232,86 @@ describe("where a pointer lets go", () => {
     expect(dropTargetAt(rows, 99, 0.5, 0)).toBeUndefined();
   });
 });
+
+describe("pages and components that take others", () => {
+  const component = (id: string, parent?: string, slot?: string): Item => ({ id, type: "component", ...(parent ? { parent } : {}), ...(slot ? { slot } : {}), x: 900, y: 0, component: id.startsWith("stack") || id.startsWith("card") ? "stack" : "button" });
+  // A page with a note floating over it, and in it a stack of two buttons and a card. A button and a note are out on the board.
+  const page: Item = { id: "page", type: "frame", x: 0, y: 0, w: 600, h: 400, title: "Home", page: true };
+  const items: Item[] = [page, component("stack", "page"), component("one", "stack"), component("two", "stack"), component("card", "page"), note("float", 20, 20), component("free"), note("out", 900, 300)];
+  // A page, and anything named a stack or a card, takes components.
+  const takes = (item: Item) => (item.type === "frame" && item.page === true) || (item.type === "component" && item.component === "stack");
+  const seen = (id: string) => ({ stack: { x: 0, y: 0, w: 600, h: 60 }, one: { x: 0, y: 0, w: 80, h: 40 }, two: { x: 90, y: 0, w: 80, h: 40 }, card: { x: 0, y: 70, w: 600, h: 100 }, free: { w: 80, h: 40 } })[id];
+  const tree = () => layerTree(items, seen, takes);
+  const order = (list: readonly Item[], parent: string) => list.filter((item) => item.type === "component" && item.parent === parent).map((item) => item.id);
+
+  it("list what is held by name under what holds it, in its own order, below what floats there", () => {
+    // On the board itself the later in the file is the further forward, so the note comes before the button.
+    expect(ids(tree())).toEqual(["out", "free", ["page", ["float", ["stack", ["one", "two"]], "card"]]]);
+    const rows = layerRows(tree());
+    expect(rows.find((row) => row.item.id === "two")).toMatchObject({ parent: "stack", depth: 2 });
+    expect(rows.filter((row) => row.takes).map((row) => row.item.id)).toEqual(["page", "stack", "card"]);
+  });
+
+  it("hold a thing by name even when it is drawn somewhere else", () => {
+    const elsewhere = (id: string) => (id === "one" ? { x: 5000, y: 5000, w: 80, h: 40 } : seen(id));
+    expect(layerRows(layerTree(items, elsewhere, takes)).find((row) => row.item.id === "one")?.parent).toBe("stack");
+  });
+
+  it("take a component dropped on them last, and one dropped above another before it", () => {
+    const last = dropLayers(items, new Set(["free"]), { parent: "stack", before: null }, seen, takes);
+    expect(order(last, "stack")).toEqual(["one", "two", "free"]);
+    expect(last.find((item) => item.id === "free")).not.toHaveProperty("w");
+    const first = dropLayers(items, new Set(["free"]), { parent: "stack", before: "one" }, seen, takes);
+    expect(order(first, "stack")).toEqual(["free", "one", "two"]);
+    // Above the note that floats over the page is above everything in the page.
+    expect(order(dropLayers(items, new Set(["free"]), { parent: "page", before: "float" }, seen, takes), "page")).toEqual(["free", "stack", "card"]);
+  });
+
+  it("move a component among the others, and bring along what it holds", () => {
+    const moved = dropLayers(items, new Set(["card"]), { parent: "page", before: "stack" }, seen, takes);
+    expect(order(moved, "page")).toEqual(["card", "stack"]);
+    const nested = dropLayers(items, new Set(["stack"]), { parent: "card", before: null }, seen, takes);
+    expect(order(nested, "card")).toEqual(["stack"]);
+    expect(order(nested, "stack")).toEqual(["one", "two"]);
+    // What it holds comes right after it in the file.
+    expect(nested.map((item) => item.id).join()).toContain("stack,one,two");
+  });
+
+  it("keep the slot of the one a thing is dropped beside", () => {
+    const withFooter = items.map((item) => (item.id === "two" ? { ...item, slot: "footer" } : item)) as Item[];
+    const dropped = dropLayers(withFooter, new Set(["free"]), { parent: "stack", before: "two" }, seen, takes);
+    expect(dropped.find((item) => item.id === "free")).toMatchObject({ parent: "stack", slot: "footer" });
+    expect(dropLayers(withFooter, new Set(["free"]), { parent: "stack", before: "one" }, seen, takes).find((item) => item.id === "free")).not.toHaveProperty("slot");
+  });
+
+  it("let a component out onto the board, where it was drawn or beside the page", () => {
+    const out = dropLayers(items, new Set(["two"]), { parent: null, before: null }, seen, takes);
+    const two = out.find((item) => item.id === "two");
+    expect(two).not.toHaveProperty("parent");
+    // Clear of the page it came from.
+    expect((two as BoxItem).x).toBeGreaterThanOrEqual(600);
+    expect(order(out, "stack")).toEqual(["one"]);
+  });
+
+  it("refuse what cannot be", () => {
+    // A note is not put into a component, and nothing but components goes in by name.
+    expect(canDropLayers(items, new Set(["out"]), { parent: "stack", before: null }, seen, takes)).toBe(false);
+    expect(canDropLayers(items, new Set(["free", "out"]), { parent: "page", before: null }, seen, takes)).toBe(false);
+    // A note does float over a page, as over any frame.
+    expect(canDropLayers(items, new Set(["out"]), { parent: "page", before: null }, seen, takes)).toBe(true);
+    // Nothing goes into itself, into what it holds, or into a component that takes nothing.
+    expect(canDropLayers(items, new Set(["stack"]), { parent: "stack", before: null }, seen, takes)).toBe(false);
+    expect(canDropLayers(items, new Set(["page"]), { parent: "stack", before: null }, seen, takes)).toBe(false);
+    expect(canDropLayers(items, new Set(["free"]), { parent: "one", before: null }, seen, takes)).toBe(false);
+    expect(dropLayers(items, new Set(["free"]), { parent: "one", before: null }, seen, takes)).toBe(items);
+  });
+
+  it("are gone into over the middle of their row, after the last thing in them", () => {
+    const rows = layerRows(tree());
+    const at = (id: string) => rows.findIndex((row) => row.item.id === id);
+    expect(dropTargetAt(rows, at("stack"), 0.5, 2)).toMatchObject({ drop: { parent: "stack", before: null }, edge: "into" });
+    expect(dropTargetAt(rows, at("card"), 0.5, 2)).toMatchObject({ drop: { parent: "card", before: null }, edge: "into" });
+    // A button takes nothing, so its middle is only above or below it.
+    expect(dropTargetAt(rows, at("one"), 0.4, 3)).toMatchObject({ drop: { parent: "stack", before: "one" }, edge: "above" });
+  });
+});

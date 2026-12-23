@@ -1,17 +1,19 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Image as ImageIcon, TriangleAlert } from "lucide-react";
 import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type TextItem } from "../../shared/board.ts";
-import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
+import type { InstanceStatus, MatterRuntime, TreeCallbacks } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { startSize } from "../../shared/definitions.ts";
+import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from "../app/sizing.ts";
-import { get, reportSize, useStore } from "../app/store.ts";
+import { get, reportProblem, reportSize, useStore, type State } from "../app/store.ts";
 import { Button } from "../ui/index.ts";
+import { useHeldPlaces } from "./held.ts";
 
 interface ViewProps<T> {
   item: T;
@@ -130,7 +132,7 @@ function ImageView({ item, selected }: ViewProps<ImageItem>) {
 }
 
 /** The text box a section's or frame's name is typed in. It starts from the name each time it opens. */
-function TitleEditor({ id, title }: { id: string; title: string }) {
+function TitleEditor({ id, title, own }: { id: string; title: string; own: boolean }) {
   const [draft, setDraft] = useState(title);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -143,7 +145,7 @@ function TitleEditor({ id, title }: { id: string; title: string }) {
     stopEditing();
   };
   return (
-    <div className="m-title">
+    <div className={own ? "m-ui m-title" : "m-title"}>
       <input
         ref={box}
         value={draft}
@@ -160,14 +162,103 @@ function TitleEditor({ id, title }: { id: string; title: string }) {
   );
 }
 
-/** A section's or frame's name: a label to grab it by, and a text box while it is being renamed. */
-function Title({ id, title, editing }: { id: string; title: string; editing: boolean }) {
-  if (editing) return <TitleEditor id={id} title={title} />;
+/**
+ * A section's or frame's name: a label to grab it by, and a text box while it is being renamed.
+ * With `own` it starts from Matter's look by itself, for a page, whose frame does not.
+ */
+function Title({ id, title, editing, own = false }: { id: string; title: string; editing: boolean; own?: boolean }) {
+  if (editing) return <TitleEditor id={id} title={title} own={own} />;
   return (
-    <div className="m-title" data-part="label">
+    <div className={own ? "m-ui m-title" : "m-title"} data-part="label">
       {title}
     </div>
   );
+}
+
+/** What a held component asks of the board: a control written back, and whether it could be drawn. */
+const HELD: TreeCallbacks = {
+  onChange: (id, values) => patchItems([id], (other) => (other.type === "component" ? { ...other, values: { ...other.values, ...values } } : other), `values:${id}`),
+  onStatus: (id, status) => reportProblem(id, status.kind === "ok" ? undefined : status.message),
+};
+
+/** The ids of everything in a tree of held components. */
+function idsIn(held: Record<string, TreeNode[]> | undefined): string[] {
+  const ids: string[] = [];
+  const visit = (nodes: readonly TreeNode[]) => {
+    for (const node of nodes) {
+      ids.push(node.id);
+      for (const list of Object.values(node.slots ?? {})) visit(list);
+    }
+  };
+  for (const list of Object.values(held ?? {})) visit(list);
+  return ids;
+}
+
+/** Why the first of these that could not be drawn could not be. */
+function useHeldProblem(held: Record<string, TreeNode[]> | undefined): string | undefined {
+  const ids = useMemo(() => idsIn(held), [held]);
+  return useStore((state: State) => {
+    for (const id of ids) if (state.problems[id] !== undefined) return state.problems[id];
+    return undefined;
+  });
+}
+
+interface Drawn<P> {
+  update(props: P): void;
+  unmount(): void;
+}
+
+/**
+ * An element in the page itself for the project's React to draw into, where
+ * the project's CSS applies. A <slot> of the same name shows it on the
+ * canvas. It answers the pointer and the keyboard only while it is in use;
+ * otherwise it is `inert`, so a press lands on the item behind it, nothing
+ * in it lights up under the pointer, and Tab passes it by.
+ */
+function useLive<P extends { theme?: Theme }>(host: HTMLElement, slot: string, style: string, props: P, inUse: boolean, start: (runtime: MatterRuntime, element: HTMLElement, props: P) => Drawn<P>): RefObject<HTMLDivElement | undefined> {
+  const handle = useRef<Drawn<P>>(undefined);
+  const instance = useRef<HTMLDivElement>(undefined);
+  const now = useRef({ props, inUse, start });
+  useLayoutEffect(() => {
+    now.current = { props, inUse, start };
+  });
+
+  useEffect(() => {
+    const element = document.createElement("div");
+    element.slot = slot;
+    element.style.cssText = style;
+    // The theme's class goes on the element around the component, in the page, where the project's CSS can see it.
+    element.className = now.current.props.theme?.class ?? "";
+    element.inert = !now.current.inUse;
+    instance.current = element;
+    host.append(element);
+    const stopWaiting = whenRuntime(() => {
+      const runtime = getRuntime();
+      if (runtime) handle.current = now.current.start(runtime, element, now.current.props);
+    });
+    return () => {
+      stopWaiting();
+      handle.current?.unmount();
+      handle.current = undefined;
+      instance.current = undefined;
+      element.remove();
+    };
+  }, [host, slot, style]);
+
+  useEffect(() => {
+    const element = instance.current;
+    if (!element) return;
+    // Whatever in it had the keyboard gives it back, so the board's own shortcuts work again.
+    if (!inUse && document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) document.activeElement.blur();
+    element.inert = !inUse;
+  }, [inUse]);
+
+  useEffect(() => {
+    handle.current?.update(props);
+    if (instance.current) instance.current.className = props.theme?.class ?? "";
+  }, [props]);
+
+  return instance;
 }
 
 const EDGES = ["n", "e", "s", "w"] as const;
@@ -181,6 +272,46 @@ function SectionView({ item, selected, editing }: ViewProps<SectionItem>) {
     <div className="m-ui m-item m-section" data-item={item.id} data-color={item.color} data-selected={selected} style={place(item, { width: item.w, height: item.h })}>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} />
+    </div>
+  );
+}
+
+/**
+ * The project's side of a page fills the frame, and lays out like the app's
+ * own root: what is in it runs down the page. It is a world of its own for
+ * `position: fixed`, and its words cannot be selected.
+ */
+const PAGE_STYLE = "display:block;box-sizing:border-box;position:relative;transform:translate(0);width:100%;height:100%;-webkit-user-select:none;user-select:none";
+
+/**
+ * A frame that is a page. The components put in it are drawn by the
+ * project's React as one tree, in the order they are in, and the project's
+ * own components lay them out. Nothing of Matter's styles what is inside, so
+ * the frame itself does not start from Matter's own look: only its name does.
+ */
+function PageView({ item, selected, editing, using, host, theme, held }: ViewProps<FrameItem> & { using: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
+  const inUse = useStore((state) => state.tool === "interact") || using;
+  const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
+  const slot = `matter-${item.id}`;
+  const props = useMemo(() => ({ nodes: Object.values(held ?? {}).flat(), ...(theme ? { theme } : {}) }), [held, theme]);
+  const instance = useLive(host, slot, PAGE_STYLE, props, inUse, (runtime, element, first) => runtime.mountTree(element, first, HELD));
+  useHeldPlaces(item.id, held !== undefined, ref, instance);
+  const problem = useHeldProblem(held) ?? (held ? runtimeError : undefined);
+  return (
+    <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-open={using} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
+      <div className="m-live" data-part="live">
+        <slot name={slot} />
+        {problem && (
+          <div className="m-ui m-problem" data-part="label">
+            <TriangleAlert size={14} strokeWidth={1.75} aria-hidden="true" />
+            {problem}
+          </div>
+        )}
+      </div>
+      <Edges />
+      <Title id={item.id} title={item.title} editing={editing} own />
     </div>
   );
 }
@@ -212,62 +343,27 @@ const INSTANCE_STYLE = `${INSTANCE_LAYOUT};width:100%;height:100%;-webkit-user-s
  * opened it. Otherwise it is `inert`, so a press lands on the item behind
  * it, nothing in it lights up under the pointer, and Tab passes it by.
  */
-function ComponentView({ item, selected, editing, host, theme }: ViewProps<ComponentItem> & { host: HTMLElement; theme: Theme | undefined }) {
+function ComponentView({ item, selected, using, host, theme, held }: ViewProps<ComponentItem> & { using: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
   const ref = useMeasured(item.id);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
-  const handle = useRef<InstanceHandle>(undefined);
-  const instance = useRef<HTMLDivElement>(undefined);
-  const inUse = useStore((state) => state.tool === "interact") || editing;
-  const inUseNow = useRef(inUse);
-  useLayoutEffect(() => {
-    inUseNow.current = inUse;
-  }, [inUse]);
+  const inUse = useStore((state) => state.tool === "interact") || using;
   const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
-  const props = useMemo(() => ({ component: item.component, where: "board" as const, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}) }), [item.component, item.state, item.values, theme]);
-  const latest = useRef(props);
-  useLayoutEffect(() => {
-    latest.current = props;
-  }, [props]);
-
-  useEffect(() => {
-    const element = document.createElement("div");
-    element.slot = slot;
-    element.style.cssText = INSTANCE_STYLE;
-    // The theme's class goes on the element around the component, in the page, where the project's CSS can see it.
-    element.className = latest.current.theme?.class ?? "";
-    element.inert = !inUseNow.current;
-    instance.current = element;
-    host.append(element);
-    const id = item.id;
-    const stopWaiting = whenRuntime(() => {
-      handle.current = getRuntime()?.mount(element, latest.current, {
-        onChange: (patch) => patchItems([id], (other) => (other.type === "component" ? { ...other, values: { ...other.values, ...patch } } : other), `values:${id}`),
-        onStatus: setStatus,
-      });
-    });
-    return () => {
-      stopWaiting();
-      handle.current?.unmount();
-      handle.current = undefined;
-      instance.current = undefined;
-      element.remove();
-    };
-  }, [host, item.id, slot]);
-
-  useEffect(() => {
-    const element = instance.current;
-    if (!element) return;
-    // Whatever in it had the keyboard gives it back, so the board's own shortcuts work again.
-    if (!inUse && document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) document.activeElement.blur();
-    element.inert = !inUse;
-  }, [inUse]);
-
-  useEffect(() => {
-    handle.current?.update(props);
-    if (instance.current) instance.current.className = props.theme?.class ?? "";
-  }, [props]);
+  const props = useMemo(
+    () => ({ component: item.component, where: "board" as const, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(theme ? { theme } : {}), ...(held ? { slots: held } : {}) }),
+    [item.component, item.state, item.values, theme, held],
+  );
+  const id = item.id;
+  const instance = useLive(host, slot, INSTANCE_STYLE, props, inUse, (runtime, element, first) =>
+    runtime.mount(element, first, {
+      onChange: (patch) => patchItems([id], (other) => (other.type === "component" ? { ...other, values: { ...other.values, ...patch } } : other), `values:${id}`),
+      onStatus: setStatus,
+      held: HELD,
+    }),
+  );
+  useHeldPlaces(item.id, held !== undefined, ref, instance);
+  const heldProblem = useHeldProblem(held);
 
   // One with a side nobody has sized is looked at once it has drawn. A side it takes the room on gets the size its definition asks for; a side it has a size of its own on is left to fit it.
   const noWidth = item.w === undefined;
@@ -302,11 +398,11 @@ function ComponentView({ item, selected, editing, host, theme }: ViewProps<Compo
     drew.observe(element, { childList: true, subtree: true });
     const frameId = requestAnimationFrame(look);
     return stop;
-  }, [noWidth, noHeight, item.id, item.component, item.state, ref]);
+  }, [noWidth, noHeight, item.id, item.component, item.state, ref, instance]);
 
-  const problem = status.kind === "ok" ? (name === undefined ? runtimeError : undefined) : status.message;
+  const problem = status.kind === "ok" ? (name === undefined ? runtimeError : heldProblem) : status.message;
   return (
-    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-open={editing} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
+    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-open={using} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
       <div className="m-ui m-component-label" data-part="label">
         {name ?? item.component}
         {item.state ? ` · ${item.state}` : ""}
@@ -328,13 +424,17 @@ interface ItemViewProps {
   item: BoxItem;
   selected: boolean;
   editing: boolean;
+  /** True while it, or something it holds, is open for use. */
+  using: boolean;
   host: HTMLElement;
   /** The theme it is shown in, when the project has themes. */
   theme: Theme | undefined;
+  /** What it holds, when it holds anything: the components the project's React draws inside it. */
+  held: Record<string, TreeNode[]> | undefined;
 }
 
-/** One item on the canvas. It draws again only when the item itself changes. */
-export const ItemView = memo(function ItemView({ item, selected, editing, host, theme }: ItemViewProps) {
+/** One item on the canvas. It draws again only when the item itself changes, or what it holds does. */
+export const ItemView = memo(function ItemView({ item, selected, editing, using, host, theme, held }: ItemViewProps) {
   switch (item.type) {
     case "note":
       return <NoteView item={item} selected={selected} editing={editing} />;
@@ -345,8 +445,9 @@ export const ItemView = memo(function ItemView({ item, selected, editing, host, 
     case "section":
       return <SectionView item={item} selected={selected} editing={editing} />;
     case "frame":
+      if (item.page) return <PageView item={item} selected={selected} editing={editing} using={using} host={host} theme={theme} held={held} />;
       return <FrameView item={item} selected={selected} editing={editing} theme={theme} />;
     case "component":
-      return <ComponentView item={item} selected={selected} editing={editing} host={host} theme={theme} />;
+      return <ComponentView item={item} selected={selected} editing={editing} using={using} host={host} theme={theme} held={held} />;
   }
 });
