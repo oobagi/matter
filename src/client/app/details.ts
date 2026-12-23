@@ -43,10 +43,6 @@ export function exampleSpan(width: number | undefined, room = FOUR_COLUMNS): 1 |
   return columns === 4 && width <= 2 * column + GAP - 2 * INSET + 0.5 ? 2 : "row";
 }
 
-function themeKey(): string {
-  return `matter:${get().info?.project ?? ""}:details-theme`;
-}
-
 /** Open a component's details over the board. It is a new step for the Back button. */
 export function openDetails(id: string): void {
   if (id === get().details) return;
@@ -76,21 +72,3 @@ export function followAddress(): () => void {
   return () => window.removeEventListener("popstate", read);
 }
 
-/** The theme details were last shown in. Read once the project is known. */
-export function recallDetailsTheme(): void {
-  try {
-    set({ detailsTheme: localStorage.getItem(themeKey()) });
-  } catch {
-    // A private window may refuse storage. The details follow the board's theme.
-  }
-}
-
-/** Show details in a theme. It is their own, so looking at a component in another theme never changes a board. */
-export function setDetailsTheme(name: string): void {
-  set({ detailsTheme: name });
-  try {
-    localStorage.setItem(themeKey(), name);
-  } catch {
-    // A private window may refuse storage. The theme still changes.
-  }
-}

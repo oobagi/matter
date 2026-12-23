@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { componentIn, detailsHref, exampleSpan } from "../src/client/app/details.ts";
 import { placedAt } from "../src/client/app/place.ts";
-import { currentBoardTheme, detailsTheme, viewTheme } from "../src/client/app/themes.ts";
+import { currentBoardTheme } from "../src/client/app/themes.ts";
 
 describe("componentIn", () => {
   it("reads the component an address asks for", () => {
@@ -99,7 +99,7 @@ describe("placedAt", () => {
   });
 });
 
-describe("themes of the board and of details", () => {
+describe("the one theme of the board and of details", () => {
   const light = { name: "Light", class: "" };
   const dark = { name: "Dark", class: "dark" };
   const info = { project: "app", components: true, dir: "matter/boards", themes: [light, dark], tokens: [] };
@@ -109,23 +109,12 @@ describe("themes of the board and of details", () => {
     expect(currentBoardTheme({ info, theme: null })).toEqual(light);
   });
 
-  it("shows details in the theme last picked there", () => {
-    expect(detailsTheme({ info, theme: null, detailsTheme: "Dark" })).toEqual(dark);
-    expect(detailsTheme({ info, theme: "Dark", detailsTheme: "Light" })).toEqual(light);
-  });
-
-  it("shows details in the board's theme until one is picked", () => {
-    expect(detailsTheme({ info, theme: "Dark", detailsTheme: null })).toEqual(dark);
-    expect(detailsTheme({ info, theme: null, detailsTheme: "Sepia" })).toEqual(light);
-  });
-
-  it("takes the theme of what is in use", () => {
-    expect(viewTheme({ info, theme: "Dark", details: null, detailsTheme: "Light" })).toEqual(dark);
-    expect(viewTheme({ info, theme: "Dark", details: "button", detailsTheme: "Light" })).toEqual(light);
+  it("takes a name no theme has as none", () => {
+    expect(currentBoardTheme({ info, theme: "Sepia" })).toEqual(light);
   });
 
   it("is nothing in a project with no themes", () => {
-    expect(viewTheme({ info: { ...info, themes: [] }, theme: null, details: "button", detailsTheme: "Dark" })).toBeUndefined();
-    expect(viewTheme({ info: null, theme: null, details: null, detailsTheme: null })).toBeUndefined();
+    expect(currentBoardTheme({ info: { ...info, themes: [] }, theme: "Dark" })).toBeUndefined();
+    expect(currentBoardTheme({ info: null, theme: null })).toBeUndefined();
   });
 });

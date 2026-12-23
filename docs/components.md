@@ -483,7 +483,7 @@ While the details are open:
 - the board under them still moves. Scroll or pinch over it, drag it, hold Space and drag, or use the hand tool and the zoom buttons, and the details stay open where they are. Scrolling over the details scrolls the details;
 - nothing on the board can be changed until they are closed. A click on the board closes them and does nothing else, the way a click beside a menu closes the menu. So do the cross, Escape, and picking a tool that draws;
 - a click on another tile shows that component, and the search still narrows the tiles;
-- the theme button in the details changes the details and nothing else. They follow the board's theme until you change it there, and your choice is kept in the browser, so looking at a component in dark never changes a board.
+- the details are in the board's theme. The theme button in the bottom right corner still works, and the details change with the board at once.
 
 **Place** at the top picks up the live component with its controls as you have set them, or the first state of a component that has no `render`. The same button under a state picks up that state. The details close and the component follows the pointer, drawn at the size it will have on the board. Click on the board and it goes down there, selected and ready to move. Escape cancels, and Enter puts it down where it is.
 

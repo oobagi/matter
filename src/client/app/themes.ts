@@ -11,19 +11,9 @@ export function boardTheme(themes: readonly Theme[], name: string | null | undef
   return themes.find((theme) => theme.name === name) ?? themes[0];
 }
 
-/** The theme of the board that is open. */
+/** The theme of the board that is open. All of Matter is shown in it: the board, the tiles and a component's details. */
 export function currentBoardTheme(state: Pick<State, "info" | "theme">): Theme | undefined {
   return boardTheme(state.info?.themes ?? [], state.theme);
-}
-
-/** The theme a component's details are shown in: the one last picked there, or else the board's. */
-export function detailsTheme(state: Pick<State, "info" | "theme" | "detailsTheme">): Theme | undefined {
-  return state.info?.themes.find((theme) => theme.name === state.detailsTheme) ?? currentBoardTheme(state);
-}
-
-/** The theme of what is in use: the details' while they are open, or else the board's. */
-export function viewTheme(state: Pick<State, "info" | "theme" | "details" | "detailsTheme">): Theme | undefined {
-  return state.details === null ? currentBoardTheme(state) : detailsTheme(state);
 }
 
 /**

@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
 import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
-import { followAddress, recallDetailsTheme } from "./app/details.ts";
+import { followAddress } from "./app/details.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
 import { recallSidebar } from "./app/sidebar.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, toast, useStore } from "./app/store.ts";
-import { currentBoardTheme, viewTheme } from "./app/themes.ts";
+import { currentBoardTheme } from "./app/themes.ts";
 import { loadTokens } from "./app/tokens.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { Placing } from "./canvas/Placing.tsx";
@@ -20,7 +20,6 @@ import { LayerContext } from "./ui/index.ts";
 async function start(): Promise<void> {
   const info = await api.info();
   set({ info });
-  recallDetailsTheme();
   recallSidebar();
   try {
     const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
@@ -42,14 +41,12 @@ async function start(): Promise<void> {
  * What Matter takes from the page itself, and gives back to it. A frame and a
  * component's tile are drawn on the page's own background, which the
  * project's stylesheet sets on <body>, in the board's theme. And whatever a
- * component opens on <body> wears the theme of what is in use: the board's,
- * or that of a component's details while they are open.
+ * component opens on <body> wears that theme too.
  */
 function usePage(host: HTMLElement): void {
   const status = useStore((state) => state.runtime.status);
-  const board = useStore(currentBoardTheme);
-  const theme = useStore(viewTheme);
-  const page = useStore((state) => state.pageColors[board?.name ?? NO_THEME]);
+  const theme = useStore(currentBoardTheme);
+  const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   useEffect(() => watchPage(), []);
   useEffect(() => {
     // The stylesheet arrives with the components, so it is read once they have loaded.

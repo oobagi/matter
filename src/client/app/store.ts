@@ -115,8 +115,6 @@ export interface State {
   problems: Readonly<Record<string, string>>;
   /** The id of the component whose details are open over the board, or null when none are. */
   details: string | null;
-  /** The name of the theme details were last shown in, or null to follow the board's. It is their own, so looking at a component in another theme never changes a board. */
-  detailsTheme: string | null;
 }
 
 export interface Overlay {
@@ -176,7 +174,6 @@ let state: State = {
   tokens: { files: [], edits: {}, saving: false },
   problems: {},
   details: null,
-  detailsTheme: null,
 };
 
 const listeners = new Set<() => void>();

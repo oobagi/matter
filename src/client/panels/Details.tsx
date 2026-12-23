@@ -5,7 +5,7 @@ import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
-import { closeDetails, exampleSpan, setDetailsTheme } from "../app/details.ts";
+import { closeDetails, exampleSpan } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME, usePaint } from "../app/page-theme.ts";
 import { startPlacing, type Look } from "../app/place.ts";
@@ -14,10 +14,9 @@ import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { PANEL_REACH } from "../app/sidebar.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
-import { detailsTheme } from "../app/themes.ts";
+import { currentBoardTheme } from "../app/themes.ts";
 import { Button, EmptyState, IconButton, Property, Scroll, usePresence } from "../ui/index.ts";
 import { ControlField } from "./RightPanel.tsx";
-import { ThemeButton } from "./ThemeButton.tsx";
 
 interface ExampleProps {
   host: HTMLElement;
@@ -207,13 +206,11 @@ function States({ definition, ...shared }: StatesProps) {
   );
 }
 
-/** The component's name, the theme it is shown in, the button that picks it up for the board, and the one that closes its details. */
+/** The component's name, the button that picks it up for the board, and the one that closes its details. */
 function Header({ name, onPlace }: { name: string | undefined; onPlace?: (event: MouseEvent) => void }) {
-  const theme = useStore(detailsTheme);
   return (
     <header className="m-details-header">
       <h1 className="m-panel-title">{name}</h1>
-      {onPlace && <ThemeButton theme={theme} onPick={setDetailsTheme} tooltipSide="bottom" align="end" />}
       {onPlace && (
         <Button variant="primary" onClick={onPlace}>
           Place
@@ -291,7 +288,7 @@ function useDrawn(examples: number): [drawn: boolean, onDrawn: () => void] {
  * with nothing live goes down the way its tile shows it.
  */
 function Page({ definition, host, page, onReady }: PageProps) {
-  const theme = useStore(detailsTheme);
+  const theme = useStore(currentBoardTheme);
   // Only what was changed here is kept, so a default that changes in the definition still comes through.
   const [own, setOwn] = useState<Record<string, unknown>>({});
   const values = useMemo(() => controlValues(definition.controls, own), [definition.controls, own]);
@@ -360,8 +357,8 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
   const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
   const selected = useStore((state) => state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
-  const theme = useStore(detailsTheme);
-  // An example sits on the page's background in the theme the details are in, whatever the board's is.
+  const theme = useStore(currentBoardTheme);
+  // An example sits on the page's background in the board's theme, as a tile does.
   const pageColor = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
