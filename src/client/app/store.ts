@@ -75,12 +75,16 @@ export interface State {
   /** The component being placed, or null when none is. */
   placing: Placing | null;
   spaceHeld: boolean;
+  /** The pointer is over the board, and not over a panel or the toolbar. */
+  overBoard: boolean;
   /** The list of shortcuts is open. */
   help: boolean;
   /** What a drag in progress draws over the canvas. */
   overlay: Overlay;
   /** The page's background color in each theme, by the theme's name. */
   pageColors: Readonly<Record<string, string>>;
+  /** Whether the page is dark in each theme, by the theme's name. */
+  pageDark: Readonly<Record<string, boolean>>;
   /** Goes up when the page's stylesheets change, so a color read from them is read again. */
   styles: number;
   tokens: TokensState;
@@ -128,9 +132,11 @@ let state: State = {
   measured: 0,
   placing: null,
   spaceHeld: false,
+  overBoard: false,
   help: false,
   overlay: NO_OVERLAY,
   pageColors: {},
+  pageDark: {},
   styles: 0,
   tokens: { open: false, files: [], edits: {}, saving: false },
   details: null,

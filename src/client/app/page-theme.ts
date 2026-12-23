@@ -5,9 +5,11 @@
  * page's background in each theme, and the things a component opens on
  * <body>, outside every themed element.
  */
+import { parseRgb, type Rgba } from "../../shared/color.ts";
 import type { Theme } from "../../shared/config.ts";
 import { pageDeclared, type PageDeclared } from "./page-style.ts";
 import { get, set } from "./store.ts";
+import { readsDark } from "./themes.ts";
 
 /** The key the page's color is kept under when it wears no theme at all. */
 export const NO_THEME = "";
@@ -49,6 +51,21 @@ function pageColor(theme: Theme | undefined, declared: PageDeclared): string {
   return /^rgba\(.*,\s*0\)$|^transparent$/.test(color) ? "#fff" : color;
 }
 
+let ink: CanvasRenderingContext2D | null | undefined;
+
+/** A color as the browser paints it. One written in another color space is painted once and read back. */
+function painted(color: string): Pick<Rgba, "r" | "g" | "b"> | undefined {
+  const read = parseRgb(color);
+  if (read) return read;
+  ink ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!ink) return undefined;
+  ink.fillStyle = "#fff";
+  ink.fillStyle = color;
+  ink.fillRect(0, 0, 1, 1);
+  const [r = 255, g = 255, b = 255] = ink.getImageData(0, 0, 1, 1).data;
+  return { r, g, b };
+}
+
 /** Read the page's stylesheets again. Called when they load and whenever they change. */
 export function refreshPage(): void {
   const themes = get().info?.themes ?? [];
@@ -62,7 +79,12 @@ export function refreshPage(): void {
   if (sheet.textContent !== rules) sheet.textContent = rules;
   const pageColors: Record<string, string> = { [NO_THEME]: pageColor(undefined, declared) };
   for (const theme of themes) pageColors[theme.name] = pageColor(theme, declared);
-  set({ pageColors, styles: get().styles + 1 });
+  const pageDark: Record<string, boolean> = {};
+  for (const [name, color] of Object.entries(pageColors)) {
+    const shown = painted(color);
+    pageDark[name] = shown !== undefined && readsDark(shown);
+  }
+  set({ pageColors, pageDark, styles: get().styles + 1 });
 }
 
 const NOT_PORTALS = new Set(["SCRIPT", "STYLE", "LINK", "TEMPLATE", "NOSCRIPT", "MATTER-ROOT"]);

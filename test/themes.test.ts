@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardTheme, themeFinder } from "../src/client/app/themes.ts";
+import { boardTheme, otherTheme, readsDark, themeFinder } from "../src/client/app/themes.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 import { readThemes } from "../src/shared/config.ts";
 
@@ -15,6 +15,30 @@ describe("boardTheme", () => {
     expect(boardTheme(themes, undefined)).toBe(light);
     expect(boardTheme(themes, "Gone")).toBe(light);
     expect(boardTheme([], "Dark")).toBeUndefined();
+  });
+});
+
+describe("otherTheme", () => {
+  it("is the one a press goes to when there are two", () => {
+    expect(otherTheme(themes, light)).toBe(dark);
+    expect(otherTheme(themes, dark)).toBe(light);
+  });
+
+  it("is none with one theme, or with more than two", () => {
+    const sepia = { name: "Sepia", class: "sepia" };
+    expect(otherTheme([light], light)).toBeUndefined();
+    expect(otherTheme([light, dark, sepia], light)).toBeUndefined();
+    expect(otherTheme([], undefined)).toBeUndefined();
+  });
+});
+
+describe("readsDark", () => {
+  it("tells a dark page from a light one", () => {
+    expect(readsDark({ r: 255, g: 255, b: 255 })).toBe(false);
+    expect(readsDark({ r: 244, g: 243, b: 238 })).toBe(false);
+    expect(readsDark({ r: 0, g: 0, b: 0 })).toBe(true);
+    expect(readsDark({ r: 23, g: 26, b: 33 })).toBe(true);
+    expect(readsDark({ r: 20, g: 40, b: 90 })).toBe(true);
   });
 });
 

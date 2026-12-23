@@ -14,6 +14,7 @@ import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, 
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { addArrow, addImages, createAt, select, startEditing, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
+import { closeDetails } from "../app/details.ts";
 import { arrowPath, boundsOf, boxFinder, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
@@ -32,6 +33,8 @@ const ATTACHES: ReadonlySet<Item["type"]> = new Set(["note", "text", "image", "c
 
 type Gesture =
   | { kind: "pan"; start: Point; cameraX: number; cameraY: number }
+  /** On the board under a component's details: a drag moves the view, and a press that goes nowhere closes them. */
+  | { kind: "look"; start: Point; cameraX: number; cameraY: number; moved: boolean }
   | { kind: "move"; start: Point; origin: Item[]; ids: Set<string>; moved: boolean; pressed: string; narrowOnClick: boolean; bounds: Rect | undefined; others: Rect[] }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
   | { kind: "marquee"; start: Point; base: string[] }
@@ -51,6 +54,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
   let gesture: Gesture | undefined;
   /** Escape was pressed: the drag goes on until the button is let go, and then nothing is changed. */
   let givenUp = false;
+  /** When and where a press on the board last closed a component's details. */
+  let closed = { at: -Infinity, x: 0, y: 0 };
+  /** True for the second press of a double press whose first one closed a component's details. Closing them is all the two do. */
+  const closedBy = (event: { clientX: number; clientY: number }) => performance.now() - closed.at < 500 && Math.hypot(event.clientX - closed.x, event.clientY - closed.y) < 5;
 
   const screenPoint = (event: { clientX: number; clientY: number }): Point => {
     const rect = canvas.getBoundingClientRect();
@@ -145,6 +152,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
     if (event.button !== 0) return;
+    if (closedBy(event)) return event.preventDefault();
+    if (state.details !== null) {
+      // Under a component's details the board is looked at, not changed. A drag moves the view, as it does under Interact, and a press that goes nowhere closes them, as one beside a menu does.
+      return begin(event, { kind: "look", start: point, cameraX: state.camera.x, cameraY: state.camera.y, moved: false });
+    }
     if (state.placing) {
       // The component riding the pointer goes down where the press is.
       event.preventDefault();
@@ -223,6 +235,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
     switch (gesture.kind) {
       case "pan":
         set({ camera: { ...state.camera, x: gesture.cameraX + point.x - gesture.start.x, y: gesture.cameraY + point.y - gesture.start.y } });
+        break;
+      case "look":
+        if (!gesture.moved) {
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          gesture.moved = true;
+        }
+        set({ overlay: { ...NO_OVERLAY, panning: true }, camera: { ...state.camera, x: gesture.cameraX + point.x - gesture.start.x, y: gesture.cameraY + point.y - gesture.start.y } });
         break;
       case "move": {
         let dx = world.x - gesture.start.x;
@@ -313,6 +332,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "pan":
         rememberCamera();
         break;
+      case "look":
+        if (done.moved) rememberCamera();
+        else if (!dropped) {
+          closed = { at: performance.now(), x: event.clientX, y: event.clientY };
+          closeDetails();
+        }
+        break;
       case "move":
         if (done.moved) endGesture();
         else if (done.narrowOnClick && !dropped) select([done.pressed]);
@@ -348,6 +374,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
   const onPointerCancel = (event: PointerEvent) => finish(event, true);
 
+  /** Whether the pointer is over the board is kept, so a key can go by it: Space moves the board only from there. */
+  const onPointerEnter = () => set({ overBoard: true });
+  const onPointerLeave = () => set({ overBoard: false });
+
   /** A component being placed follows the pointer wherever it goes in the window, over the panels too. */
   const onWindowPointerMove = (event: PointerEvent) => {
     if (get().placing) movePlacing({ x: event.clientX, y: event.clientY });
@@ -364,7 +394,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       else cancelPlacing();
       return;
     }
-    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan") return;
+    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look") return;
     event.stopPropagation();
     event.preventDefault();
     givenUp = true;
@@ -376,6 +406,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const onDoubleClick = (event: MouseEvent) => {
     const state = get();
     if (state.tool !== "select") return;
+    if (closedBy(event)) return;
     const target = hitAt(event.clientX, event.clientY);
     const item = state.items.find((candidate) => candidate.id === target.id);
     if (!item || state.editing === item.id) return;
@@ -434,6 +465,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
   canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("pointerenter", onPointerEnter);
+  canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("dblclick", onDoubleClick);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("dragstart", onDragStart);
@@ -447,6 +480,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("pointermove", onPointerMove);
     canvas.removeEventListener("pointerup", onPointerUp);
     canvas.removeEventListener("pointercancel", onPointerCancel);
+    canvas.removeEventListener("pointerenter", onPointerEnter);
+    canvas.removeEventListener("pointerleave", onPointerLeave);
     canvas.removeEventListener("dblclick", onDoubleClick);
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("dragstart", onDragStart);

@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, SunMoon, SwatchBook, Type, Undo2, type LucideIcon } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, SwatchBook, Type, Undo2, type LucideIcon } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
@@ -9,6 +9,7 @@ import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { toggleTokens } from "../app/tokens.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator } from "../ui/index.ts";
+import { ThemeButton } from "./ThemeButton.tsx";
 
 const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: string }[] = [
   { tool: "note", icon: StickyNote, label: "Note", shortcut: "n" },
@@ -75,15 +76,7 @@ function Project() {
   if (themes.length < 2 && !hasTokens) return null;
   return (
     <>
-      {themes.length > 1 && (
-        <Menu side="top" align="center" trigger={(props) => <IconButton size="large" icon={SunMoon} label="Theme" {...props} />}>
-          {themes.map((choice) => (
-            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => setBoardTheme(choice.name)}>
-              {choice.name}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
+      <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="center" />
       {hasTokens && <IconButton size="large" icon={SwatchBook} label={unsaved ? "Tokens, with unsaved changes" : "Tokens"} pressed={tokensOpen} data-unsaved={unsaved} onClick={toggleTokens} />}
       <Separator direction="vertical" />
     </>

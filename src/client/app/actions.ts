@@ -5,6 +5,7 @@ import { clampZoom, toWorld, zoomAt, type Point, type Size } from "../../shared/
 import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
+import { closeDetails } from "./details.ts";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
 import { startWidth } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
@@ -18,6 +19,8 @@ function ids(): Set<string> {
 }
 
 export function setTool(tool: Tool): void {
+  // Under a component's details the board is only looked at, so a tool that changes it or uses it closes them.
+  if (tool !== "select" && tool !== "hand") closeDetails();
   // Interact puts the board down: nothing stays selected to be deleted or nudged by a key meant for a component.
   // Picking a tool gives up a component that was on its way to the board.
   set(tool === "interact" ? { tool, editing: null, placing: null, selection: [] } : { tool, editing: null, placing: null });

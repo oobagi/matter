@@ -36,7 +36,14 @@
   --m-radius-inner: 6px;
   --m-shadow: 0 0 0 1px rgba(20, 20, 15, 0.07), 0 2px 6px rgba(20, 20, 15, 0.05), 0 10px 28px -8px rgba(20, 20, 15, 0.16);
   --m-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+  --m-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Code. Each reads at 4.5:1 or more on a panel. */
+  --m-code-keyword: #3a5bd9;
+  --m-code-value: #1f7a4a;
+  --m-code-number: #a84d12;
+  --m-code-type: #7a48c4;
 
   --m-note-yellow: #ffe680;
   --m-note-pink: #ffc4d6;
@@ -655,8 +662,10 @@
    * Details: one component, opened beside the panel its tile is in, and laid
    * out like that panel: pictures 6 from its edge, words 14. The board is only
    * a shade darker around it, so it reads as a thing opened on the board and
-   * not as another place. The panel it was opened from, and the Tokens panel,
-   * stay above the shade, so another component is one press away.
+   * not as another place. The shade takes no press: the board under it still
+   * moves, and a press there that goes nowhere closes the details. The panel
+   * it was opened from, the Tokens panel and the toolbar stay above the shade
+   * and work as they always do.
    */
   .m-details-scrim {
     position: absolute;
@@ -666,7 +675,12 @@
     background: rgba(20, 20, 15, 0.08);
     animation: m-fade 160ms var(--m-ease);
   }
-  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-collapsed[data-side="left"], .m-panel[data-side="right"]:has(.m-tokens)),
+  /* What is under the shade is part of the board for now: a press on the selection's panel is a press on the board. */
+  .m-chrome > .m-details-scrim,
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="right"]:not(:has(.m-tokens)), .m-collapsed[data-side="right"]) {
+    pointer-events: none;
+  }
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-collapsed[data-side="left"], .m-panel[data-side="right"]:has(.m-tokens), .m-toolbar),
   .m-chrome > .m-toast {
     z-index: 2;
   }
@@ -845,30 +859,76 @@
     user-select: text;
     -webkit-user-select: text;
   }
+  /* A row for each prop, its name and type set as code. All of it is one size, so a name can sit on a line with plain words. */
+  .m-details-section:has(> .m-details-props) {
+    container: m-props / inline-size;
+  }
   .m-details-props {
-    display: grid;
-    grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    column-gap: 24px;
+    display: flex;
+    flex-direction: column;
     padding: 0 8px;
+    font-size: 13px;
+    line-height: 20px;
     user-select: text;
     -webkit-user-select: text;
   }
   .m-details-props > div {
-    display: grid;
-    grid-template-columns: subgrid;
-    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
     padding: 8px 0;
   }
   .m-details-props > div + div {
     border-top: 1px solid var(--m-line);
   }
-  .m-details-props dt {
-    font-weight: 500;
+  .m-details-props :is(dt, dd) {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
-  .m-details-props dd {
+  .m-details-props :is(dt, .m-prop-type) {
+    font-family: var(--m-font-mono);
+  }
+  .m-details-props dt {
+    font-weight: 600;
+  }
+  .m-prop-type [data-whole="true"] {
+    white-space: nowrap;
+  }
+  .m-prop-about {
+    flex-basis: 100%;
+    max-width: 640px;
     color: var(--m-text-2);
-    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  /* With the room for it, types line up in a column of their own, which starts where the second of four states does. */
+  @container m-props (width >= 480px) {
+    .m-details-props > div {
+      display: grid;
+      grid-template-columns: max(148px, (100% - 20px) / 4) minmax(0, 1fr);
+    }
+    .m-details-props dt {
+      grid-row: span 2;
+    }
+    .m-details-props dd {
+      grid-column: 2;
+    }
+  }
+  .m-details-props [data-kind="keyword"] {
+    color: var(--m-code-keyword);
+  }
+  .m-details-props [data-kind="value"] {
+    color: var(--m-code-value);
+  }
+  .m-details-props [data-kind="number"] {
+    color: var(--m-code-number);
+  }
+  .m-details-props [data-kind="type"] {
+    color: var(--m-code-type);
+  }
+  .m-details-props :is([data-kind="mark"], [data-kind="note"]) {
+    color: var(--m-text-2);
+    font-weight: 400;
   }
   /* With no component to show it is one line: what it says, and the button that closes it. */
   .m-details:has(> .m-empty) {
@@ -1726,7 +1786,8 @@
   .m-capture[data-cursor="text"] {
     cursor: text;
   }
-  .m-capture[data-cursor="place"] {
+  .m-capture[data-cursor="place"],
+  .m-capture[data-cursor="look"] {
     cursor: default;
   }
   /* What was selected gives way to what is being placed, which is what will be selected next. */

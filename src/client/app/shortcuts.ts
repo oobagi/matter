@@ -30,6 +30,31 @@ function componentsInUse(): boolean {
   return get().tool === "interact" || componentInUse() !== undefined;
 }
 
+/**
+ * The keys that move the view and change nothing on the board. They work
+ * under a component's details too. Says whether the key was one of them.
+ */
+function viewKey(event: KeyboardEvent): boolean {
+  const key = event.key.toLowerCase();
+  if (event.metaKey || event.ctrlKey) {
+    if (key === "=" || key === "+") zoomStep(1);
+    else if (key === "-") zoomStep(-1);
+    else if (key === "0") zoomTo(1);
+    else return false;
+  } else if (event.altKey || !event.shiftKey) return false;
+  else if (event.code === "Digit1") zoomToFit();
+  else if (event.code === "Digit2") zoomToSelection();
+  else return false;
+  event.preventDefault();
+  return true;
+}
+
+/** Space is held to drag the view. */
+function holdSpace(event: KeyboardEvent): void {
+  event.preventDefault();
+  if (!get().spaceHeld) set({ spaceHeld: true });
+}
+
 /** Ask for pictures from the computer and put them on the board. */
 export function pickImages(): void {
   const input = document.createElement("input");
@@ -46,7 +71,7 @@ export function attachShortcuts(): () => void {
     const key = event.key.toLowerCase();
     const state = get();
     const handled = () => event.preventDefault();
-    // With a component's details open the board is under them, so the keys that change it are off. A key pressed in a component there is the component's.
+    // With a component's details open the board under them is only looked at: the keys that move the view work, and the ones that change it are off. A key pressed in a component there is the component's.
     if (state.details !== null) {
       const target = event.composedPath()[0];
       if (key === "escape") {
@@ -58,6 +83,11 @@ export function attachShortcuts(): () => void {
       }
       if (isTyping(event) || inComponent(event)) return;
       if (mod && key === "\\") return handled(), togglePanel("left");
+      if (viewKey(event)) return;
+      if (mod || event.altKey) return;
+      // Space is the board's while the pointer is over it. Anywhere else it presses the button the keyboard is on.
+      if (event.code === "Space") return state.overBoard ? holdSpace(event) : undefined;
+      if (!event.shiftKey && (key === "h" || key === "v")) setTool(TOOL_KEYS[key] as Tool);
       return;
     }
     const inUse = componentsInUse();
@@ -76,14 +106,12 @@ export function attachShortcuts(): () => void {
     // Any other key pressed inside a component in use is the component's.
     if (inside) return;
 
+    if (viewKey(event)) return;
     if (mod) {
       if (key === "z") return handled(), event.shiftKey ? redo() : undo();
       if (key === "y") return handled(), redo();
       if (key === "a") return inUse ? undefined : (handled(), selectAll());
       if (key === "d") return inUse ? undefined : (handled(), duplicateSelection());
-      if (key === "=" || key === "+") return handled(), zoomStep(1);
-      if (key === "-") return handled(), zoomStep(-1);
-      if (key === "0") return handled(), zoomTo(1);
       if (key === "\\") return handled(), togglePanel("left");
       return;
     }
@@ -93,13 +121,7 @@ export function attachShortcuts(): () => void {
       return handled(), align(to);
     }
 
-    if (event.code === "Space") {
-      handled();
-      if (!state.spaceHeld) set({ spaceHeld: true });
-      return;
-    }
-    if (event.shiftKey && event.code === "Digit1") return handled(), zoomToFit();
-    if (event.shiftKey && event.code === "Digit2") return handled(), zoomToSelection();
+    if (event.code === "Space") return holdSpace(event);
     if (event.key === "?") return handled(), set({ help: !state.help });
 
     const tool = event.shiftKey ? undefined : TOOL_KEYS[key];

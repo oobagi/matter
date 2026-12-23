@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { SunMoon, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
@@ -9,13 +9,15 @@ import { closeDetails, exampleSpan, setDetailsTheme } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME } from "../app/page-theme.ts";
 import { startPlacing, type Look } from "../app/place.ts";
+import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { detailsTheme } from "../app/themes.ts";
 import { tokensPanelWidth } from "../app/tokens.ts";
-import { Button, EmptyState, IconButton, Menu, MenuItem, Property } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, Property } from "../ui/index.ts";
 import { ControlField } from "./RightPanel.tsx";
+import { ThemeButton } from "./ThemeButton.tsx";
 
 interface ExampleProps {
   host: HTMLElement;
@@ -204,24 +206,13 @@ function States({ definition, ...shared }: StatesProps) {
   );
 }
 
-const NO_THEMES: readonly Theme[] = [];
-
 /** The component's name, the theme it is shown in, the button that picks it up for the board, and the one that closes its details. */
 function Header({ name, onPlace }: { name: string | undefined; onPlace?: (event: MouseEvent) => void }) {
-  const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const theme = useStore(detailsTheme);
   return (
     <header className="m-details-header">
       <h1 className="m-panel-title">{name}</h1>
-      {onPlace && themes.length > 1 && (
-        <Menu align="end" trigger={(props) => <IconButton icon={SunMoon} label="Theme" tooltipSide="bottom" {...props} />}>
-          {themes.map((choice) => (
-            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => setDetailsTheme(choice.name)}>
-              {choice.name}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
+      {onPlace && <ThemeButton theme={theme} onPick={setDetailsTheme} tooltipSide="bottom" align="end" />}
       {onPlace && (
         <Button variant="primary" onClick={onPlace}>
           Place
@@ -229,6 +220,36 @@ function Header({ name, onPlace }: { name: string | undefined; onPlace?: (event:
       )}
       <IconButton icon={X} label="Close" shortcut="escape" tooltipSide="bottom" onClick={closeDetails} />
     </header>
+  );
+}
+
+/** One prop: its name and its type as code, with what it is when left out written after the type, and what it is for in plain text. */
+function PropRow({ prop }: { prop: Prop }) {
+  const type: readonly Token[] = prop.default ? [...prop.type, { kind: "mark", text: " = " }, prop.default] : prop.type;
+  return (
+    <div>
+      <dt>
+        {prop.name}
+        {prop.optional && <span data-kind="mark">?</span>}
+      </dt>
+      {type.length > 0 && (
+        <dd className="m-prop-type">
+          {phrases(type).map((phrase, index) => (
+            <Fragment key={index}>
+              {index > 0 && " "}
+              <span data-whole={phrase.whole}>
+                {phrase.tokens.map((token, at) => (
+                  <span key={at} data-kind={token.kind}>
+                    {token.text}
+                  </span>
+                ))}
+              </span>
+            </Fragment>
+          ))}
+        </dd>
+      )}
+      {prop.about && <dd className="m-prop-about">{prop.about}</dd>}
+    </div>
   );
 }
 
@@ -274,7 +295,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
   const [own, setOwn] = useState<Record<string, unknown>>({});
   const values = useMemo(() => controlValues(definition.controls, own), [definition.controls, own]);
   const controls = Object.entries(definition.controls);
-  const props = Object.entries(definition.props);
+  const props = useMemo(() => readProps(definition.props), [definition.props]);
   const [drawn, onDrawn] = useDrawn(definition.states.length + (definition.live ? 1 : 0));
   const change = (patch: Record<string, unknown>) => setOwn((current) => ({ ...current, ...patch }));
   // Before the next paint, so the details are never on screen at a height they will not keep.
@@ -311,11 +332,8 @@ function Page({ definition, host, page, onReady }: PageProps) {
           <section className="m-details-section" aria-label="Props">
             <h2 className="m-details-heading">Props</h2>
             <dl className="m-details-props">
-              {props.map(([name, type]) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd>{type}</dd>
-                </div>
+              {props.map((prop) => (
+                <PropRow key={prop.name} prop={prop} />
               ))}
             </dl>
           </section>
@@ -334,7 +352,7 @@ const NARROWEST = 344;
  * and its props, with the buttons that pick it up for the board. They are
  * made from the component's definition every time, so there is nothing to
  * keep up to date, and they change as the definitions file does. The board
- * stays where it was under them, and a press on it, or Escape, goes back to it.
+ * under them can still be moved about, and a press on it, or Escape, closes them.
  */
 function Sheet({ host, id }: { host: HTMLElement; id: string }) {
   const sheet = useRef<HTMLElement>(null);
@@ -379,8 +397,8 @@ function Sheet({ host, id }: { host: HTMLElement; id: string }) {
 
   return (
     <>
-      {/* The whole press is taken here, so none of it reaches the board. */}
-      <div className="m-ui m-details-scrim" onClick={closeDetails} />
+      {/* Only a shade. The board under it still takes the pointer, to be moved about or to close these (canvas/gestures.ts). */}
+      <div className="m-ui m-details-scrim" />
       <section
         ref={sheet}
         role="dialog"
