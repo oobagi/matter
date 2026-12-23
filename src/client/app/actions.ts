@@ -19,7 +19,8 @@ function ids(): Set<string> {
 
 export function setTool(tool: Tool): void {
   // Interact puts the board down: nothing stays selected to be deleted or nudged by a key meant for a component.
-  set(tool === "interact" ? { tool, editing: null, selection: [] } : { tool, editing: null });
+  // Picking a tool gives up a component that was on its way to the board.
+  set(tool === "interact" ? { tool, editing: null, placing: null, selection: [] } : { tool, editing: null, placing: null });
 }
 
 /** The component that is open for use while the board is being arranged, if one is. */

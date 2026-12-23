@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
 import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
-import { followAddress, recallLibraryTheme } from "./app/library.ts";
+import { followAddress, recallDetailsTheme } from "./app/details.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, toast, useStore } from "./app/store.ts";
-import { viewTheme } from "./app/themes.ts";
+import { currentBoardTheme, viewTheme } from "./app/themes.ts";
 import { loadTokens } from "./app/tokens.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
-import { DragGhost, LeftPanel } from "./panels/LeftPanel.tsx";
-import { Library } from "./panels/Library.tsx";
+import { Placing } from "./canvas/Placing.tsx";
+import { Details } from "./panels/Details.tsx";
+import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
 import { TokensPanel } from "./panels/TokensPanel.tsx";
 import { Toolbar } from "./panels/Toolbar.tsx";
@@ -19,7 +20,7 @@ import { LayerContext } from "./ui/index.ts";
 async function start(): Promise<void> {
   const info = await api.info();
   set({ info });
-  recallLibraryTheme();
+  recallDetailsTheme();
   try {
     const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
     if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
@@ -39,14 +40,15 @@ async function start(): Promise<void> {
 /**
  * What Matter takes from the page itself, and gives back to it. A frame and a
  * component's tile are drawn on the page's own background, which the
- * project's stylesheet sets on <body>, in the theme of what is on screen:
- * the board's, or the Library's while it is open. And whatever a component
- * opens on <body> wears that theme.
+ * project's stylesheet sets on <body>, in the board's theme. And whatever a
+ * component opens on <body> wears the theme of what is in use: the board's,
+ * or that of a component's details while they are open.
  */
 function usePage(host: HTMLElement): void {
   const status = useStore((state) => state.runtime.status);
+  const board = useStore(currentBoardTheme);
   const theme = useStore(viewTheme);
-  const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
+  const page = useStore((state) => state.pageColors[board?.name ?? NO_THEME]);
   useEffect(() => watchPage(), []);
   useEffect(() => {
     // The stylesheet arrives with the components, so it is read once they have loaded.
@@ -71,15 +73,14 @@ export function App({ host }: { host: HTMLElement }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   usePage(host);
   const tokensOpen = useStore((state) => state.tokens.open);
-  const library = useStore((state) => state.library !== null);
   const boardName = useStore((state) => state.name);
-  const pageName = useStore((state) => (state.library === null ? undefined : (state.runtime.definitions.find((definition) => definition.id === state.library)?.name ?? "Library")));
+  const componentName = useStore((state) => (state.details === null ? undefined : state.runtime.definitions.find((definition) => definition.id === state.details)?.name));
 
-  // The tab is named after what is on screen. This is the one place that names it, so a board that changes behind the Library leaves a page's name alone.
+  // The tab is named after what its address opens: a component whose details are open, or else the board. This is the one place that names it.
   useEffect(() => {
-    const name = pageName ?? boardName;
+    const name = componentName ?? boardName;
     if (name) document.title = `${name} · Matter`;
-  }, [pageName, boardName]);
+  }, [componentName, boardName]);
 
   useEffect(() => {
     start().catch((error: unknown) => toast(`Matter could not start: ${error instanceof Error ? error.message : String(error)}`));
@@ -98,16 +99,16 @@ export function App({ host }: { host: HTMLElement }) {
 
   return (
     <LayerContext value={layer}>
-      {!library && <Canvas host={host} />}
+      <Canvas host={host} />
       <div className="m-ui m-chrome">
-        {library && <Library host={host} />}
         <LeftPanel host={host} />
-        {tokensOpen ? <TokensPanel /> : !library && <RightPanel />}
+        {tokensOpen ? <TokensPanel /> : <RightPanel />}
         <Toolbar />
+        <Details host={host} />
         <Toast />
-        <DragGhost />
       </div>
       <div className="m-ui m-layer" ref={setLayer} />
+      <Placing host={host} />
     </LayerContext>
   );
 }

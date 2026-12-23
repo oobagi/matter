@@ -1,6 +1,7 @@
 import { addImages, align, bringTo, componentInUse, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
+import { closeDetails } from "./details.ts";
 import { get, set, type Tool } from "./store.ts";
 
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", s: "section", f: "frame", a: "arrow" };
@@ -45,11 +46,18 @@ export function attachShortcuts(): () => void {
     const key = event.key.toLowerCase();
     const state = get();
     const handled = () => event.preventDefault();
-    // With the Library open the board is not on screen, so the keys that change it are off. A key pressed in a component there is the component's.
-    if (state.library !== null) {
+    // With a component's details open the board is under them, so the keys that change it are off. A key pressed in a component there is the component's.
+    if (state.details !== null) {
+      const target = event.composedPath()[0];
+      if (key === "escape") {
+        // A component that used the key itself, to shut a menu, say, keeps it.
+        if (event.defaultPrevented) return;
+        // The first Escape leaves what is being typed in or used, and the next one closes the details.
+        if ((isTyping(event) || inComponent(event)) && target instanceof HTMLElement) return target.blur();
+        return handled(), closeDetails();
+      }
       if (isTyping(event) || inComponent(event)) return;
       if (mod && key === "\\") return handled(), togglePanel("left");
-      if (event.key === "?") return handled(), set({ help: !state.help });
       return;
     }
     const inUse = componentsInUse();
@@ -144,7 +152,7 @@ export function attachShortcuts(): () => void {
   const hasTextSelection = () => (document.getSelection()?.toString() ?? "") !== "";
 
   const onCopy = (event: ClipboardEvent) => {
-    if (get().library !== null || isTyping(event) || hasTextSelection() || componentsInUse()) return;
+    if (get().details !== null || isTyping(event) || hasTextSelection() || componentsInUse()) return;
     const text = copyText();
     if (!text) return;
     event.clipboardData?.setData("text/plain", text);
@@ -153,7 +161,7 @@ export function attachShortcuts(): () => void {
   };
 
   const onPaste = (event: ClipboardEvent) => {
-    if (get().library !== null || isTyping(event) || componentsInUse()) return;
+    if (get().details !== null || isTyping(event) || componentsInUse()) return;
     const data = event.clipboardData;
     if (!data) return;
     const pictures = [...data.files].filter((file) => file.type.startsWith("image/"));

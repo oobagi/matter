@@ -92,8 +92,6 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-    /* What shows around the Library's page, where there is no board to paint it. */
-    background-color: var(--m-bg);
   }
 
   /* Everything that floats over the canvas: panels, the toolbar, menus, tooltips. */
@@ -101,6 +99,7 @@
     position: absolute;
     inset: 0;
     display: block;
+    z-index: 1;
     pointer-events: none;
   }
   .m-chrome > * {
@@ -652,122 +651,129 @@
     font-weight: 500;
   }
 
-  /* Library: one component's page, where the board would be. It ends above the toolbar, as the right-hand panels do. */
-  .m-library {
+  /*
+   * Details: one component, opened beside the panel its tile is in, and laid
+   * out like that panel: pictures 6 from its edge, words 14. The board is only
+   * a shade darker around it, so it reads as a thing opened on the board and
+   * not as another place. The panel it was opened from, and the Tokens panel,
+   * stay above the shade, so another component is one press away.
+   */
+  .m-details-scrim {
     position: absolute;
-    top: 12px;
-    right: 12px;
-    bottom: 76px;
-    left: 272px;
+    inset: 0;
+    display: block;
+    z-index: 1;
+    background: rgba(20, 20, 15, 0.08);
+    animation: m-fade 160ms var(--m-ease);
+  }
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-collapsed[data-side="left"], .m-panel[data-side="right"]:has(.m-tokens)),
+  .m-chrome > .m-toast {
+    z-index: 2;
+  }
+  /* As tall as what it holds, and like the panels on the right it ends above the toolbar. The widest component a definition usually asks for, 720, fits with its 16 of room on both sides. */
+  .m-details {
+    --m-details-top: 12px;
+    position: absolute;
+    top: var(--m-details-top);
+    left: var(--m-details-left, 272px);
+    z-index: 2;
     display: flex;
     flex-direction: column;
+    width: min(764px, calc(100% - var(--m-details-left, 272px) - var(--m-details-right, 12px)));
+    max-height: calc(100% - var(--m-details-top) - 76px);
     border-radius: var(--m-radius-panel);
     overflow: hidden;
+    outline: none;
+    animation: m-open 180ms var(--m-ease);
   }
-  .m-library-header {
+  /* With the left panel folded away, it opens under the button that is left of it. */
+  .m-details[data-under="true"] {
+    --m-details-top: 60px;
+  }
+  /* Until its first component has drawn there is nothing to show, and it does not yet know how tall it is. */
+  .m-details[data-shown="false"] {
+    opacity: 0;
+    animation: none;
+  }
+  @keyframes m-open {
+    from {
+      opacity: 0;
+      translate: -8px 0;
+    }
+  }
+  .m-details-header {
     display: flex;
     align-items: center;
     flex: none;
     gap: 4px;
-    height: 56px;
-    /* The title starts where the page's column does. The cross ends where the column does in a page that has no room to spare. */
-    padding: 0 18px 0 max(24px, (100% - 1200px) / 2);
+    height: 44px;
+    padding: 0 8px 0 14px;
   }
-  .m-library-title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 18px;
-    line-height: 24px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .m-details-header > .m-button {
+    margin-inline: 4px;
   }
-  /* What is on the page goes by its width, not the window's: the panels beside it take room of their own. It is one column, at most 1200 wide, so in a large window the live component keeps its shape and a line of props stays readable. */
-  .m-library-body {
+  .m-details-body {
     display: flex;
     flex-direction: column;
     flex: 1;
-    gap: 28px;
     min-height: 0;
-    padding: 0 max(24px, (100% - 1200px) / 2) 32px;
+    padding: 0 6px 6px;
     overflow-y: auto;
-    container-type: inline-size;
     scrollbar-width: thin;
     scrollbar-color: var(--m-line-strong) transparent;
   }
   /* Not `visibility`, which the project's components would inherit. */
-  .m-library-body[data-drawn="false"] {
+  .m-details-body[data-drawn="false"] {
     opacity: 0;
   }
-  .m-library-about {
+  .m-details-about {
     flex: none;
-    max-width: 560px;
+    max-width: 640px;
+    padding: 10px 8px;
     color: var(--m-text-2);
     text-wrap: pretty;
     user-select: text;
     -webkit-user-select: text;
   }
-  .m-library-section {
+  /* The live component's controls, laid out as in the right panel, in as many columns as fit. Names from code run longer than that panel's own. */
+  .m-details-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    flex: none;
+    gap: 2px 16px;
+    padding-bottom: 10px;
+  }
+  .m-example-stage + .m-details-controls {
+    padding-top: 10px;
+  }
+  .m-details-controls .m-property-label {
+    width: 120px;
+  }
+  .m-details-section {
     display: flex;
     flex-direction: column;
     flex: none;
-    gap: 8px;
+    padding-bottom: 10px;
   }
-  .m-library-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 28px;
+  .m-details-section:last-child {
+    padding-bottom: 0;
   }
-  .m-library-heading > h2 {
-    flex: 1;
-    font-weight: 600;
+  .m-details-section:not(:first-child) {
+    border-top: 1px solid var(--m-line);
+    padding-top: 6px;
   }
-  /* The live component, and beside it the controls that change it. */
-  .m-playground {
-    display: flex;
-    gap: 24px;
+  .m-details .m-details-heading {
+    height: 28px;
+    padding: 0 8px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 28px;
+    font-weight: 500;
   }
-  .m-playground > .m-example-stage {
-    flex: 1;
-    min-width: 0;
-    min-height: 240px;
-  }
-  .m-playground-controls {
-    display: flex;
-    flex-direction: column;
-    flex: none;
-    gap: 2px;
-    width: 248px;
-  }
-  /* The controls line up with the page's column, and names from code run longer than the panels' own. */
-  .m-playground-controls > .m-property {
-    padding: 0;
-  }
-  .m-playground-controls .m-property-label {
-    width: 100px;
-  }
-  /* Too narrow for both side by side: the controls go under the component, in as many columns as fit. */
-  @container (max-width: 679px) {
-    .m-playground {
-      flex-direction: column;
-      gap: 12px;
-    }
-    .m-playground > .m-example-stage {
-      flex: none;
-    }
-    .m-playground-controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      column-gap: 24px;
-      width: auto;
-    }
-  }
-  /* Columns at least 240 wide with 12 between, the numbers app/library.ts counts a row's columns with. */
+  /* Columns at least 176 wide with 12 between, four of them in details at their full width. The numbers app/details.ts counts a row's columns with. */
   .m-examples {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 12px;
   }
   /* A picture and, under it, its name. The two share the rows of the whole grid, so the pictures in a row are one height and their names start on one line, however long a name runs. */
@@ -776,7 +782,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
     grid-row: span 2;
-    row-gap: 2px;
+    row-gap: 6px;
     min-width: 0;
     margin: 0;
   }
@@ -798,7 +804,12 @@
     background: var(--m-page, #fff);
     box-shadow: inset 0 0 0 1px var(--m-line);
   }
-  /* A state that cannot get as narrow as its place scrolls inside it, and does not push the page sideways or cover the one beside it. The live component is let out, so a menu it opens is not cut off. */
+  /* The live one leads the details, so it gets more room. */
+  .m-example-stage[data-live="true"] {
+    flex: none;
+    min-height: 200px;
+  }
+  /* A state that cannot get as narrow as its place scrolls inside it, and does not push the details sideways or cover the one beside it. The live component is let out, so a menu it opens is not cut off. */
   .m-example > .m-example-stage {
     justify-content: safe center;
     overflow: auto;
@@ -818,46 +829,60 @@
   .m-example-caption {
     display: flex;
     align-items: flex-start;
+    gap: 4px;
     min-height: 28px;
     padding-left: 8px;
-    color: var(--m-text-2);
+  }
+  .m-example-caption > .m-button {
+    flex: none;
   }
   .m-example-label {
     flex: 1;
     min-width: 0;
     padding: 5px 0;
+    color: var(--m-text-2);
     overflow-wrap: anywhere;
     user-select: text;
     -webkit-user-select: text;
   }
-  .m-library-props {
+  .m-details-props {
     display: grid;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
     column-gap: 24px;
+    padding: 0 8px;
     user-select: text;
     -webkit-user-select: text;
   }
-  .m-library-props > div {
+  .m-details-props > div {
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     padding: 8px 0;
   }
-  .m-library-props > div + div {
+  .m-details-props > div + div {
     border-top: 1px solid var(--m-line);
   }
-  .m-library-props dt {
+  .m-details-props dt {
     font-weight: 500;
     overflow-wrap: anywhere;
   }
-  .m-library-props dd {
+  .m-details-props dd {
     color: var(--m-text-2);
     overflow-wrap: anywhere;
   }
-  /* With no page to show, what it says sits in the middle, the header's height taken off the bottom too. */
-  .m-library > .m-empty {
-    margin: auto;
-    padding: 0 24px 56px;
+  /* With no component to show it is one line: what it says, and the button that closes it. */
+  .m-details:has(> .m-empty) {
+    flex-direction: row-reverse;
+    width: 320px;
+  }
+  .m-details > .m-empty {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 0 13px 14px;
+    overflow-wrap: anywhere;
+  }
+  .m-details:has(> .m-empty) > .m-details-header {
+    padding-left: 0;
   }
 
   .m-collapsed {
@@ -943,22 +968,13 @@
   .m-tile[data-wide="true"] {
     grid-column: 1 / -1;
   }
-  /* A tile that is a link, to a component's page in the Library. */
-  a.m-tile {
-    color: inherit;
-    text-decoration: none;
-    outline: none;
-    -webkit-user-drag: none;
-    /* The current one is scrolled into sight, and keeps clear of the panel's edge when it is. */
+  /* The tile of the component whose details are open is filled like the row of the board that is, 4 past its edges. Scrolled into sight, it keeps clear of the panel's edge. */
+  .m-tile[aria-current="true"] {
     scroll-margin-block: 12px;
+    background: var(--m-active);
+    box-shadow: 0 0 0 4px var(--m-active);
   }
-  /* The tile of the page that is showing. As on a swatch, a light line inside the dark one keeps it in sight on a dark page. */
-  .m-tile[aria-current="page"] > .m-tile-picture::after {
-    box-shadow:
-      inset 0 0 0 2px var(--m-text),
-      inset 0 0 0 4px var(--m-surface);
-  }
-  .m-tile[aria-current="page"] > .m-tile-label {
+  .m-tile[aria-current="true"] > .m-tile-label {
     color: var(--m-text);
     font-weight: 500;
   }
@@ -1181,20 +1197,6 @@
       opacity: 0;
       translate: -50% 8px;
     }
-  }
-
-  /* A component on its way from the panel to the canvas */
-  .m-drag-ghost {
-    position: fixed;
-    display: block;
-    padding: 5px 10px;
-    border-radius: var(--m-radius-control);
-    background: var(--m-ink);
-    color: #fff;
-    font-weight: 500;
-    pointer-events: none !important;
-    translate: 12px 12px;
-    box-shadow: 0 6px 20px -6px rgba(20, 20, 15, 0.4);
   }
 }
 
@@ -1723,5 +1725,43 @@
   }
   .m-capture[data-cursor="text"] {
     cursor: text;
+  }
+  .m-capture[data-cursor="place"] {
+    cursor: default;
+  }
+  /* What was selected gives way to what is being placed, which is what will be selected next. */
+  .m-canvas:has(> .m-capture[data-cursor="place"]) .m-component-label {
+    opacity: 0;
+  }
+  /*
+   * A component being placed: its middle under the pointer, scaled to the
+   * board's zoom, with the line around it that it will have once it is down.
+   * It is part of the board, so it passes under the panels, where a press
+   * would not put it down. Dragged from its tile it starts on a panel, so then
+   * it is over everything. Like the rest of the canvas it sets nothing a
+   * component would inherit, but for the pointer, which it never takes.
+   */
+  .m-placing {
+    position: fixed;
+    z-index: 0;
+    display: block;
+    width: max-content;
+    translate: -50% -50%;
+    pointer-events: none;
+  }
+  .m-placing[data-held="true"] {
+    z-index: 11;
+  }
+  .m-placing::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: calc(1px / var(--m-zoom, 1));
+    box-shadow: 0 0 0 calc(1.5px / var(--m-zoom, 1)) var(--m-accent);
+  }
+  .m-placing-box {
+    position: relative;
+    display: block;
+    opacity: 0.8;
   }
 }

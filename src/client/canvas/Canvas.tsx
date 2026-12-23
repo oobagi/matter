@@ -44,6 +44,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
+  const placing = useStore((state) => state.placing !== null);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const themeName = useStore((state) => state.theme);
   // What a section or frame holds goes by sizes read from the screen, so each item's theme is asked for again when one changes.
@@ -68,7 +69,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
   // A sheet over the board takes the pointer for the tools that never touch an item. Interact has none: the components are what it is for.
-  const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
+  // While a component is being placed it takes every press, so nothing under the pointer lights up as if it would be picked.
+  const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
     <div ref={ref} className="m-canvas" data-tool={tool}>

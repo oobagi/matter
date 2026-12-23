@@ -34,6 +34,21 @@ export interface TokensState {
   saving: boolean;
 }
 
+/** A component on its way to the board, riding the pointer at the size it will have there. */
+export interface Placing {
+  /** The id of its definition. */
+  definition: string;
+  /** The state it goes down in, or undefined for the live component. */
+  state: string | undefined;
+  /** The live component's control values that differ from where its definition starts them. */
+  values?: Record<string, unknown>;
+  /** Where the pointer is, in the window. */
+  x: number;
+  y: number;
+  /** True while it is dragged from its tile: letting go puts it down. Otherwise a press on the board does. */
+  held: boolean;
+}
+
 export interface State {
   info: ProjectInfo | null;
   boards: BoardInfo[];
@@ -57,8 +72,8 @@ export interface State {
   canRedo: boolean;
   /** Goes up when an item that sizes itself changes size on screen. */
   measured: number;
-  /** A component on its way from the panel to the canvas. */
-  dragging: { definition: string; name: string; x: number; y: number } | null;
+  /** The component being placed, or null when none is. */
+  placing: Placing | null;
   spaceHeld: boolean;
   /** The list of shortcuts is open. */
   help: boolean;
@@ -69,10 +84,10 @@ export interface State {
   /** Goes up when the page's stylesheets change, so a color read from them is read again. */
   styles: number;
   tokens: TokensState;
-  /** The id of the component whose Library page is showing in place of the board, or null for the board. */
-  library: string | null;
-  /** The name of the theme the Library is shown in, or null for the project's first. It is the Library's own, so looking around never changes a board. */
-  libraryTheme: string | null;
+  /** The id of the component whose details are open over the board, or null when none are. */
+  details: string | null;
+  /** The name of the theme details were last shown in, or null to follow the board's. It is their own, so looking at a component in another theme never changes a board. */
+  detailsTheme: string | null;
 }
 
 export interface Overlay {
@@ -111,15 +126,15 @@ let state: State = {
   canUndo: false,
   canRedo: false,
   measured: 0,
-  dragging: null,
+  placing: null,
   spaceHeld: false,
   help: false,
   overlay: NO_OVERLAY,
   pageColors: {},
   styles: 0,
   tokens: { open: false, files: [], edits: {}, saving: false },
-  library: null,
-  libraryTheme: null,
+  details: null,
+  detailsTheme: null,
 };
 
 const listeners = new Set<() => void>();

@@ -15,6 +15,7 @@ import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { addArrow, addImages, createAt, select, startEditing, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { arrowPath, boundsOf, boxFinder, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
+import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
@@ -144,6 +145,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
     if (event.button !== 0) return;
+    if (state.placing) {
+      // The component riding the pointer goes down where the press is.
+      event.preventDefault();
+      settle();
+      dropPlacing(canvas, { x: event.clientX, y: event.clientY });
+      return;
+    }
     if (state.tool === "interact") {
       // A press inside a component is the component's. Anywhere else, it moves the view.
       if (hitIn(path).part === "live") return;
@@ -340,8 +348,22 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
   const onPointerCancel = (event: PointerEvent) => finish(event, true);
 
+  /** A component being placed follows the pointer wherever it goes in the window, over the panels too. */
+  const onWindowPointerMove = (event: PointerEvent) => {
+    if (get().placing) movePlacing({ x: event.clientX, y: event.clientY });
+  };
+
   /** Escape gives a drag up: what was being moved, sized or drawn goes back to how it was. */
   const onKeyDown = (event: KeyboardEvent) => {
+    const { placing } = get();
+    // A component being placed is given up by Escape, and put down where it is by Enter.
+    if (placing && (event.key === "Escape" || event.key === "Enter")) {
+      event.stopPropagation();
+      event.preventDefault();
+      if (event.key === "Enter") dropPlacing(canvas, placing);
+      else cancelPlacing();
+      return;
+    }
     if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan") return;
     event.stopPropagation();
     event.preventDefault();
@@ -419,6 +441,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("drop", onDrop);
   // On the window, and first, so Escape is heard before the shortcuts.
   window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("pointermove", onWindowPointerMove, true);
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
     canvas.removeEventListener("pointermove", onPointerMove);
@@ -430,5 +453,6 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("dragover", onDragOver);
     canvas.removeEventListener("drop", onDrop);
     window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("pointermove", onWindowPointerMove, true);
   };
 }

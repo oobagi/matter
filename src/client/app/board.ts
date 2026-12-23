@@ -204,26 +204,15 @@ export function zoomToFit(bounds?: Rect): void {
 function show(name: string, items: Item[], id: string, theme: string | null = null): void {
   history.clear();
   gesture = undefined;
-  set({ boardId: id, name, theme, items, selection: [], editing: null, canUndo: false, canRedo: false });
+  set({ boardId: id, name, theme, items, selection: [], editing: null, placing: null, canUndo: false, canRedo: false });
   const url = new URL(location.href);
   url.searchParams.set("board", id);
   window.history.replaceState(null, "", url);
   const camera = recallCamera(id);
-  fitWaiting = !camera;
   if (camera) set({ camera });
   // Pictures and text report their sizes after they are drawn, so fit once they have.
-  else setTimeout(fitIfWaiting, 120);
+  else setTimeout(() => zoomToFit(), 120);
   sizeComponents();
-}
-
-/** A board opened with no view of its own to go back to is shown whole, once it is on screen. */
-let fitWaiting = false;
-
-/** Fit the board to the view if it has yet to be, and is on screen to be measured. Behind the Library it waits. */
-export function fitIfWaiting(): void {
-  if (!fitWaiting || get().library !== null) return;
-  fitWaiting = false;
-  zoomToFit();
 }
 
 export async function openBoard(id: string): Promise<void> {

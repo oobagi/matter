@@ -73,11 +73,13 @@ export function Overlay() {
   const editing = useStore((state) => state.editing);
   const overlay = useStore((state) => state.overlay);
   const tool = useStore((state) => state.tool);
+  const placing = useStore((state) => state.placing !== null);
   useStore((state) => state.measured);
 
   const find = boxFinder(items);
   const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
-  const chosen = items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
+  // While a component is being placed, the line around it is the only one: it is what will be selected next.
+  const chosen = placing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
   const rects = chosen.map(screenBox);
   const group = union(rects);
   const quiet = editing !== null || tool !== "select";
@@ -87,7 +89,7 @@ export function Overlay() {
   const sized = !quiet && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text") ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
   // One arrow chosen on its own shows its two ends, to be dragged somewhere else.
-  const only = selection.length === 1 ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
+  const only = selection.length === 1 && !placing ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
   const ends = only && !quiet ? arrowPath(only, find, measure) : undefined;
   const targets = overlay.targets.flatMap((id) => {
     const item = find(id);

@@ -3,14 +3,14 @@ import { Search } from "lucide-react";
 import type { InstanceHandle } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
-import { fitScale, toWorld } from "../../shared/geometry.ts";
-import { addComponent, freeSpot } from "../app/actions.ts";
-import { libraryHref, openLibrary } from "../app/library.ts";
+import { fitScale } from "../../shared/geometry.ts";
+import { openDetails } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
+import { cancelPlacing, dropPlacing, startPlacing } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
-import { get, set, useStore } from "../app/store.ts";
-import { viewTheme } from "../app/themes.ts";
+import { useStore } from "../app/store.ts";
+import { currentBoardTheme } from "../app/themes.ts";
 import { EmptyState, GroupLabel, TextField, Tile, Tiles } from "../ui/index.ts";
 
 /** How far a press on a tile travels before it becomes a drag. */
@@ -24,7 +24,7 @@ const CROPPED_SCALE = 0.4;
 /** A component wider than this gets a whole row. */
 const WIDE_FROM = 200;
 
-/** The state a component starts in, and the size that state asks for: what a click on its tile puts on the board. */
+/** The state a component starts in, and the size that state asks for: what its tile shows, and what a drag from it puts on the board. */
 function firstLook(definition: DefinitionInfo): { state: string | undefined; width: number | undefined; height: number | undefined } {
   const state = firstState(definition);
   const { width, height } = startSize(definition, state);
@@ -63,7 +63,7 @@ interface PictureProps {
   definition: DefinitionInfo;
   host: HTMLElement;
   page: PageStyle;
-  /** The theme of what is on screen, which the tiles are shown in too. */
+  /** The board's theme, which the tiles are shown in too. */
   theme: Theme | undefined;
 }
 
@@ -160,71 +160,56 @@ function Picture({ definition, host, page, theme }: PictureProps) {
   );
 }
 
-function ComponentTile({ definition, host, page, theme, library }: PictureProps & { library: string | null }) {
+function ComponentTile({ definition, host, page, theme, open }: PictureProps & { open: boolean }) {
   const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
-
-  // With the Library open there is no board to drop onto, and a tile is the link to its component's page.
-  if (library !== null) {
-    return (
-      <Tile
-        label={definition.name}
-        wide={isWide(definition)}
-        href={libraryHref(definition.id, location.href)}
-        current={library === definition.id}
-        onFollow={(event) => {
-          // A click with a key held is the browser's: a new tab, a new window.
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          openLibrary(definition.id);
-        }}
-      >
-        <Picture definition={definition} host={host} page={page} theme={theme} />
-      </Tile>
-    );
-  }
+  /** The press that just ended was a drag, so the click that follows it opens nothing. */
+  const dragged = useRef(false);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
+    dragged.current = false;
     press.current = { x: event.clientX, y: event.clientY, dragging: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const start = press.current;
-    if (!start) return;
-    if (!start.dragging && Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
+    if (!start || start.dragging || Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
     start.dragging = true;
-    set({ dragging: { definition: definition.id, name: definition.name, x: event.clientX, y: event.clientY } });
+    dragged.current = true;
+    // Dragged, it is picked up the way its tile shows it, and follows the pointer from here.
+    startPlacing(definition, { state: firstState(definition) }, { x: event.clientX, y: event.clientY }, true);
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
     const start = press.current;
     press.current = undefined;
-    if (!start) return;
-    set({ dragging: null });
-    if (!start.dragging) {
-      // A click puts it in the middle of the view, or beside what is already there. Its real size is not known until it is drawn.
-      const { state, width, height } = firstLook(definition);
-      return addComponent(definition, freeSpot({ w: width ?? (knownToFill(definition.id, state) ? FILL_WIDTH : 240), h: height ?? 80 }));
-    }
+    if (!start?.dragging) return;
+    // Let go over the board, it goes down there. Anywhere else, it is given up.
     const root = event.currentTarget.getRootNode() as ShadowRoot;
-    const canvas = root.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".m-canvas");
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    addComponent(definition, toWorld(get().camera, { x: event.clientX - rect.left, y: event.clientY - rect.top }));
+    dropPlacing(root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas"), { x: event.clientX, y: event.clientY });
+  };
+  const onPointerCancel = () => {
+    if (press.current?.dragging) cancelPlacing();
+    press.current = undefined;
+  };
+  // A click, or Enter with the keyboard on the tile, opens what there is to know about the component.
+  const onClick = () => {
+    if (dragged.current) return void (dragged.current = false);
+    openDetails(definition.id);
   };
 
   return (
-    <Tile label={definition.name} grab wide={isWide(definition)} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => ((press.current = undefined), set({ dragging: null }))}>
+    <Tile label={definition.name} grab wide={isWide(definition)} current={open} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
       <Picture definition={definition} host={host} page={page} theme={theme} />
     </Tile>
   );
 }
 
-/** The project's components as tiles, each one showing the component itself. A click or a drag puts one on the board. With the Library open, a click opens its page. */
+/** The project's components as tiles, each one showing the component itself. A click opens a component's details, and a drag puts it on the board. */
 export function Components({ host }: { host: HTMLElement }) {
   const info = useStore((state) => state.info);
   const runtime = useStore((state) => state.runtime);
-  const theme = useStore(viewTheme);
-  const library = useStore((state) => state.library);
+  const theme = useStore(currentBoardTheme);
+  const details = useStore((state) => state.details);
   const [query, setQuery] = useState("");
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
@@ -251,7 +236,7 @@ export function Components({ host }: { host: HTMLElement }) {
           <GroupLabel>{group}</GroupLabel>
           <Tiles>
             {definitions.map((definition) => (
-              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} library={library} />
+              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
             ))}
           </Tiles>
         </div>

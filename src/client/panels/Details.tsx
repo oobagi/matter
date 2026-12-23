@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { Plus, TriangleAlert, X } from "lucide-react";
+import { SunMoon, TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
+import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
-import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
-import { addFromLibrary, closeLibrary, exampleSpan } from "../app/library.ts";
+import { controlValues, firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
+import { closeDetails, exampleSpan, setDetailsTheme } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
+import { NO_THEME } from "../app/page-theme.ts";
+import { startPlacing, type Look } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberDrawnWidth, rememberFill, startWidth } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
-import { viewTheme } from "../app/themes.ts";
+import { detailsTheme } from "../app/themes.ts";
 import { tokensPanelWidth } from "../app/tokens.ts";
-import { Button, EmptyState, IconButton, Property } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, Menu, MenuItem, Property } from "../ui/index.ts";
 import { ControlField } from "./RightPanel.tsx";
 
 interface ExampleProps {
@@ -19,7 +22,7 @@ interface ExampleProps {
   definition: DefinitionInfo;
   /** The label of the state to show, or undefined for the live component. */
   state: string | undefined;
-  /** What names its place among the page's examples. */
+  /** What names its place among the examples. */
   slot: string;
   /** The live component's control values that differ from where its definition starts them. */
   values?: Record<string, unknown>;
@@ -37,7 +40,7 @@ interface ExampleProps {
  * One look of a component, running, at the size it would start at on a
  * board. It is drawn the way one on the canvas is: by the project's React,
  * through the project's wrapper, into an element in the page, shown here
- * through a slot. It is never wider than the room the page has for it.
+ * through a slot. It is never wider than the room there is for it.
  * Nothing here is arranged, so every one takes the pointer and the keyboard
  * as it would in the app: a state that is a closed menu can be opened.
  */
@@ -126,7 +129,7 @@ function Example({ host, definition, state, slot, values, theme, page, onChange,
     return () => observer.disconnect();
   }, [failed, unknown]);
 
-  // A panel resets what a component would inherit from the page, so the page's own text styles are set again around it.
+  // Matter's own surfaces reset what a component would inherit from the page, so the page's own text styles are set again around it.
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
@@ -154,7 +157,16 @@ interface StatesProps {
   onDrawn: () => void;
 }
 
-/** One state and, under it, its name and the button that puts it on the board. */
+/**
+ * Pick up one look of a component, to put it on the board. It starts under
+ * the pointer that pressed the button. Pressed with the keyboard, it starts in
+ * the middle of the window, and Enter puts it down.
+ */
+function place(definition: DefinitionInfo, look: Look, event: MouseEvent): void {
+  startPlacing(definition, look, event.detail === 0 ? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : { x: event.clientX, y: event.clientY });
+}
+
+/** One state and, under it, its name and the button that picks it up for the board. */
 function State({ definition, host, page, theme, onDrawn, label, slot, room }: StatesProps & { label: string; slot: string; room: number }) {
   const [width, setWidth] = useState(() => startWidth(definition, label) ?? drawnWidth(definition.id, label));
   return (
@@ -164,13 +176,15 @@ function State({ definition, host, page, theme, onDrawn, label, slot, room }: St
       </div>
       <figcaption className="m-example-caption">
         <span className="m-example-label">{label}</span>
-        <IconButton icon={Plus} label="Add to board" onClick={() => addFromLibrary(definition, label)} />
+        <Button onClick={(event) => place(definition, { state: label }, event)}>
+          Place
+        </Button>
       </figcaption>
     </figure>
   );
 }
 
-/** Every state at once. The grid is measured before anything in it is drawn, and again as the page changes width. */
+/** Every state at once. The grid is measured before anything in it is drawn, and again as it changes width. */
 function States({ definition, ...shared }: StatesProps) {
   const grid = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
@@ -185,8 +199,36 @@ function States({ definition, ...shared }: StatesProps) {
   }, []);
   return (
     <div ref={grid} className="m-examples">
-      {room > 0 && definition.states.map((state, index) => <State key={state.label} {...shared} definition={definition} label={state.label} slot={`matter:library:state:${index}`} room={room} />)}
+      {room > 0 && definition.states.map((state, index) => <State key={state.label} {...shared} definition={definition} label={state.label} slot={`matter:details:state:${index}`} room={room} />)}
     </div>
+  );
+}
+
+const NO_THEMES: readonly Theme[] = [];
+
+/** The component's name, the theme it is shown in, the button that picks it up for the board, and the one that closes its details. */
+function Header({ name, onPlace }: { name: string | undefined; onPlace?: (event: MouseEvent) => void }) {
+  const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
+  const theme = useStore(detailsTheme);
+  return (
+    <header className="m-details-header">
+      <h1 className="m-panel-title">{name}</h1>
+      {onPlace && themes.length > 1 && (
+        <Menu align="end" trigger={(props) => <IconButton icon={SunMoon} label="Theme" tooltipSide="bottom" {...props} />}>
+          {themes.map((choice) => (
+            <MenuItem key={choice.name} checked={choice === theme} onSelect={() => setDetailsTheme(choice.name)}>
+              {choice.name}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      {onPlace && (
+        <Button variant="primary" onClick={onPlace}>
+          Place
+        </Button>
+      )}
+      <IconButton icon={X} label="Close" shortcut="escape" tooltipSide="bottom" onClick={closeDetails} />
+    </header>
   );
 }
 
@@ -194,15 +236,17 @@ interface PageProps {
   definition: DefinitionInfo;
   host: HTMLElement;
   page: PageStyle;
+  /** Called once everything in it has drawn. */
+  onReady: () => void;
 }
 
-/** How long the page waits for the next of its examples to draw, in milliseconds. One that never draws anything holds it up no longer than this. */
+/** How long the details wait for the next of their examples to draw, in milliseconds. One that never draws anything holds them up no longer than this. */
 const PATIENCE = 300;
 
 /**
- * Whether a page's examples have all drawn. How wide and how tall each one is
- * decides where the rest go, so a page is shown once they are known, and
- * nothing on it moves after that.
+ * Whether a component's examples have all drawn. How wide and how tall each
+ * one is decides where the rest go, so they are shown once they are known,
+ * and nothing moves after that.
  */
 function useDrawn(examples: number): [drawn: boolean, onDrawn: () => void] {
   const [count, setCount] = useState(0);
@@ -218,9 +262,14 @@ function useDrawn(examples: number): [drawn: boolean, onDrawn: () => void] {
   return [drawn, useCallback(() => setCount((current) => current + 1), [])];
 }
 
-/** Everything a definition says about one component: what it is for, the live component with its controls, every state side by side, and its props. */
-function Page({ definition, host, page }: PageProps) {
-  const theme = useStore(viewTheme);
+/**
+ * Everything a definition says about one component: the live component, what
+ * it is for, its controls, every state side by side, and its props. The
+ * Place at the top puts the live component down as its controls have it. One
+ * with nothing live goes down the way its tile shows it.
+ */
+function Page({ definition, host, page, onReady }: PageProps) {
+  const theme = useStore(detailsTheme);
   // Only what was changed here is kept, so a default that changes in the definition still comes through.
   const [own, setOwn] = useState<Record<string, unknown>>({});
   const values = useMemo(() => controlValues(definition.controls, own), [definition.controls, own]);
@@ -228,89 +277,134 @@ function Page({ definition, host, page }: PageProps) {
   const props = Object.entries(definition.props);
   const [drawn, onDrawn] = useDrawn(definition.states.length + (definition.live ? 1 : 0));
   const change = (patch: Record<string, unknown>) => setOwn((current) => ({ ...current, ...patch }));
+  // Before the next paint, so the details are never on screen at a height they will not keep.
+  useLayoutEffect(() => {
+    if (drawn) onReady();
+  }, [drawn, onReady]);
 
   return (
-    <div className="m-library-body" data-drawn={drawn}>
-      {definition.about && <p className="m-library-about">{definition.about}</p>}
-      {definition.live && (
-        <section className="m-library-section" aria-label="Live">
-          <div className="m-library-heading">
-            <h2>Live</h2>
-            <Button icon={Plus} onClick={() => addFromLibrary(definition, undefined, own)}>
-              Add to board
-            </Button>
+    <>
+      <Header name={definition.name} onPlace={(event) => place(definition, definition.live ? { state: undefined, values: own } : { state: firstState(definition) }, event)} />
+      <div className="m-details-body" data-drawn={drawn}>
+        {definition.live && (
+          <div className="m-example-stage" data-live="true">
+            <Example host={host} definition={definition} state={undefined} slot="matter:details:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
           </div>
-          <div className="m-playground">
-            <div className="m-example-stage" data-live="true">
-              <Example host={host} definition={definition} state={undefined} slot="matter:library:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
-            </div>
-            {controls.length > 0 && (
-              <div className="m-playground-controls">
-                {controls.map(([name, control]) => (
-                  <Property key={name} label={name}>
-                    <ControlField name={name} control={control} value={values[name]} onChange={(value) => change({ [name]: value })} />
-                  </Property>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-      {definition.states.length > 0 && (
-        <section className="m-library-section" aria-label="States">
-          <div className="m-library-heading">
-            <h2>States</h2>
-          </div>
-          <States definition={definition} host={host} page={page} theme={theme} onDrawn={onDrawn} />
-        </section>
-      )}
-      {props.length > 0 && (
-        <section className="m-library-section" aria-label="Props">
-          <div className="m-library-heading">
-            <h2>Props</h2>
-          </div>
-          <dl className="m-library-props">
-            {props.map(([name, type]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{type}</dd>
-              </div>
+        )}
+        {definition.about && <p className="m-details-about">{definition.about}</p>}
+        {definition.live && controls.length > 0 && (
+          <div className="m-details-controls">
+            {controls.map(([name, control]) => (
+              <Property key={name} label={name}>
+                <ControlField name={name} control={control} value={values[name]} onChange={(value) => change({ [name]: value })} />
+              </Property>
             ))}
-          </dl>
-        </section>
-      )}
-    </div>
+          </div>
+        )}
+        {definition.states.length > 0 && (
+          <section className="m-details-section" aria-label="States">
+            <h2 className="m-details-heading">States</h2>
+            <States definition={definition} host={host} page={page} theme={theme} onDrawn={onDrawn} />
+          </section>
+        )}
+        {props.length > 0 && (
+          <section className="m-details-section" aria-label="Props">
+            <h2 className="m-details-heading">Props</h2>
+            <dl className="m-details-props">
+              {props.map(([name, type]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{type}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+      </div>
+    </>
   );
 }
 
-/** The page gives up room to the Tokens panel until it is this narrow. In a smaller window the panel lies over it, as it does over a board. */
+/** The details give up room to the panel on the right until they are this narrow. In a smaller window the two overlap. */
 const NARROWEST = 344;
 
 /**
- * The Library: one component's page, where the board would be. It is made
- * from the component's definition every time, so there is nothing to keep up
- * to date, and it changes as the definitions file does.
+ * A component's details, open beside the panel its tile is in, over the
+ * board: the live component with its controls, what it is for, every state,
+ * and its props, with the buttons that pick it up for the board. They are
+ * made from the component's definition every time, so there is nothing to
+ * keep up to date, and they change as the definitions file does. The board
+ * stays where it was under them, and a press on it, or Escape, goes back to it.
  */
-export function Library({ host }: { host: HTMLElement }) {
-  const id = useStore((state) => state.library);
+function Sheet({ host, id }: { host: HTMLElement; id: string }) {
+  const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
   const leftOpen = useStore((state) => state.panels.left);
   const tokensOpen = useStore((state) => state.tokens.open);
-  // The Tokens panel is as wide as its files need, so the page makes room again when they are read.
+  const selected = useStore((state) => state.panels.right && state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
+  const theme = useStore(detailsTheme);
+  // An example sits on the page's background in the theme the details are in, whatever the board's is.
+  const pageColor = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
+  // The Tokens panel is as wide as its files need, so the details make room again when they are read.
   useStore((state) => state.tokens.files);
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
   const definition = runtime.definitions.find((candidate) => candidate.id === id);
   const waiting = runtime.status === "loading";
   const left = leftOpen ? 272 : 12;
+  // The panel on the right, for tokens or for the selection, keeps its place, and the details stop short of it.
+  const beside = tokensOpen ? tokensPanelWidth() : selected ? 248 : 0;
+  const right = beside ? `max(12px, min(${beside + 24}px, 100% - ${left + NARROWEST}px))` : "12px";
+
+  /** The component whose details have drawn, and whether any have since these opened. */
+  const [readyId, setReadyId] = useState<string>();
+  const ready = definition ? readyId === id : !waiting;
+  const shown = ready || readyId !== undefined;
+  const onReady = useCallback(() => setReadyId(id), [id]);
+
+  // The keyboard goes into the details as they open, so Tab starts there.
+  useEffect(() => sheet.current?.focus({ preventScroll: true }), []);
+
+  // They are as tall as what they hold. From one component to the next they keep the height they had until the next has drawn, so they change size once and never fold up in between.
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    const element = sheet.current;
+    if (!element) return;
+    element.style.height = ready || height.current === 0 ? "" : `${height.current}px`;
+    if (!ready) return;
+    const observer = new ResizeObserver(() => (height.current = element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ready]);
 
   return (
-    <section className="m-ui m-surface m-library" aria-label="Library" style={{ left, top: leftOpen ? 12 : 64, right: tokensOpen ? `max(12px, min(${tokensPanelWidth() + 24}px, 100% - ${left + NARROWEST}px))` : 12 }}>
-      <header className="m-library-header">
-        <h1 className="m-library-title">{definition?.name}</h1>
-        <IconButton icon={X} label="Back to the board" tooltipSide="bottom" onClick={closeLibrary} />
-      </header>
-      {definition ? <Page key={definition.id} definition={definition} host={host} page={page} /> : !waiting && <EmptyState>No component has the id "{id}".</EmptyState>}
-    </section>
+    <>
+      {/* The whole press is taken here, so none of it reaches the board. */}
+      <div className="m-ui m-details-scrim" onClick={closeDetails} />
+      <section
+        ref={sheet}
+        role="dialog"
+        tabIndex={-1}
+        className="m-ui m-surface m-details"
+        aria-label={definition?.name ?? id}
+        data-shown={shown}
+        data-under={!leftOpen}
+        style={{ "--m-details-left": `${left}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
+      >
+        {definition ? (
+          <Page key={definition.id} definition={definition} host={host} page={page} onReady={onReady} />
+        ) : (
+          <>
+            <Header name={undefined} />
+            {!waiting && <EmptyState>No component has the id "{id}".</EmptyState>}
+          </>
+        )}
+      </section>
+    </>
   );
+}
+
+export function Details({ host }: { host: HTMLElement }) {
+  const id = useStore((state) => state.details);
+  return id === null ? null : <Sheet host={host} id={id} />;
 }
