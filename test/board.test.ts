@@ -16,8 +16,27 @@ describe("parseBoard", () => {
     expect(board.items[2]).toEqual({ id: "i", type: "image", x: 0, y: 0, src: "assets/a.png" });
   });
 
+  it("reads an image with no picture as an empty place for one, at a size of its own", () => {
+    const { board, problems } = parseBoard(`{ "items": [{ "id": "i", "type": "image", "x": 5, "y": 6 }, { "id": "j", "type": "image", "w": 80, "h": 60 }] }`, "x");
+    expect(board.items).toEqual([
+      { id: "i", type: "image", x: 5, y: 6, w: 360, h: 240 },
+      { id: "j", type: "image", x: 0, y: 0, w: 80, h: 60 },
+    ]);
+    expect(problems).toEqual([]);
+    expect(serializeBoard(board)).toContain(`{ "id": "i", "type": "image", "x": 5, "y": 6, "w": 360, "h": 240 }`);
+  });
+
+  it("keeps the name a thing was given, and writes it after its type", () => {
+    const { board } = parseBoard(`{ "items": [{ "id": "n", "type": "note", "text": "Hi", "name": " Reminder " }, { "id": "f", "type": "frame", "title": "Home", "name": "Other" }, { "id": "a", "type": "arrow", "from": "n", "to": { "x": 900, "y": 0 }, "name": "Next" }] }`, "x");
+    expect(board.items[0]).toMatchObject({ id: "n", name: "Reminder" });
+    // A section or a frame goes by its title.
+    expect(board.items[1]).not.toHaveProperty("name");
+    expect(board.items[2]).toMatchObject({ id: "a", name: "Next" });
+    expect(serializeBoard(board)).toContain(`{ "id": "n", "type": "note", "name": "Reminder", "x": 0,`);
+  });
+
   it("skips an item it cannot understand and keeps the rest", () => {
-    const { board, problems } = parseBoard(`{ "name": "B", "items": [{ "type": "blob" }, 7, { "type": "image" }, { "id": "n", "type": "note" }] }`, "x");
+    const { board, problems } = parseBoard(`{ "name": "B", "items": [{ "type": "blob" }, 7, { "type": "component" }, { "id": "n", "type": "note" }] }`, "x");
     expect(board.items.map((item) => item.id)).toEqual(["n"]);
     expect(problems).toHaveLength(3);
   });

@@ -1,0 +1,354 @@
+/**
+ * What is on a board as a list to read down: the front-most thing first, and
+ * what a section or a frame holds listed under it. Pure: every function
+ * returns a new value.
+ *
+ * A board file has no parents in it. A section or a frame holds whatever
+ * sits wholly inside it, which is the same rule a drag and a theme go by, so
+ * moving a layer into or out of one is a move on the board.
+ */
+import { isBox, type ArrowItem, type BoxItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
+import type { DefinitionInfo } from "../../shared/definitions.ts";
+import { contains, fromPoints, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
+import { NEW_ITEM_GAP, placeNew } from "../../shared/placement.ts";
+import { arrowPath, boundsOf, boxFinder, moveBy, withCarried, type FindBox, type Measure } from "./items.ts";
+
+type Holder = SectionItem | FrameItem;
+
+export interface Layer {
+  item: Item;
+  /** How many sections and frames it is inside. */
+  depth: number;
+  /** The id of the section or frame that holds it, or null on the board itself. */
+  parent: string | null;
+  /** What it holds, front first. Only a section or a frame holds anything. */
+  children: Layer[];
+}
+
+export function isHolder(item: Item): item is Holder {
+  return item.type === "section" || item.type === "frame";
+}
+
+/** Where a kind of item is painted: sections at the back, then frames, then the rest, and arrows over everything. */
+function rank(item: Item): number {
+  return item.type === "section" ? 0 : item.type === "frame" ? 1 : item.type === "arrow" ? 3 : 2;
+}
+
+/** The box a layer takes up: an item's own, or the one around the line an arrow draws. */
+function boxOf(item: Item, box: FindBox, measure: Measure): Rect | undefined {
+  if (isBox(item)) return boundsOf(item, measure);
+  const path = arrowPath(item, box, measure);
+  return path ? fromPoints(path.start, path.end) : undefined;
+}
+
+/**
+ * The board as a tree. Something belongs to the smallest section or frame
+ * that wholly holds it. Lists run front to back, the way the board is
+ * painted: arrows, then everything else, then frames, then sections, and
+ * within each of those the later in the file the further forward.
+ */
+export function layerTree(items: readonly Item[], measure: Measure): Layer[] {
+  const order = new Map(items.map((item, index) => [item.id, index]));
+  const paint = (item: Item) => rank(item) * items.length + (order.get(item.id) ?? 0);
+  const holders = items
+    .filter(isHolder)
+    .map((item) => ({ item, rect: boundsOf(item, measure) }))
+    // Smallest first, so the first one found to hold a thing is the innermost.
+    .toSorted((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h || paint(b.item) - paint(a.item));
+
+  const box = boxFinder(items);
+  const parentOf = (item: Item): string | null => {
+    const rect = boxOf(item, box, measure);
+    if (!rect) return null;
+    const area = rect.w * rect.h;
+    for (const holder of holders) {
+      if (holder.item.id === item.id || !contains(holder.rect, rect)) continue;
+      // Two holders of one size and place: the one painted behind holds the other, never both ways.
+      if (isHolder(item) && holder.rect.w * holder.rect.h === area && paint(holder.item) > paint(item)) continue;
+      return holder.item.id;
+    }
+    return null;
+  };
+
+  const nodes = new Map<string, Layer>(items.map((item) => [item.id, { item, depth: 0, parent: parentOf(item), children: [] }]));
+  const roots: Layer[] = [];
+  for (const node of nodes.values()) (node.parent === null ? roots : (nodes.get(node.parent)?.children ?? roots)).push(node);
+  const settle = (list: Layer[], depth: number) => {
+    list.sort((a, b) => paint(b.item) - paint(a.item));
+    for (const node of list) {
+      node.depth = depth;
+      settle(node.children, depth + 1);
+    }
+  };
+  settle(roots, 0);
+  return roots;
+}
+
+/** Every layer of a tree, read top to bottom. What a folded one holds is left out. */
+export function layerRows(tree: readonly Layer[], folded: (id: string) => boolean = () => false): Layer[] {
+  return tree.flatMap((node) => [node, ...(folded(node.item.id) ? [] : layerRows(node.children, folded))]);
+}
+
+function firstLine(text: string): string {
+  return text.trim().split("\n")[0]?.trim() ?? "";
+}
+
+/** The name a file goes by: the last part of its path or address, without what follows a `?`. */
+function fileName(src: string): string {
+  if (src.startsWith("data:") || src.startsWith("blob:")) return "";
+  const last = src.split(/[?#]/)[0]?.split("/").findLast((part) => part !== "") ?? "";
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+/**
+ * What a layer is called: the name it was given, or else what it is. A
+ * section or a frame goes by its title, a note or a text by its first line,
+ * a picture by its file, and a component by its name and the state it is in.
+ */
+export function layerName(item: Item, definitions: readonly Pick<DefinitionInfo, "id" | "name">[] = [], items: readonly Item[] = []): string {
+  if (isHolder(item)) return item.title;
+  if (item.name) return item.name;
+  switch (item.type) {
+    case "note":
+      return firstLine(item.text) || "Note";
+    case "text":
+      return firstLine(item.text) || "Text";
+    case "image":
+      return (item.src && fileName(item.src)) || "Image";
+    case "component": {
+      const name = definitions.find((definition) => definition.id === item.component)?.name ?? item.component;
+      return item.state ? `${name} · ${item.state}` : name;
+    }
+    case "arrow": {
+      // An arrow goes by what it joins, so a board with many of them does not list the same word over and over.
+      const end = (id: ArrowItem["from"]) => {
+        const found = typeof id === "string" ? items.find((other) => other.id === id) : undefined;
+        return found && found.type !== "arrow" ? layerName(found, definitions) : undefined;
+      };
+      const from = end(item.from);
+      const to = end(item.to);
+      if (from && to) return `${from} to ${to}`;
+      if (from) return `Arrow from ${from}`;
+      if (to) return `Arrow to ${to}`;
+      return "Arrow";
+    }
+  }
+}
+
+/** Give a layer a name. A section or a frame is renamed itself; anything else keeps the name beside what it is, and no name takes it away again. */
+export function renameLayer(items: readonly Item[], id: string, name: string): Item[] {
+  const clean = name.trim();
+  return items.map((item) => {
+    if (item.id !== id) return item;
+    if (isHolder(item)) return clean && clean !== item.title ? { ...item, title: clean } : item;
+    if (clean === (item.name ?? "")) return item;
+    const { name: _name, ...rest } = item;
+    return (clean ? { ...rest, name: clean } : rest) as Item;
+  });
+}
+
+/** Where a dragged layer is let go. */
+export interface LayerDrop {
+  /** The section or frame it goes into, or null for the board itself. */
+  parent: string | null;
+  /** The layer it goes just above in that list, or null for the bottom of it. */
+  before: string | null;
+}
+
+function find(tree: readonly Layer[], id: string): Layer | undefined {
+  for (const node of tree) {
+    if (node.item.id === id) return node;
+    const inside = find(node.children, id);
+    if (inside) return inside;
+  }
+  return undefined;
+}
+
+/** Of `ids`, the ones no other of them holds, top to bottom. What a moved section or frame holds goes with it and is not moved again. */
+function outermost(tree: readonly Layer[], ids: ReadonlySet<string>): Layer[] {
+  return tree.flatMap((node) => (ids.has(node.item.id) ? [node] : outermost(node.children, ids)));
+}
+
+function holds(node: Layer, id: string): boolean {
+  return node.children.some((child) => child.item.id === id || holds(child, id));
+}
+
+function grow(rect: Rect, by: number): Rect {
+  return { x: rect.x - by, y: rect.y - by, w: rect.w + by * 2, h: rect.h + by * 2 };
+}
+
+/**
+ * A place for a box of `size` inside `holder`, clear of what is there: the
+ * first free one reading across and then down, a gap in from the edges. With
+ * no room left it goes in the top left corner, over what is there.
+ */
+export function placeInside(size: Size, holder: Rect, taken: readonly Rect[], gap = NEW_ITEM_GAP): Point {
+  const inset = Math.max(0, Math.min(gap, (holder.w - size.w) / 2, (holder.h - size.h) / 2));
+  const first = { x: Math.round(holder.x + inset), y: Math.round(holder.y + inset) };
+  const lastX = holder.x + holder.w - inset - size.w + 0.5;
+  const lastY = holder.y + holder.h - inset - size.h + 0.5;
+  // Every step of a gap, and just past each thing that is there, so a place right beside one is never stepped over.
+  const steps = (from: number, to: number, past: readonly number[]) => {
+    const all = new Set(past.map(Math.round).filter((at) => at >= from && at <= to));
+    for (let at = from; at <= to; at += gap) all.add(at);
+    return [...all].toSorted((a, b) => a - b);
+  };
+  for (const room of [gap, 0]) {
+    const xs = steps(first.x, lastX, taken.map((other) => other.x + other.w + room));
+    const ys = steps(first.y, lastY, taken.map((other) => other.y + other.h + room));
+    // A neighbor closer than the gap counts as in the way. One exactly a gap away does not.
+    const free = (spot: Rect) => !taken.some((other) => intersects(grow(other, room - 0.5), spot));
+    for (const y of ys) {
+      for (const x of xs) {
+        if (free({ x, y, w: size.w, h: size.h })) return { x, y };
+      }
+    }
+  }
+  return first;
+}
+
+interface Plan {
+  moving: Layer[];
+  /** How far each moved layer goes on the board, by id. Left out, it stays where it is. */
+  shifts: Map<string, Point>;
+}
+
+/** What a drop would do, or nothing when it cannot be done. */
+function plan(items: readonly Item[], tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): Plan | undefined {
+  const moving = outermost(tree, ids);
+  if (moving.length === 0) return undefined;
+  const target = drop.parent === null ? undefined : find(tree, drop.parent);
+  if (drop.parent !== null && (!target || !isHolder(target.item))) return undefined;
+  // Nothing goes into itself, or into something it holds.
+  if (target && moving.some((node) => node === target || holds(node, target.item.id))) return undefined;
+  if (drop.before !== null && moving.some((node) => node.item.id === drop.before)) return undefined;
+
+  const movingIds = new Set(moving.map((node) => node.item.id));
+  const shifts = new Map<string, Point>();
+  const rect = (item: BoxItem) => boundsOf(item, measure);
+  const staying = (list: readonly Layer[]) => list.filter((node) => !movingIds.has(node.item.id) && isBox(node.item)).map((node) => rect(node.item as BoxItem));
+  const taken = staying(target ? target.children : tree);
+  for (const node of moving) {
+    if (node.parent === drop.parent) continue;
+    // An arrow is where its ends are, so it changes places only by being moved on the board.
+    if (!isBox(node.item)) return undefined;
+    const box = rect(node.item);
+    let spot: Point;
+    if (target) {
+      const room = rect(target.item as Holder);
+      if (box.w > room.w || box.h > room.h) return undefined;
+      spot = placeInside({ w: box.w, h: box.h }, room, taken);
+    } else {
+      // Out on the board, beside the outermost section or frame it was in.
+      let outer = node;
+      for (let parent = node.parent; parent !== null; ) {
+        const up = find(tree, parent);
+        if (!up) break;
+        outer = up;
+        parent = up.parent;
+      }
+      const from = isBox(outer.item) ? rect(outer.item) : box;
+      spot = placeNew({ w: box.w, h: box.h }, { x: from.x + from.w + NEW_ITEM_GAP + box.w / 2, y: from.y + box.h / 2 }, taken);
+    }
+    taken.push({ ...box, ...spot });
+    shifts.set(node.item.id, { x: spot.x - box.x, y: spot.y - box.y });
+  }
+  return { moving, shifts };
+}
+
+/** True when the layers `ids` can be let go at `drop`. */
+export function canDropLayers(items: readonly Item[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): boolean {
+  return plan(items, layerTree(items, measure), ids, drop, measure) !== undefined;
+}
+
+/**
+ * Let the layers `ids` go at `drop`. One that changes the section or frame
+ * it is in is moved on the board, into a free place there or out beside
+ * where it was, with whatever it holds. Then the file's order is changed
+ * just enough that the list reads the way it was dropped: among things
+ * painted at the same level, as close to the place asked for as the board's
+ * painting order allows. A drop that changes nothing hands back the list it
+ * was given.
+ */
+export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure): Item[] {
+  const tree = layerTree(items, measure);
+  const planned = plan(items, tree, ids, drop, measure);
+  if (!planned) return items;
+  const { moving, shifts } = planned;
+
+  let next = [...items];
+  for (const [id, by] of shifts) {
+    if (by.x === 0 && by.y === 0) continue;
+    next = moveBy(next, next, withCarried(next, [id], measure), by.x, by.y);
+  }
+
+  const movingIds = new Set(moving.map((node) => node.item.id));
+  const siblings = (drop.parent === null ? tree : (find(tree, drop.parent)?.children ?? [])).map((node) => node.item).filter((item) => !movingIds.has(item.id));
+  const at = drop.before === null ? -1 : siblings.findIndex((item) => item.id === drop.before);
+  const index = at === -1 ? siblings.length : at;
+  const wanted = [...siblings.slice(0, index), ...moving.map((node) => node.item), ...siblings.slice(index)];
+
+  // Back to front, so each one finds the ones behind it already in place.
+  const placed = new Set<string>();
+  for (let i = wanted.length - 1; i >= 0; i -= 1) {
+    const item = wanted[i] as Item;
+    if (!movingIds.has(item.id)) continue;
+    const level = rank(item);
+    const settled = (other: Item) => rank(other) === level && (!movingIds.has(other.id) || placed.has(other.id));
+    const behind = wanted.slice(i + 1).find(settled);
+    const ahead = behind ? undefined : wanted.slice(0, i).findLast(settled);
+    placed.add(item.id);
+    if (!behind && !ahead) continue;
+    const self = next.find((other) => other.id === item.id) as Item;
+    next = next.filter((other) => other.id !== item.id);
+    const anchor = next.findIndex((other) => other.id === (behind ?? ahead)?.id);
+    // Later in the file is further forward: just after the one behind it, or just before the one ahead.
+    next.splice(behind ? anchor + 1 : anchor, 0, self);
+  }
+  return next.every((item, i) => item === items[i]) ? items : next;
+}
+
+/** A place in the list a dragged layer can be let go at, and where to draw the line or the box that shows it. */
+export interface DropTarget {
+  drop: LayerDrop;
+  /** The row the mark is drawn on. */
+  row: number;
+  /** On the row itself, for going into it, or along its top or bottom edge. */
+  edge: "into" | "above" | "below";
+  /** How far in the line starts. */
+  depth: number;
+}
+
+/**
+ * Where a pointer over the list would let a layer go. `rows` are the rows on
+ * screen, top to bottom. `part` is how far down row `index` the pointer is,
+ * from 0 to 1, and `depth` how far in it is, counted in indents. Over the
+ * middle of a section or a frame it goes into it. Under the last thing a
+ * section or frame holds, a pointer further out than that thing lets go
+ * outside it, one level for each indent.
+ */
+export function dropTargetAt(rows: readonly Layer[], index: number, part: number, depth: number): DropTarget | undefined {
+  const row = rows[index];
+  if (!row) return undefined;
+  const holder = isHolder(row.item);
+  if (holder && part >= 0.25 && part <= 0.75) return { drop: { parent: row.item.id, before: row.children[0]?.item.id ?? null }, row: index, edge: "into", depth: row.depth + 1 };
+  if (part < 0.5) return { drop: { parent: row.parent, before: row.item.id }, row: index, edge: "above", depth: row.depth };
+  const next = rows[index + 1];
+  // Open, with something in it: under its row is the top of what it holds.
+  if (holder && next && next.parent === row.item.id) return { drop: { parent: row.item.id, before: next.item.id }, row: index, edge: "below", depth: row.depth + 1 };
+  // The levels this row ends: its own, and each one it is the last of, down to where the next row starts.
+  const least = Math.max(next?.depth ?? 0, Math.min(row.depth, depth));
+  let at = row;
+  while (at.depth > least) {
+    const up = rows.findLast((candidate, i) => i < index && candidate.item.id === at.parent);
+    if (!up) break;
+    at = up;
+  }
+  const siblings = rows.filter((candidate) => candidate.parent === at.parent && candidate.depth === at.depth);
+  const after = siblings[siblings.indexOf(at) + 1];
+  return { drop: { parent: at.parent, before: after?.item.id ?? null }, row: index, edge: "below", depth: at.depth };
+}

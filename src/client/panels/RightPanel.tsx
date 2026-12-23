@@ -3,11 +3,13 @@ import { isBox, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, t
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { align, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { useMemo } from "react";
+import { align, chooseImage, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, SegmentedControl, Select, Swatches, Switch, TextField, usePresence } from "../ui/index.ts";
 
 const COLOR_NAMES: Readonly<Record<NoteColor, string>> = { yellow: "Yellow", pink: "Pink", blue: "Blue", green: "Green", purple: "Purple", gray: "Gray" };
 const COLORS = NOTE_COLORS.map((value) => ({ value, label: COLOR_NAMES[value], color: `var(--m-note-${value})` }));
@@ -30,6 +32,7 @@ function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, m
 
 function Layout({ item }: { item: BoxItem }) {
   useStore((state) => state.measured);
+  const folded = useStore((state) => state.folded);
   const box = boundsOf(item, measure);
   const ownW = "w" in item ? item.w : undefined;
   const ownH = "h" in item ? item.h : undefined;
@@ -42,7 +45,7 @@ function Layout({ item }: { item: BoxItem }) {
       return rest as unknown as Item;
     });
   return (
-    <PanelSection title="Layout">
+    <PanelSection title="Layout" fold={foldOf(folded, "layout")}>
       <Property label="Position">
         <NumberField label="X" lead="X" value={item.x} onChange={set("x")} />
         <NumberField label="Y" lead="Y" value={item.y} onChange={set("y")} />
@@ -70,6 +73,7 @@ export function ControlField({ name, control, value, onChange }: { name: string;
 }
 
 function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
+  const folded = useStore((state) => state.folded);
   if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
   const values = controlValues(definition.controls, item.values);
   const controls = Object.entries(definition.controls);
@@ -103,7 +107,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
         </PanelSection>
       )}
       {item.state === undefined && controls.length > 0 && (
-        <PanelSection title="Controls">
+        <PanelSection title="Controls" fold={foldOf(folded, "controls")}>
           {controls.map(([name, control]) => (
             <Property key={name} label={name}>
               <ControlField name={name} control={control} value={values[name]} onChange={(value) => patch<ComponentItem>([item.id], (other) => ({ ...other, values: { ...other.values, [name]: value } }), `values:${item.id}:${name}`)} />
@@ -112,7 +116,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
         </PanelSection>
       )}
       {props.length > 0 && (
-        <PanelSection title="Props">
+        <PanelSection title="Props" fold={foldOf(folded, "props")}>
           <dl className="m-props">
             {props.map(([name, type]) => (
               <div key={name}>
@@ -207,14 +211,23 @@ function ItemProperties({ item }: { item: BoxItem }) {
     case "component":
       return <ComponentProperties item={item} definition={definition} />;
     case "image":
-      return null;
+      // An empty one waits for its picture.
+      if (item.src !== undefined) return null;
+      return (
+        <PanelSection>
+          <Property label="Image">
+            <Button onClick={() => chooseImage(item.id)}>Choose image</Button>
+          </Property>
+        </PanelSection>
+      );
   }
 }
 
 /** Lining several items up with each other, and spacing three or more evenly. */
 function Arrange({ count }: { count: number }) {
+  const folded = useStore((state) => state.folded);
   return (
-    <PanelSection title="Arrange">
+    <PanelSection title="Arrange" fold={foldOf(folded, "arrange")}>
       <Property label="Align">
         <IconButton icon={AlignStartVertical} label="Align left" shortcut="alt+a" onClick={() => align("left")} />
         <IconButton icon={AlignCenterVertical} label="Align centers" shortcut="alt+h" onClick={() => align("center")} />
@@ -239,6 +252,9 @@ export function RightPanel() {
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const definitions = useStore((state) => state.runtime.definitions);
+  const picked = useMemo(() => items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id)), [items, selection]);
+  // What was last selected is kept for a moment after it is let go, so the panel is seen going.
+  const shown = usePresence(open && picked.length > 0 ? picked : null);
 
   if (!open) {
     return (
@@ -247,15 +263,15 @@ export function RightPanel() {
       </div>
     );
   }
-  const chosen = items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
-  if (chosen.length === 0) return null;
+  const chosen = shown.value;
+  if (!chosen) return null;
 
   const only = chosen.length === 1 ? chosen[0] : undefined;
   const title = only ? (only.type === "component" ? (definitions.find((definition) => definition.id === only.component)?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
   const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
 
   return (
-    <Panel side="right" title={title} actions={<IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />}>
+    <Panel side="right" title={title} leaving={shown.leaving} actions={<IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />}>
       {only ? (
         <>
           <ItemProperties item={only} />

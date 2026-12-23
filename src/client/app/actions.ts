@@ -1,12 +1,13 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, newId, sameEnd, type ArrowEnd, type BoxItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
-import { clampZoom, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
+import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, copyable, distributeItems, moveBy, removeItems, reorder, type AlignTo } from "./items.ts";
+import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
 import { boardSize } from "./sizing.ts";
 import { get, measure, set, toast, type Tool } from "./store.ts";
 
@@ -68,7 +69,7 @@ export function addItems(items: Item[], options: { edit?: boolean } = {}): void 
   set({ selection: items.map((item) => item.id), editing: options.edit ? first.id : null, tool: "select" });
 }
 
-export function createAt(type: Exclude<ItemType, "arrow" | "image" | "component">, point: Point, size?: { w: number; h: number }): void {
+export function createAt(type: Exclude<ItemType, "arrow" | "component">, point: Point, size?: { w: number; h: number }): void {
   const id = newId(type, ids());
   const x = Math.round(point.x);
   const y = Math.round(point.y);
@@ -81,6 +82,9 @@ export function createAt(type: Exclude<ItemType, "arrow" | "image" | "component"
       return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.section.w, h: size?.h ?? DEFAULTS.section.h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
     case "frame":
       return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.frame.w, h: size?.h ?? DEFAULTS.frame.h, title: "Desktop" }]);
+    case "image":
+      // An empty place for a picture: the size it was drawn, or the usual one around a click.
+      return addItems([size ? { id, type, x, y, w: size.w, h: size.h } : { id, type, x: x - DEFAULTS.image.w / 2, y: y - DEFAULTS.image.h / 2, w: DEFAULTS.image.w, h: DEFAULTS.image.h }]);
   }
 }
 
@@ -233,33 +237,92 @@ async function readPicture(picture: Blob): Promise<{ w: number; h: number; bytes
   }
 }
 
-/** Save pictures into the project and put them on the board, side by side from `at`. */
-export async function addImages(files: readonly Blob[], at?: Point): Promise<void> {
+function givenName(picture: Blob): string {
+  return picture instanceof File && picture.name ? picture.name : `pasted.${picture.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png"}`;
+}
+
+/** Read a picture and save it into the project. Says so and gives nothing back when it cannot be done. */
+async function savePicture(picture: Blob): Promise<{ src: string; w: number; h: number } | undefined> {
+  const given = givenName(picture);
+  try {
+    const read = await readPicture(picture);
+    if (!read) {
+      toast(`This browser cannot open ${given}.`);
+      return undefined;
+    }
+    const src = await api.upload(read.bytes, read.converted ? `${given.replace(/\.[^.]*$/, "")}.png` : given);
+    return { src, w: read.w, h: read.h };
+  } catch (error) {
+    toast(`Could not add ${given}: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
+}
+
+/** The empty image with this id, if there is one. */
+export function emptyImage(id: string | undefined): ImageItem | undefined {
+  const item = id === undefined ? undefined : get().items.find((candidate) => candidate.id === id);
+  return item?.type === "image" && item.src === undefined ? item : undefined;
+}
+
+/**
+ * Put a picture into an empty image. It is shown whole, as large as fits in
+ * the box that was drawn for it and no larger than the picture is, in the
+ * middle of that box, and the item becomes the picture's own shape.
+ */
+export async function fillImage(id: string, picture: Blob): Promise<void> {
+  if (!picture.type.startsWith("image/")) return toast("Only pictures can go on a board.");
+  const saved = await savePicture(picture);
+  if (!saved) return;
+  patchItems([id], (item) => {
+    if (item.type !== "image") return item;
+    const box = boundsOf(item, measure);
+    const scale = fitScale(saved, box);
+    const w = Math.max(1, Math.round(saved.w * scale));
+    const h = Math.max(1, Math.round(saved.h * scale));
+    return { ...item, x: Math.round(box.x + (box.w - w) / 2), y: Math.round(box.y + (box.h - h) / 2), w, h, src: saved.src };
+  });
+}
+
+/** Ask for one picture from the computer, for the image with this id. */
+export function chooseImage(id: string): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) void fillImage(id, file);
+  });
+  input.click();
+}
+
+/**
+ * Save pictures into the project and put them on the board, side by side
+ * from `at`. With `into`, the id of an empty image, the first picture goes
+ * there and the rest go down beside it.
+ */
+export async function addImages(files: readonly Blob[], at?: Point, into?: string): Promise<void> {
   const pictures = files.filter((file) => file.type.startsWith("image/"));
   if (pictures.length === 0) {
     if (files.length > 0) toast("Only pictures can go on a board.");
     return;
   }
+  const target = emptyImage(into);
+  if (target) {
+    await fillImage(target.id, pictures[0] as Blob);
+    pictures.shift();
+    if (pictures.length === 0) return;
+  }
   const start = at ?? viewCenter();
   const added: BoxItem[] = [];
   let x = start.x;
   for (const picture of pictures) {
-    const given = picture instanceof File && picture.name ? picture.name : `pasted.${picture.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png"}`;
-    try {
-      const read = await readPicture(picture);
-      if (!read) {
-        toast(`This browser cannot open ${given}.`);
-        continue;
-      }
-      const src = await api.upload(read.bytes, read.converted ? `${given.replace(/\.[^.]*$/, "")}.png` : given);
-      const w = Math.min(read.w, 480);
-      const h = Math.round((read.h / read.w) * w);
-      const spot = at ? { x: Math.round(x), y: Math.round(start.y) } : freeSpot({ w, h }, added);
-      added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", ...spot, w, h, src });
-      x += w + 24;
-    } catch (error) {
-      toast(`Could not add ${given}: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    const saved = await savePicture(picture);
+    if (!saved) continue;
+    const w = Math.min(saved.w, 480);
+    const h = Math.round((saved.h / saved.w) * w);
+    const spot = at && !target ? { x: Math.round(x), y: Math.round(start.y) } : freeSpot({ w, h }, added);
+    added.push({ id: newId("image", new Set([...ids(), ...added.map((item) => item.id)])), type: "image", ...spot, w, h, src: saved.src });
+    x += w + 24;
   }
   addItems(added);
 }
@@ -282,6 +345,45 @@ export function zoomToSelection(): void {
   const chosen = items.filter((item) => selection.includes(item.id));
   const bounds = boundsOfAll(chosen, measure, items);
   if (bounds) zoomToFit(bounds);
+}
+
+/**
+ * Bring items into sight. What is already wholly in the free part of the
+ * canvas stays put. Otherwise the board slides to put it in the middle, and
+ * zooms out only when it is too large to fit as it is.
+ */
+export function revealItems(targets: readonly string[]): void {
+  const { items, camera } = get();
+  const bounds = boundsOfAll(items.filter((item) => targets.includes(item.id)), measure, items);
+  if (!bounds) return;
+  const area = freeArea();
+  const onScreen = rectToScreen(camera, bounds);
+  if (contains(area, onScreen)) return;
+  if (onScreen.w > area.w - 32 || onScreen.h > area.h - 32) return zoomToFit(bounds);
+  set({ camera: { ...camera, x: Math.round(camera.x + area.x + area.w / 2 - (onScreen.x + onScreen.w / 2)), y: Math.round(camera.y + area.y + area.h / 2 - (onScreen.y + onScreen.h / 2)) } });
+  rememberCamera();
+}
+
+/** Pick a layer from the list: it is selected and brought into sight. With `add`, it joins the selection or leaves it. */
+export function selectLayer(id: string, add = false): void {
+  const { selection, tool } = get();
+  const next = add ? (selection.includes(id) ? selection.filter((other) => other !== id) : [...selection, id]) : [id];
+  // The list arranges the board, so it puts down whatever tool was being used on it.
+  set({ selection: next, editing: null, placing: null, ...(tool === "select" ? {} : { tool: "select" as const }) });
+  if (next.includes(id)) revealItems([id]);
+}
+
+export function renameItem(id: string, name: string): void {
+  change((list) => {
+    const next = renameLayer(list, id, name);
+    return next.every((item, index) => item === list[index]) ? list : next;
+  });
+}
+
+/** Let dragged layers go at a place in the list. They stay selected. */
+export function dropLayersAt(targets: readonly string[], drop: LayerDrop): void {
+  change((list) => dropLayers(list, new Set(targets), drop, measure));
+  set({ selection: [...targets], editing: null });
 }
 
 export function togglePanel(side: "left" | "right"): void {

@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest";
+import { boundsOf } from "../src/client/app/items.ts";
+import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, placeInside, renameLayer, type Layer } from "../src/client/app/layers.ts";
+import type { BoxItem, Item } from "../src/shared/board.ts";
+import { contains } from "../src/shared/geometry.ts";
+
+const none = () => undefined;
+const note = (id: string, x: number, y: number, text = ""): Item => ({ id, type: "note", x, y, w: 100, h: 100, color: "yellow", text });
+const frame = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: "frame", x, y, w, h, title: id.toUpperCase() });
+const section = (id: string, x: number, y: number, w: number, h: number): Item => ({ id, type: "section", x, y, w, h, color: "gray", title: id.toUpperCase() });
+
+/** A tree as nested ids, which is all most of these read. */
+const ids = (tree: readonly Layer[]): unknown[] => tree.map((node) => (node.children.length > 0 ? [node.item.id, ids(node.children)] : node.item.id));
+const box = (items: readonly Item[], id: string) => boundsOf(items.find((item) => item.id === id) as BoxItem, none);
+const parentOf = (items: readonly Item[], id: string) => layerRows(layerTree(items, none)).find((row) => row.item.id === id)?.parent;
+
+// A section holding a frame holding two notes, a note loose in the section, and a note and an arrow out on the board.
+const board: Item[] = [
+  section("s", 0, 0, 1000, 800),
+  frame("f", 100, 100, 500, 500),
+  note("a", 150, 150),
+  note("b", 300, 150),
+  note("loose", 700, 100),
+  note("out", 1200, 0),
+  { id: "arrow", type: "arrow", from: "out", to: { x: 1500, y: 300 } },
+];
+
+describe("the tree", () => {
+  it("puts each thing under the smallest section or frame that wholly holds it", () => {
+    expect(ids(layerTree(board, none))).toEqual(["arrow", "out", ["s", ["loose", ["f", ["b", "a"]]]]]);
+  });
+
+  it("reads front to back: arrows, the rest, frames, then sections, and the later in the file the further forward", () => {
+    const items: Item[] = [note("n1", 0, 0), frame("f1", 2000, 0, 200, 200), section("s1", 3000, 0, 200, 200), note("n2", 500, 0), frame("f2", 2500, 0, 200, 200)];
+    expect(ids(layerTree(items, none))).toEqual(["n2", "n1", "f2", "f1", "s1"]);
+  });
+
+  it("leaves out on the board what only partly overlaps a frame", () => {
+    const items: Item[] = [frame("f", 0, 0, 300, 300), note("half", 250, 250)];
+    expect(ids(layerTree(items, none))).toEqual(["half", "f"]);
+  });
+
+  it("holds an arrow whose whole line is inside", () => {
+    const items: Item[] = [frame("f", 0, 0, 800, 400), note("a", 50, 50), note("b", 500, 50), { id: "ab", type: "arrow", from: "a", to: "b" }];
+    expect(ids(layerTree(items, none))).toEqual([["f", ["ab", "b", "a"]]]);
+  });
+
+  it("never lets two frames of one size hold each other", () => {
+    const items: Item[] = [frame("f1", 0, 0, 300, 300), frame("f2", 0, 0, 300, 300)];
+    expect(ids(layerTree(items, none))).toEqual([["f1", ["f2"]]]);
+  });
+
+  it("counts how deep each thing is", () => {
+    const depths = Object.fromEntries(layerRows(layerTree(board, none)).map((row) => [row.item.id, row.depth]));
+    expect(depths).toEqual({ arrow: 0, out: 0, s: 0, loose: 1, f: 1, b: 2, a: 2 });
+  });
+
+  it("leaves out what a folded section or frame holds", () => {
+    const rows = layerRows(layerTree(board, none), (id) => id === "f");
+    expect(rows.map((row) => row.item.id)).toEqual(["arrow", "out", "s", "loose", "f"]);
+  });
+});
+
+describe("names", () => {
+  const definitions = [{ id: "button", name: "Button" }];
+
+  it("go by what the thing is", () => {
+    expect(layerName(frame("f", 0, 0, 10, 10))).toBe("F");
+    expect(layerName(note("n", 0, 0, "  Call the bank\nbefore noon"))).toBe("Call the bank");
+    expect(layerName(note("n", 0, 0))).toBe("Note");
+    expect(layerName({ id: "t", type: "text", x: 0, y: 0, size: "medium", text: "" })).toBe("Text");
+    expect(layerName({ id: "i", type: "image", x: 0, y: 0, src: "assets/team%20photo.png" })).toBe("team photo.png");
+    expect(layerName({ id: "i", type: "image", x: 0, y: 0, src: "https://example.com/a/hero.jpg?w=2" })).toBe("hero.jpg");
+    expect(layerName({ id: "i", type: "image", x: 0, y: 0, w: 10, h: 10 })).toBe("Image");
+    expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "button" }, definitions)).toBe("Button");
+    expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "button", state: "Disabled" }, definitions)).toBe("Button · Disabled");
+    expect(layerName({ id: "c", type: "component", x: 0, y: 0, component: "gone" }, definitions)).toBe("gone");
+    expect(layerName({ id: "a", type: "arrow", from: "x", to: "y" })).toBe("Arrow");
+    const joined = [note("n", 0, 0, "Idea"), frame("f", 0, 0, 10, 10)];
+    expect(layerName({ id: "a", type: "arrow", from: "n", to: "f" }, [], joined)).toBe("Idea to F");
+    expect(layerName({ id: "a", type: "arrow", from: "n", to: { x: 0, y: 0 } }, [], joined)).toBe("Arrow from Idea");
+    expect(layerName({ id: "a", type: "arrow", from: { x: 0, y: 0 }, to: "f" }, [], joined)).toBe("Arrow to F");
+    expect(layerName({ id: "a", type: "arrow", name: "Flow", from: "n", to: "f" }, [], joined)).toBe("Flow");
+  });
+
+  it("go by the name a thing was given", () => {
+    expect(layerName({ ...note("n", 0, 0, "Words"), name: "Reminder" })).toBe("Reminder");
+  });
+
+  it("are given, changed and taken away again", () => {
+    const named = renameLayer(board, "a", "  First  ");
+    expect(named.find((item) => item.id === "a")).toMatchObject({ name: "First" });
+    const cleared = renameLayer(named, "a", " ");
+    expect(cleared.find((item) => item.id === "a")).not.toHaveProperty("name");
+    expect(renameLayer(board, "f", "Home").find((item) => item.id === "f")).toMatchObject({ title: "Home" });
+    // A frame keeps its title when the new one is empty.
+    expect(renameLayer(board, "f", "").find((item) => item.id === "f")).toMatchObject({ title: "F" });
+  });
+});
+
+describe("a place inside", () => {
+  const holder = { x: 0, y: 0, w: 400, h: 300 };
+
+  it("is a gap in from the corner when nothing is there", () => {
+    expect(placeInside({ w: 100, h: 100 }, holder, [])).toEqual({ x: 24, y: 24 });
+  });
+
+  it("is beside what is there, a gap away", () => {
+    expect(placeInside({ w: 100, h: 100 }, holder, [{ x: 24, y: 24, w: 100, h: 100 }])).toEqual({ x: 148, y: 24 });
+  });
+
+  it("is the corner itself for something as large as the holder", () => {
+    expect(placeInside({ w: 400, h: 300 }, holder, [])).toEqual({ x: 0, y: 0 });
+  });
+
+  it("is the first corner when every place is taken", () => {
+    expect(placeInside({ w: 100, h: 100 }, holder, [holder])).toEqual({ x: 24, y: 24 });
+  });
+});
+
+describe("dropping a layer", () => {
+  const order = (items: readonly Item[]) => items.map((item) => item.id).join(" ");
+
+  it("moves it in front of the one it is dropped above", () => {
+    // `a` goes above `b`: later in the file, and nowhere on the board.
+    const next = dropLayers(board, new Set(["a"]), { parent: "f", before: "b" }, none);
+    expect(ids(layerTree(next, none))).toEqual(["arrow", "out", ["s", ["loose", ["f", ["a", "b"]]]]]);
+    expect(box(next, "a")).toEqual(box(board, "a"));
+  });
+
+  it("moves it behind the rest when dropped at the bottom", () => {
+    const next = dropLayers(board, new Set(["b"]), { parent: "f", before: null }, none);
+    expect(ids(layerTree(next, none))).toEqual(["arrow", "out", ["s", ["loose", ["f", ["a", "b"]]]]]);
+    const back = dropLayers(next, new Set(["b"]), { parent: "f", before: "a" }, none);
+    expect(order(back)).toBe(order(board));
+  });
+
+  it("hands back the same list when nothing changes", () => {
+    expect(dropLayers(board, new Set(["b"]), { parent: "f", before: "a" }, none)).toBe(board);
+  });
+
+  it("puts it into a frame, at a free place there", () => {
+    const next = dropLayers(board, new Set(["out"]), { parent: "f", before: "b" }, none);
+    expect(parentOf(next, "out")).toBe("f");
+    expect(contains(box(next, "f"), box(next, "out"))).toBe(true);
+    for (const other of ["a", "b"]) expect(box(next, "out")).not.toEqual(box(next, other));
+    expect(ids(layerTree(next, none))).toEqual(["arrow", ["s", ["loose", ["f", ["out", "b", "a"]]]]]);
+  });
+
+  it("takes it out of a frame, into the section around it", () => {
+    const next = dropLayers(board, new Set(["a"]), { parent: "s", before: "loose" }, none);
+    expect(parentOf(next, "a")).toBe("s");
+    expect(contains(box(next, "f"), box(next, "a"))).toBe(false);
+  });
+
+  it("takes it out onto the board, beside the section it was in", () => {
+    const next = dropLayers(board, new Set(["a"]), { parent: null, before: "out" }, none);
+    expect(parentOf(next, "a")).toBe(null);
+    expect(box(next, "a").x).toBeGreaterThanOrEqual(1000);
+    expect(ids(layerTree(next, none))[1]).toBe("a");
+  });
+
+  it("carries what a frame holds", () => {
+    const next = dropLayers(board, new Set(["f"]), { parent: null, before: null }, none);
+    expect(parentOf(next, "f")).toBe(null);
+    expect(parentOf(next, "a")).toBe("f");
+    expect(box(next, "a").x - box(next, "f").x).toBe(50);
+  });
+
+  it("moves several at once, and keeps their order", () => {
+    const next = dropLayers(board, new Set(["a", "b"]), { parent: "s", before: "loose" }, none);
+    expect(ids(layerTree(next, none))).toEqual(["arrow", "out", ["s", ["b", "a", "loose", "f"]]]);
+    expect(box(next, "a")).not.toEqual(box(next, "b"));
+  });
+
+  it("moves only the frame when what it holds is dragged along with it", () => {
+    const next = dropLayers(board, new Set(["f", "a"]), { parent: null, before: null }, none);
+    expect(parentOf(next, "a")).toBe("f");
+  });
+
+  it("refuses what cannot be", () => {
+    // Into itself, or into something it holds.
+    expect(canDropLayers(board, new Set(["s"]), { parent: "f", before: null }, none)).toBe(false);
+    expect(canDropLayers(board, new Set(["f"]), { parent: "f", before: null }, none)).toBe(false);
+    // Into something that is not a section or a frame.
+    expect(canDropLayers(board, new Set(["out"]), { parent: "a", before: null }, none)).toBe(false);
+    // Something too large for where it is going.
+    expect(canDropLayers([...board, frame("big", 3000, 0, 900, 900)], new Set(["big"]), { parent: "f", before: null }, none)).toBe(false);
+    // An arrow goes where its ends are.
+    expect(canDropLayers(board, new Set(["arrow"]), { parent: "f", before: null }, none)).toBe(false);
+    expect(canDropLayers(board, new Set(["out"]), { parent: "f", before: null }, none)).toBe(true);
+    expect(dropLayers(board, new Set(["s"]), { parent: "f", before: null }, none)).toBe(board);
+  });
+});
+
+describe("where a pointer lets go", () => {
+  // arrow, out, s, loose, f, b, a
+  const rows = layerRows(layerTree(board, none));
+  const at = (id: string) => rows.findIndex((row) => row.item.id === id);
+
+  it("is above a row over its top half", () => {
+    expect(dropTargetAt(rows, at("out"), 0.2, 0)).toMatchObject({ drop: { parent: null, before: "out" }, edge: "above", depth: 0 });
+    expect(dropTargetAt(rows, at("b"), 0.2, 2)).toMatchObject({ drop: { parent: "f", before: "b" }, edge: "above", depth: 2 });
+  });
+
+  it("is under a row over its bottom half", () => {
+    expect(dropTargetAt(rows, at("b"), 0.8, 2)).toMatchObject({ drop: { parent: "f", before: "a" }, edge: "below", depth: 2 });
+    expect(dropTargetAt(rows, at("arrow"), 0.8, 0)).toMatchObject({ drop: { parent: null, before: "out" }, edge: "below" });
+  });
+
+  it("is inside a section or a frame over its middle", () => {
+    expect(dropTargetAt(rows, at("f"), 0.5, 1)).toMatchObject({ drop: { parent: "f", before: "b" }, edge: "into", depth: 2 });
+    const folded = layerRows(layerTree(board, none), (id) => id === "f");
+    expect(dropTargetAt(folded, at("f"), 0.5, 1)).toMatchObject({ drop: { parent: "f", before: "b" }, edge: "into" });
+  });
+
+  it("is the top of what an open frame holds, under its row", () => {
+    expect(dropTargetAt(rows, at("f"), 0.9, 1)).toMatchObject({ drop: { parent: "f", before: "b" }, edge: "below", depth: 2 });
+  });
+
+  it("goes out a level for each indent the pointer is short of, under the last thing held", () => {
+    expect(dropTargetAt(rows, at("a"), 0.8, 2)).toMatchObject({ drop: { parent: "f", before: null }, depth: 2 });
+    expect(dropTargetAt(rows, at("a"), 0.8, 1)).toMatchObject({ drop: { parent: "s", before: null }, depth: 1 });
+    expect(dropTargetAt(rows, at("a"), 0.8, 0)).toMatchObject({ drop: { parent: null, before: null }, depth: 0 });
+  });
+
+  it("stays in when the next row is in there too", () => {
+    expect(dropTargetAt(rows, at("loose"), 0.8, 0)).toMatchObject({ drop: { parent: "s", before: "f" }, depth: 1 });
+  });
+
+  it("is nothing where there is no row", () => {
+    expect(dropTargetAt(rows, 99, 0.5, 0)).toBeUndefined();
+  });
+});

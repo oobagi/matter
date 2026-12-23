@@ -74,6 +74,7 @@ export function Overlay() {
   const overlay = useStore((state) => state.overlay);
   const tool = useStore((state) => state.tool);
   const placing = useStore((state) => state.placing !== null);
+  const hovered = useStore((state) => state.hovered);
   useStore((state) => state.measured);
 
   const find = boxFinder(items);
@@ -96,6 +97,8 @@ export function Overlay() {
     return item ? [{ id, rect: screenBox(item) }] : [];
   });
   const draft = overlay.arrow ? arrowPath(overlay.arrow, find, measure) : undefined;
+  // The thing the pointer is over in the Layers list, unless it is already marked as selected.
+  const pointed = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
 
   return (
     <div className="m-ui m-overlay">
@@ -103,6 +106,7 @@ export function Overlay() {
         <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} style={boxStyle(rect)} />
       ))}
       {group && chosen.length > 1 && <span className="m-outline" style={boxStyle(group)} />}
+      {pointed && <span className="m-outline" data-pointed="true" style={boxStyle(screenBox(pointed))} />}
       {targets.map((target) => (
         <span key={target.id} className="m-outline" data-target="true" style={boxStyle(target.rect)} />
       ))}

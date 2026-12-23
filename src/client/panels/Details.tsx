@@ -15,7 +15,7 @@ import { drawnWidth, FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, remem
 import { useStore } from "../app/store.ts";
 import { detailsTheme } from "../app/themes.ts";
 import { tokensPanelWidth } from "../app/tokens.ts";
-import { Button, EmptyState, IconButton, Property } from "../ui/index.ts";
+import { Button, EmptyState, IconButton, Property, usePresence } from "../ui/index.ts";
 import { ControlField } from "./RightPanel.tsx";
 import { ThemeButton } from "./ThemeButton.tsx";
 
@@ -354,7 +354,7 @@ const NARROWEST = 344;
  * keep up to date, and they change as the definitions file does. The board
  * under them can still be moved about, and a press on it, or Escape, closes them.
  */
-function Sheet({ host, id }: { host: HTMLElement; id: string }) {
+function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: boolean }) {
   const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
   const leftOpen = useStore((state) => state.panels.left);
@@ -398,7 +398,7 @@ function Sheet({ host, id }: { host: HTMLElement; id: string }) {
   return (
     <>
       {/* Only a shade. The board under it still takes the pointer, to be moved about or to close these (canvas/gestures.ts). */}
-      <div className="m-ui m-details-scrim" />
+      <div className="m-ui m-details-scrim" data-leaving={leaving} />
       <section
         ref={sheet}
         role="dialog"
@@ -406,6 +406,8 @@ function Sheet({ host, id }: { host: HTMLElement; id: string }) {
         className="m-ui m-surface m-details"
         aria-label={definition?.name ?? id}
         data-shown={shown}
+        data-leaving={leaving}
+        inert={leaving}
         data-under={!leftOpen}
         style={{ "--m-details-left": `${left}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
       >
@@ -424,5 +426,7 @@ function Sheet({ host, id }: { host: HTMLElement; id: string }) {
 
 export function Details({ host }: { host: HTMLElement }) {
   const id = useStore((state) => state.details);
-  return id === null ? null : <Sheet host={host} id={id} />;
+  // The last component is kept for a moment after they close, so they are seen going.
+  const shown = usePresence(id);
+  return shown.value === null ? null : <Sheet host={host} id={shown.value} leaving={shown.leaving} />;
 }

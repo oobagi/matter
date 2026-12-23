@@ -12,7 +12,7 @@
 import { isBox, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
-import { addArrow, addImages, createAt, select, startEditing, stopEditing } from "../app/actions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, select, startEditing, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowPath, boundsOf, boxFinder, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
@@ -38,7 +38,7 @@ type Gesture =
   | { kind: "move"; start: Point; origin: Item[]; ids: Set<string>; moved: boolean; pressed: string; narrowOnClick: boolean; bounds: Rect | undefined; others: Rect[] }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
   | { kind: "marquee"; start: Point; base: string[] }
-  | { kind: "draw"; start: Point }
+  | { kind: "draw"; start: Point; what: "section" | "image" }
   | { kind: "arrow"; start: Point; from: ArrowEnd; to: ArrowEnd }
   | { kind: "end"; id: string; end: "from" | "to"; origin: Item[] };
 
@@ -177,9 +177,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       settle();
       return createAt(state.tool, world);
     }
-    if (state.tool === "section") {
+    if (state.tool === "section" || state.tool === "image") {
       settle();
-      return begin(event, { kind: "draw", start: world });
+      return begin(event, { kind: "draw", start: world, what: state.tool });
     }
     if (state.tool === "arrow") {
       settle();
@@ -204,6 +204,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "end", id, end: target.end, origin: state.items });
     }
 
+    if (target.id && target.part === "action") {
+      // A button on an item, such as Choose image: the press is the button's, and the item is selected with it.
+      settle();
+      return select([target.id]);
+    }
     if (target.id) {
       const id = target.id;
       // What is open keeps the press: the words being typed, or the component in use. Its label still picks it up.
@@ -350,8 +355,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "draw": {
         if (dropped) break;
         const box = fromPoints(done.start, world);
-        if (box.w * state.camera.z > 24 && box.h * state.camera.z > 24) createAt("section", box, { w: Math.round(box.w), h: Math.round(box.h) });
-        else createAt("section", done.start);
+        // A drag draws it that size. A press alone puts one down at the usual size.
+        if (box.w * state.camera.z > 24 && box.h * state.camera.z > 24) createAt(done.what, box, { w: Math.round(box.w), h: Math.round(box.h) });
+        else createAt(done.what, done.start);
         break;
       }
       case "arrow": {
@@ -410,6 +416,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const target = hitAt(event.clientX, event.clientY);
     const item = state.items.find((candidate) => candidate.id === target.id);
     if (!item || state.editing === item.id) return;
+    // On an empty image it goes for the picture.
+    if (emptyImage(item.id)) return chooseImage(item.id);
     // A double click goes in: to the words of a note or a text, to a name, or to a component, which is then used like the real thing.
     if (item.type === "note" || item.type === "text" || item.type === "component" || ((item.type === "section" || item.type === "frame") && target.part === "label")) startEditing(item.id);
   };
@@ -458,7 +466,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const onDrop = (event: DragEvent) => {
     if (!hasFiles(event)) return;
     event.preventDefault();
-    void addImages([...(event.dataTransfer?.files ?? [])], worldPoint(event));
+    const at = worldPoint(event);
+    // Dropped on an empty image, the picture goes into it.
+    void addImages([...(event.dataTransfer?.files ?? [])], at, emptyImage(itemAt(get().items, measure, at)?.id)?.id);
   };
 
   canvas.addEventListener("pointerdown", onPointerDown);

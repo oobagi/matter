@@ -10,7 +10,10 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  * the components, which then take the pointer and the keyboard themselves.
  * The rest each make one kind of item.
  */
-export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow";
+export type Tool = "select" | "hand" | "interact" | "note" | "text" | "section" | "frame" | "arrow" | "image";
+
+/** What the left panel shows: what is on the board, or the project's components. */
+export type LeftTab = "layers" | "components";
 
 /** A token's value as changed here and not yet written to its file. */
 export interface TokenEdit {
@@ -66,6 +69,12 @@ export interface State {
   camera: Camera;
   viewport: Size;
   panels: { left: boolean; right: boolean };
+  /** The tab the left panel is on. */
+  leftTab: LeftTab;
+  /** The sections of the panels that are folded shut, and the sections and frames in the Layers list that are, by key. */
+  folded: Readonly<Record<string, true>>;
+  /** The item the pointer is over in the Layers list, marked on the board. */
+  hovered: string | null;
   runtime: RuntimeSnapshot;
   toast: { id: number; text: string } | null;
   canUndo: boolean;
@@ -96,7 +105,7 @@ export interface State {
 
 export interface Overlay {
   marquee: Rect | null;
-  /** A section being drawn. */
+  /** A section or an empty image being drawn. */
   draft: Rect | null;
   /** An arrow being drawn. */
   arrow: { from: ArrowEnd; to: ArrowEnd } | null;
@@ -125,6 +134,9 @@ let state: State = {
   camera: { x: 0, y: 0, z: 1 },
   viewport: { w: 0, h: 0 },
   panels: { left: true, right: true },
+  leftTab: "layers",
+  folded: {},
+  hovered: null,
   runtime: { status: "loading", definitions: [] },
   toast: null,
   canUndo: false,

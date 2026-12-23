@@ -4,6 +4,7 @@
  * (`?component=button`), so every component has a link of its own and the
  * browser's Back button goes from one to the last.
  */
+import { setLeftTab } from "./sidebar.ts";
 import { get, set } from "./store.ts";
 
 const PARAM = "component";
@@ -67,6 +68,8 @@ export function followAddress(): () => void {
     const details = componentIn(location.search);
     if (details === get().details) return;
     set(details === null ? { details } : { details, editing: null, placing: null });
+    // A component's details open beside its tile, which is on the Components tab.
+    if (details !== null) setLeftTab("components");
   };
   read();
   window.addEventListener("popstate", read);

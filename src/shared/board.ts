@@ -13,6 +13,8 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 
 interface Placed {
   id: string;
+  /** What the Layers list calls it. Left out, it goes by what it is: its words, its component, its file. */
+  name?: string;
   x: number;
   y: number;
 }
@@ -38,8 +40,8 @@ export interface ImageItem extends Placed {
   /** Left out, Matter fills the size in from the picture. */
   w?: number;
   h?: number;
-  /** A file in `matter/`, such as `assets/photo.png`, or a web address. */
-  src: string;
+  /** A file in `matter/`, such as `assets/photo.png`, or a web address. Left out, it is an empty place a picture is chosen for later. */
+  src?: string;
 }
 
 export interface SectionItem extends Placed {
@@ -79,6 +81,8 @@ export type ArrowEnd = string | { x: number; y: number };
 
 export interface ArrowItem {
   id: string;
+  /** What the Layers list calls it. */
+  name?: string;
   type: "arrow";
   from: ArrowEnd;
   to: ArrowEnd;
@@ -99,7 +103,7 @@ export interface Board {
 export const DEFAULTS = {
   note: { w: 220, h: 220, color: "yellow" as NoteColor },
   text: { size: "medium" as TextSize },
-  image: { w: 360 },
+  image: { w: 360, h: 240 },
   section: { w: 640, h: 420, color: "gray" as NoteColor },
   frame: { w: 1440, h: 900 },
 };
@@ -172,7 +176,8 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       return { id, type: "text", x, y, ...(w ? { w } : {}), size: oneOf(raw.size, TEXT_SIZES, DEFAULTS.text.size), text: str(raw.text) ?? "" };
     case "image": {
       const src = str(raw.src);
-      if (!src) return "an image needs a src";
+      // With no picture it is an empty place for one, which needs a size of its own.
+      if (!src) return { id, type: "image", x, y, w: w ?? DEFAULTS.image.w, h: h ?? DEFAULTS.image.h };
       return { id, type: "image", x, y, ...(w ? { w } : {}), ...(h ? { h } : {}), src };
     }
     case "section":
@@ -240,7 +245,9 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
       return;
     }
     taken.add(id);
-    items.push(item);
+    // A section or a frame goes by its title.
+    const name = item.type === "section" || item.type === "frame" ? undefined : str(record.name)?.trim();
+    items.push(name ? { ...item, name } : item);
   });
 
   const kept = items.filter((item) => {
@@ -265,7 +272,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return typeof end !== "string" || items.some((item) => item.id === end && item.type !== "arrow");
 }
 
-const KEY_ORDER = ["id", "type", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "src", "component", "state", "values", "text"];
+const KEY_ORDER = ["id", "type", "name", "x", "y", "w", "h", "from", "to", "color", "size", "title", "theme", "src", "component", "state", "values", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

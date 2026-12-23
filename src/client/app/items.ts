@@ -117,13 +117,18 @@ export function moveBy(items: readonly Item[], origin: readonly Item[], ids: Rea
   });
 }
 
+/** True for a picture, which keeps its shape. An empty image has none to keep. */
+function hasShape(item: BoxItem | undefined): boolean {
+  return item?.type === "image" && item.src !== undefined;
+}
+
 /** Which grips an item offers. Text only gets wider; a picture keeps its shape. */
 export function handlesFor(selected: readonly BoxItem[]): readonly Handle[] {
   if (selected.length === 0) return [];
   if (selected.length > 1) return ["nw", "ne", "se", "sw"];
   const type = selected[0]?.type;
   if (type === "text") return ["e", "w"];
-  if (type === "image") return ["nw", "ne", "se", "sw"];
+  if (hasShape(selected[0])) return ["nw", "ne", "se", "sw"];
   return ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 }
 
@@ -158,7 +163,7 @@ export function resizeStart(origin: readonly Item[], ids: readonly string[], mea
   const only = start.length === 1 ? start[0] : undefined;
   if (only) {
     const min = MIN_SIZE[only.type];
-    return { from: boundsOf(only, measure), options: { minW: min.w, minH: min.h, keepAspect: only.type === "image" } };
+    return { from: boundsOf(only, measure), options: { minW: min.w, minH: min.h, keepAspect: hasShape(only) } };
   }
   const from = union(start.map((item) => boundsOf(item, measure)));
   return from ? { from, options: { minW: 24, minH: 24, keepAspect: true } } : undefined;

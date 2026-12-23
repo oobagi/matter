@@ -1,16 +1,17 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { TriangleAlert } from "lucide-react";
-import type { BoxItem, ComponentItem, FrameItem, ImageItem, NoteItem, SectionItem, TextItem } from "../../shared/board.ts";
+import { Image as ImageIcon, TriangleAlert } from "lucide-react";
+import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type TextItem } from "../../shared/board.ts";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { startSize } from "../../shared/definitions.ts";
-import { patchItems, stopEditing } from "../app/actions.ts";
+import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from "../app/sizing.ts";
 import { get, reportSize, useStore } from "../app/store.ts";
+import { Button } from "../ui/index.ts";
 
 interface ViewProps<T> {
   item: T;
@@ -97,6 +98,17 @@ function TextView({ item, selected, editing }: ViewProps<TextItem>) {
 
 function ImageView({ item, selected }: ViewProps<ImageItem>) {
   const ref = useMeasured(item.id);
+  // With no picture yet it is an empty place for one, and says so.
+  if (item.src === undefined) {
+    return (
+      <div ref={ref} className="m-ui m-item m-image" data-empty="true" data-item={item.id} data-selected={selected} style={place(item, { width: item.w ?? DEFAULTS.image.w, height: item.h ?? DEFAULTS.image.h })}>
+        <ImageIcon size={20} strokeWidth={1.5} aria-hidden="true" className="m-image-mark" />
+        <Button data-part="action" onClick={() => chooseImage(item.id)}>
+          Choose image
+        </Button>
+      </div>
+    );
+  }
   return (
     <div ref={ref} className="m-ui m-item m-image" data-item={item.id} data-selected={selected} style={place(item, { width: item.w ?? 360, height: item.h ?? "auto" })}>
       <img

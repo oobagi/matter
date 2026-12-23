@@ -4,6 +4,7 @@ import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
 import { followAddress, recallDetailsTheme } from "./app/details.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
+import { recallSidebar } from "./app/sidebar.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, toast, useStore } from "./app/store.ts";
 import { currentBoardTheme, viewTheme } from "./app/themes.ts";
@@ -15,12 +16,13 @@ import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
 import { TokensPanel } from "./panels/TokensPanel.tsx";
 import { Toolbar } from "./panels/Toolbar.tsx";
-import { LayerContext } from "./ui/index.ts";
+import { LayerContext, usePresence } from "./ui/index.ts";
 
 async function start(): Promise<void> {
   const info = await api.info();
   set({ info });
   recallDetailsTheme();
+  recallSidebar();
   try {
     const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
     if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
@@ -73,6 +75,7 @@ export function App({ host }: { host: HTMLElement }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   usePage(host);
   const tokensOpen = useStore((state) => state.tokens.open);
+  const tokens = usePresence(tokensOpen ? true : null);
   const boardName = useStore((state) => state.name);
   const componentName = useStore((state) => (state.details === null ? undefined : state.runtime.definitions.find((definition) => definition.id === state.details)?.name));
 
@@ -102,7 +105,9 @@ export function App({ host }: { host: HTMLElement }) {
       <Canvas host={host} />
       <div className="m-ui m-chrome">
         <LeftPanel host={host} />
-        {tokensOpen ? <TokensPanel /> : <RightPanel />}
+        {/* One panel at a time on the right: the selection's comes back once Tokens has gone. */}
+        {!tokens.value && <RightPanel />}
+        {tokens.value && <TokensPanel leaving={tokens.leaving} />}
         <Toolbar />
         <Details host={host} />
         <Toast />

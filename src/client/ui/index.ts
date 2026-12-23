@@ -3,4 +3,5 @@ export { Button, cx, EmptyState, IconButton, Kbd, Property, SegmentedControl, Se
 export { ColorField, NumberField, TextField } from "./fields.tsx";
 export { LayerContext } from "./layer.tsx";
 export { Menu, MenuItem, Popover, Select } from "./menu.tsx";
-export { Collapsed, GroupLabel, ListRow, Panel, PanelSection, Tile, Tiles } from "./panel.tsx";
+export { Collapsed, GroupLabel, ListRow, Panel, PanelSection, Tabs, Tile, Tiles, type Folding } from "./panel.tsx";
+export { usePresence } from "./presence.ts";

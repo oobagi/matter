@@ -8,6 +8,7 @@ import { openDetails } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { cancelPlacing, dropPlacing, startPlacing } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
+import { foldOf } from "../app/sidebar.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
@@ -210,7 +211,9 @@ export function Components({ host }: { host: HTMLElement }) {
   const runtime = useStore((state) => state.runtime);
   const theme = useStore(currentBoardTheme);
   const details = useStore((state) => state.details);
+  const folded = useStore((state) => state.folded);
   const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
 
@@ -233,12 +236,15 @@ export function Components({ host }: { host: HTMLElement }) {
       <TextField live icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
       {groups.map(([group, definitions]) => (
         <div key={group} role="group" aria-label={group} style={{ display: "contents" }}>
-          <GroupLabel>{group}</GroupLabel>
-          <Tiles>
-            {definitions.map((definition) => (
-              <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
-            ))}
-          </Tiles>
+          {/* A group that is folded shut still shows what a search finds in it. */}
+          <GroupLabel fold={{ ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) }}>{group}</GroupLabel>
+          {(searching || !folded[`group:${group}`]) && (
+            <Tiles>
+              {definitions.map((definition) => (
+                <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
+              ))}
+            </Tiles>
+          )}
         </div>
       ))}
       {groups.length === 0 && <EmptyState>No components match</EmptyState>}

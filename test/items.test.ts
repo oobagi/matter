@@ -151,6 +151,11 @@ describe("resizing starts", () => {
     const items: Item[] = [note("a", 0, 0), note("b", 300, 0), { id: "i", type: "image", x: 0, y: 500, w: 200, h: 100, src: "a.png" }];
     expect(resizeStart(items, ["a"], none)).toEqual({ from: { x: 0, y: 0, w: 100, h: 100 }, options: { minW: 80, minH: 48, keepAspect: false } });
     expect(resizeStart(items, ["i"], none)?.options.keepAspect).toBe(true);
+    // An empty image has no shape to keep, so it is sized like any box.
+    const empty: Item = { id: "e", type: "image", x: 0, y: 0, w: 200, h: 100 };
+    expect(resizeStart([empty], ["e"], none)?.options.keepAspect).toBe(false);
+    expect(handlesFor([empty as BoxItem])).toHaveLength(8);
+    expect(handlesFor([items[2] as BoxItem])).toEqual(["nw", "ne", "se", "sw"]);
     expect(resizeStart(items, ["a", "b"], none)).toEqual({ from: { x: 0, y: 0, w: 400, h: 100 }, options: { minW: 24, minH: 24, keepAspect: true } });
     expect(resizeStart(items, ["gone"], none)).toBeUndefined();
   });

@@ -4,7 +4,6 @@ import type { Theme } from "../../shared/config.ts";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
-import { pickImages } from "../app/shortcuts.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { toggleTokens } from "../app/tokens.ts";
@@ -17,6 +16,7 @@ const TOOLS: readonly { tool: Tool; icon: LucideIcon; label: string; shortcut: s
   { tool: "section", icon: SquareDashed, label: "Section", shortcut: "s" },
   { tool: "frame", icon: Monitor, label: "Frame", shortcut: "f" },
   { tool: "arrow", icon: MoveUpRight, label: "Arrow", shortcut: "a" },
+  { tool: "image", icon: Image, label: "Image", shortcut: "i" },
 ];
 
 /** What the board is for right now: arranging it, or using the components on it. */
@@ -108,7 +108,6 @@ export function Toolbar() {
       {TOOLS.map((entry) => (
         <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
       ))}
-      <IconButton size="large" icon={Image} label="Image" shortcut="i" onClick={pickImages} onFocus={(event) => event.currentTarget.blur()} />
       <Separator direction="vertical" />
       <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} onClick={undo} />
       <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} onClick={redo} />

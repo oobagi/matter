@@ -1,10 +1,10 @@
-import { addImages, align, bringTo, componentInUse, copyText, deleteSelection, duplicateSelection, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { get, set, type Tool } from "./store.ts";
 
-const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", s: "section", f: "frame", a: "arrow" };
+const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", s: "section", f: "frame", a: "arrow", i: "image" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
 const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
 
@@ -53,16 +53,6 @@ function viewKey(event: KeyboardEvent): boolean {
 function holdSpace(event: KeyboardEvent): void {
   event.preventDefault();
   if (!get().spaceHeld) set({ spaceHeld: true });
-}
-
-/** Ask for pictures from the computer and put them on the board. */
-export function pickImages(): void {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
-  input.multiple = true;
-  input.addEventListener("change", () => void addImages([...(input.files ?? [])]));
-  input.click();
 }
 
 export function attachShortcuts(): () => void {
@@ -139,7 +129,10 @@ export function attachShortcuts(): () => void {
         return;
       case "enter": {
         const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
-        if (only && only.type !== "arrow" && only.type !== "image") {
+        if (only && emptyImage(only.id)) {
+          handled();
+          chooseImage(only.id);
+        } else if (only && only.type !== "arrow" && only.type !== "image") {
           handled();
           startEditing(only.id);
         }
@@ -157,8 +150,6 @@ export function attachShortcuts(): () => void {
         return bringTo("front");
       case "[":
         return bringTo("back");
-      case "i":
-        return pickImages();
     }
     if (tool) setTool(tool);
   };
@@ -188,7 +179,8 @@ export function attachShortcuts(): () => void {
     if (!data) return;
     const pictures = [...data.files].filter((file) => file.type.startsWith("image/"));
     event.preventDefault();
-    if (pictures.length > 0) void addImages(pictures);
+    // With one empty image selected, a pasted picture goes into it.
+    if (pictures.length > 0) void addImages(pictures, undefined, get().selection.length === 1 ? get().selection[0] : undefined);
     else pasteText(data.getData("text/plain"));
   };
 

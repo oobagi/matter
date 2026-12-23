@@ -4,6 +4,7 @@ import { formatLike, fromHex, toHex } from "../../shared/color.ts";
 import type { Theme } from "../../shared/config.ts";
 import { parseTokens, tokenTable, type Token, type TokenColumn, type TokenRow, type TokenTable } from "../../shared/tokens.ts";
 import { resolveColors, type Resolved } from "../app/colors.ts";
+import { foldOf } from "../app/sidebar.ts";
 import { useStore, type TokenEdit } from "../app/store.ts";
 import { editKey, editToken, revertTokens, saveTokens, toggleTokens, tokensPanelWidth } from "../app/tokens.ts";
 import { Button, ColorField, EmptyState, GroupLabel, IconButton, Panel, PanelSection, TextField } from "../ui/index.ts";
@@ -139,8 +140,9 @@ function Table({ path, table, edits, colors }: { path: string; table: TokenTable
  * the stylesheets the config names, a column for each theme. A change shows
  * on every component at once, and is written to its file only on Save.
  */
-export function TokensPanel() {
+export function TokensPanel({ leaving = false }: { leaving?: boolean }) {
   const { files, edits, saving } = useStore((state) => state.tokens);
+  const folded = useStore((state) => state.folded);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const sheets = useMemo(() => files.map((file): Sheet => ({ path: file.path, ...(file.text === undefined ? {} : { table: tokenTable(parseTokens(file.text), themes) }) })), [files, themes]);
   const colors = useColors(sheets, edits);
@@ -150,6 +152,7 @@ export function TokensPanel() {
     <Panel
       side="right"
       title="Tokens"
+      leaving={leaving}
       width={tokensPanelWidth()}
       actions={<IconButton icon={X} label="Close tokens" tooltipSide="bottom" onClick={toggleTokens} />}
       footer={
@@ -167,7 +170,7 @@ export function TokensPanel() {
       }
     >
       {sheets.map(({ path, table }) => (
-        <PanelSection key={path} {...(sheets.length > 1 ? { title: path } : {})}>
+        <PanelSection key={path} {...(sheets.length > 1 ? { title: path, fold: foldOf(folded, `tokens:${path}`) } : {})}>
           {table ? <Table path={path} table={table} edits={edits} colors={colors} /> : <EmptyState>{path} could not be read.</EmptyState>}
         </PanelSection>
       ))}

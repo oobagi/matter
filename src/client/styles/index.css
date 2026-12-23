@@ -38,12 +38,18 @@
   --m-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
   --m-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* For what goes away. It starts slowly, or it would be gone before it was seen going. */
+  --m-ease-leave: cubic-bezier(0.4, 0, 1, 1);
 
   /* Code. Each reads at 4.5:1 or more on a panel. */
   --m-code-keyword: #3a5bd9;
   --m-code-value: #1f7a4a;
   --m-code-number: #a84d12;
   --m-code-type: #7a48c4;
+
+  /* The squares of an empty image. */
+  --m-empty: #ecece8;
+  --m-empty-2: #e4e4df;
 
   --m-note-yellow: #ffe680;
   --m-note-pink: #ffc4d6;
@@ -165,7 +171,7 @@
     opacity: 0.4;
     pointer-events: none;
   }
-  :is(.m-button, .m-icon-button, .m-select, .m-switch, .m-menu-item, .m-segment, .m-swatch):focus-visible {
+  :is(.m-button, .m-icon-button, .m-select, .m-switch, .m-menu-item, .m-segment, .m-tab, .m-swatch):focus-visible {
     box-shadow: 0 0 0 2px var(--m-accent);
   }
 
@@ -484,6 +490,27 @@
     border-radius: 8px;
   }
 
+  /* Tabs: words side by side, the one that is on filled. They have no track, so they do not read as a setting. Every one has the same weight, so none moves as another is picked. */
+  .m-tabs {
+    display: flex;
+    gap: 2px;
+  }
+  .m-tab {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-control);
+    color: var(--m-text-2);
+    font-weight: 500;
+    transition: color 120ms var(--m-ease);
+  }
+  .m-tab:hover {
+    color: var(--m-text);
+  }
+  .m-tab[aria-selected="true"] {
+    background: var(--m-fill);
+    color: var(--m-text);
+  }
+
   /* Swatches */
   .m-swatches {
     display: flex;
@@ -521,10 +548,39 @@
     max-height: calc(100% - 24px);
     border-radius: var(--m-radius-panel);
     overflow: hidden;
+    animation: m-enter 180ms var(--m-ease);
+  }
+  /* Every panel, and a component's details, opens the same way: it fades in over a short slide from the side it is on, and goes back the way it came. */
+  .m-panel[data-side="right"] {
+    --m-from: 8px;
+  }
+  :is(.m-panel, .m-details)[data-leaving="true"] {
+    animation: m-leave 120ms var(--m-ease-leave) forwards;
+  }
+  @keyframes m-enter {
+    from {
+      opacity: 0;
+      translate: var(--m-from, -8px) 0;
+    }
+  }
+  @keyframes m-leave {
+    to {
+      opacity: 0;
+      translate: var(--m-from, -8px) 0;
+    }
   }
   .m-panel[data-side="left"] {
     left: 12px;
     bottom: 12px;
+  }
+  /* What stays under the header while the rest scrolls: the panel's tabs. The rest goes under its line. */
+  .m-panel-bar {
+    flex: none;
+    padding: 0 6px 6px;
+    border-bottom: 1px solid var(--m-line);
+  }
+  .m-panel-bar + .m-panel-body {
+    padding-top: 6px;
   }
   /* It ends above the toolbar, which reaches under a wide panel, and under any panel in a narrow window. */
   .m-panel[data-side="right"] {
@@ -560,26 +616,62 @@
   .m-panel-section {
     display: flex;
     flex-direction: column;
+    flex: none;
     gap: 2px;
     padding-bottom: 10px;
   }
-  .m-panel-section {
-    flex: none;
+  /* Folded shut, a section is only its name, with the same room above and below. */
+  .m-panel-section[data-folded="true"] {
+    padding-bottom: 6px;
   }
-  .m-panel-section-header {
+  /* The name over a part of a panel, or over a group in a list. A button at its end lines up with the one in the panel's header. */
+  .m-panel-section-header,
+  .m-group-label {
     display: flex;
     align-items: center;
     flex: none;
     height: 28px;
-    padding: 0 0 0 8px;
+    padding: 0 2px 0 8px;
     color: var(--m-text-2);
     font-size: 12px;
+    line-height: 16px;
     font-weight: 500;
   }
-  .m-panel-section-header > span {
+  .m-heading {
     flex: 1;
+    min-width: 0;
+    text-align: left;
   }
-  .m-panel-section + .m-panel-section {
+  /* A name that folds its part shut. The mark hangs in the panel's edge, so the name starts where every other one does. The whole line takes the press. */
+  .m-heading.m-fold {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    height: 28px;
+    margin-left: -13px;
+    border-radius: var(--m-radius-inner);
+  }
+  .m-fold-mark {
+    color: var(--m-text-3);
+    transition:
+      rotate 120ms var(--m-ease),
+      color 120ms var(--m-ease);
+  }
+  .m-fold[aria-expanded="true"] > .m-fold-mark {
+    rotate: 90deg;
+  }
+  .m-fold:hover,
+  .m-fold:hover > .m-fold-mark {
+    color: var(--m-text);
+  }
+  .m-heading.m-fold:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  /* The line between two parts of a panel, or of a component's details, goes from edge to edge. */
+  .m-panel-section + .m-panel-section,
+  .m-details-section:not(:first-child) {
+    margin-inline: -6px;
+    padding-inline: 6px;
     border-top: 1px solid var(--m-line);
     padding-top: 6px;
   }
@@ -675,6 +767,14 @@
     background: rgba(20, 20, 15, 0.08);
     animation: m-fade 160ms var(--m-ease);
   }
+  .m-details-scrim[data-leaving="true"] {
+    animation: m-fade-out 120ms var(--m-ease-leave) forwards;
+  }
+  @keyframes m-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
   /* What is under the shade is part of the board for now: a press on the selection's panel is a press on the board. */
   .m-chrome > .m-details-scrim,
   .m-chrome:has(> .m-details) > :is(.m-panel[data-side="right"]:not(:has(.m-tokens)), .m-collapsed[data-side="right"]) {
@@ -698,7 +798,7 @@
     border-radius: var(--m-radius-panel);
     overflow: hidden;
     outline: none;
-    animation: m-open 180ms var(--m-ease);
+    animation: m-enter 180ms var(--m-ease);
   }
   /* With the left panel folded away, it opens under the button that is left of it. */
   .m-details[data-under="true"] {
@@ -708,12 +808,6 @@
   .m-details[data-shown="false"] {
     opacity: 0;
     animation: none;
-  }
-  @keyframes m-open {
-    from {
-      opacity: 0;
-      translate: -8px 0;
-    }
   }
   .m-details-header {
     display: flex;
@@ -771,10 +865,6 @@
   }
   .m-details-section:last-child {
     padding-bottom: 0;
-  }
-  .m-details-section:not(:first-child) {
-    border-top: 1px solid var(--m-line);
-    padding-top: 6px;
   }
   .m-details .m-details-heading {
     height: 28px;
@@ -954,6 +1044,8 @@
     height: 40px;
     padding: 0 6px;
     border-radius: 12px;
+    /* It comes in where the panel was, once the panel has gone. */
+    animation: m-fade 120ms var(--m-ease) 120ms backwards;
   }
   .m-collapsed[data-side="left"] {
     left: 12px;
@@ -977,7 +1069,7 @@
     border-radius: var(--m-radius-control);
   }
   .m-row:hover,
-  .m-row:has([aria-expanded="true"]) {
+  .m-row:has(.m-row-end [aria-expanded="true"]) {
     background: var(--m-hover);
   }
   .m-row[data-selected="true"] {
@@ -985,18 +1077,95 @@
     font-weight: 500;
   }
   .m-row-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex: 1;
     min-width: 0;
     height: 28px;
     padding: 0 8px;
     border-radius: var(--m-radius-control);
-    overflow: hidden;
     text-align: left;
+  }
+  .m-row-name {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .m-row-label:focus-visible {
+  .m-row-icon {
+    color: var(--m-text-2);
+  }
+  /* A row in a list with rows inside rows. The mark that folds a row has 18, and starts where a board's name does. Each level is 18 further in, so a row's mark is under the icon of the row it is in. */
+  .m-row[data-tree="true"] {
+    padding-left: calc(var(--m-depth, 0) * 18px);
+  }
+  .m-row[data-tree="true"] > .m-row-label {
+    padding-left: 0;
+  }
+  /* What is selected on the board has the board's own color, and not the gray of the board that is open. Its name keeps its weight, so it is cut off at the same letter. */
+  .m-row[data-tree="true"][data-selected="true"] {
+    background: var(--m-accent-soft);
+    font-weight: 400;
+  }
+  .m-row-fold {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 28px;
+  }
+  /* A row being renamed: its icon and its name stay where they were, with the field around them. */
+  .m-row-edit {
+    display: block;
+  }
+  .m-row-edit .m-field-lead {
+    color: var(--m-text-2);
+  }
+
+  /* Layers: the rows of what is on the board, and the mark that shows where a dragged one would go. */
+  .m-layers {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .m-layer-row {
+    position: relative;
+    display: block;
+  }
+  .m-layer-row[data-moving="true"] {
+    opacity: 0.5;
+  }
+  .m-layers[data-dragging="true"] .m-row-label {
+    cursor: grabbing;
+  }
+  .m-layer-row[data-drop="into"] > .m-row {
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  .m-layer-row:is([data-drop="above"], [data-drop="below"])::after {
+    content: "";
+    position: absolute;
+    left: calc(18px + var(--m-drop-depth, 0) * 18px);
+    right: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--m-accent);
+    pointer-events: none;
+  }
+  .m-layer-row[data-drop="above"]::after {
+    top: -2px;
+  }
+  .m-layer-row[data-drop="below"]::after {
+    bottom: -2px;
+  }
+  .m-row:has(> .m-row-label:focus-visible) {
     box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  /* While a row is dragged the only line is the one that shows where it would go. */
+  .m-layers[data-dragging="true"] .m-layer-row:not([data-drop="into"]) > .m-row {
+    box-shadow: none;
   }
   .m-row-end {
     display: flex;
@@ -1016,6 +1185,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 8px;
+    padding-bottom: 8px;
   }
   .m-tile {
     display: flex;
@@ -1091,13 +1261,11 @@
   .m-tile:hover > .m-tile-label {
     color: var(--m-text);
   }
-  .m-group-label {
-    display: block;
-    padding: 16px 8px 6px;
-    color: var(--m-text-3);
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 500;
+  .m-tokens .m-group-label {
+    margin-top: 8px;
+  }
+  .m-field:has(+ [role="group"]) {
+    margin-bottom: 4px;
   }
 
   /* Field: a label and its control on one line */
@@ -1429,6 +1597,38 @@
     box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.12);
     pointer-events: none;
   }
+  /* An empty image: the squares that stand for nothing there, with the way to fill it in the middle. It is solid, so it reads the same on the board and on a frame of any color. */
+  .m-image[data-empty="true"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    container: m-image / size;
+    background: repeating-conic-gradient(var(--m-empty) 0 25%, var(--m-empty-2) 0 50%) 0 0 / 24px 24px;
+    color: var(--m-text-2);
+  }
+  .m-image[data-empty="true"] > .m-button {
+    background: var(--m-surface);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 1px 2px rgba(20, 20, 15, 0.08);
+    color: var(--m-text);
+  }
+  .m-image[data-empty="true"] > .m-button:hover {
+    background: var(--m-bg);
+  }
+  /* Too small for both, it keeps the button. Too small for that, the mark. What is kept has 8 clear around it. */
+  @container m-image (width < 120px) or (height < 44px) {
+    .m-image[data-empty="true"] > .m-button {
+      display: none;
+    }
+  }
+  @container m-image ((width >= 120px) and (44px <= height < 72px)) or (width < 36px) or (height < 36px) {
+    .m-image-mark {
+      display: none;
+    }
+  }
 
   /* Section and frame: only the title and the edges take the pointer, so a drag inside starts a selection. */
   .m-section,
@@ -1627,6 +1827,7 @@
     display: block;
     pointer-events: none;
   }
+  /* A line around what is selected, and around what the pointer is over in the Layers list, the same as when it is over the thing itself. */
   .m-outline {
     position: absolute;
     display: block;
