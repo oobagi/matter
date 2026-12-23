@@ -23,12 +23,19 @@ const HELD: TreeCallbacks = { onChange: writeBack, onStatus() {} };
 /** The keys that change how the board is looked at. They do that with the keyboard anywhere, a text box in a screen included. */
 const VIEW_KEYS: ReadonlySet<string> = new Set(["=", "+", "-", "0"]);
 
-/** What in a page is open over the rest of it, by the browser's own account: a dialog, or a popover. */
+/**
+ * What in a page Escape will close by the browser's own doing: a modal
+ * dialog, or a popover that is not a manual one. A manual popover (a tooltip,
+ * a toast) and a dialog opened beside the page stay open through Escape, so
+ * they must not hold the key: it would never leave Interact while one showed.
+ * When the screen's own code closes one of those on Escape, the page changes
+ * as the key goes through, and that is seen on its own.
+ */
 function popupOpen(doc: Document): boolean {
   try {
-    return doc.querySelector("dialog[open], :popover-open") !== null;
+    return doc.querySelector('dialog:modal, :popover-open:not([popover="manual" i])') !== null;
   } catch {
-    // A browser that has no popovers has none open.
+    // A browser that knows no popovers has none open.
     return doc.querySelector("dialog[open]") !== null;
   }
 }
