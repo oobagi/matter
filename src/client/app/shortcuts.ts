@@ -1,4 +1,5 @@
-import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
@@ -14,6 +15,13 @@ function isTyping(event: Event): boolean {
   const target = event.composedPath()[0];
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+/** True when the keyboard is on the board itself, and not on a button, a tab or a field of Matter's. */
+function onBoard(event: Event): boolean {
+  const target = event.composedPath()[0];
+  if (!(target instanceof Element) || target === document.body || target === document.documentElement) return true;
+  return target.closest("button, a, input, select, textarea, [tabindex], [role]") === null;
 }
 
 /** True when the key was pressed with the keyboard inside one of the project's components, not in Matter and not on the bare page. */
@@ -136,10 +144,22 @@ export function attachShortcuts(): () => void {
       case "escape":
         if (state.editing) stopEditing();
         else if (state.tool !== "select") setTool("select");
-        else select([]);
+        // Out of the selection one level at a time: to what holds it, then to the page, then to nothing.
+        else stepOutSelection();
+        return;
+      case "tab":
+        // Tab walks the things beside the selected one, but only while the keyboard is on the board. From a button or a field it moves on to the next control, as it does everywhere.
+        if (onBoard(event) && stepBesideSelection(event.shiftKey)) handled();
         return;
       case "enter": {
         const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
+        // Shift Enter goes out to what holds the selection, and Enter on something that holds others goes in to the first of them, as in Figma.
+        if (event.shiftKey) {
+          if (!only || !isHeld(only)) return;
+          handled();
+          return stepOutSelection();
+        }
+        if (only?.type === "component" && stepInSelection()) return handled();
         if (only && emptyImage(only.id)) {
           handled();
           chooseImage(only.id);

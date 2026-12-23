@@ -9,6 +9,7 @@ import type { Size } from "../../shared/geometry.ts";
 import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts";
 import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
+import { writeBack } from "../app/play.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
@@ -277,7 +278,7 @@ function Title({ id, title, editing, own = false }: { id: string; title: string;
 
 /** What a held component asks of the board: a control written back, and whether it could be drawn. */
 const HELD: TreeCallbacks = {
-  onChange: (id, values) => patchItems([id], (other) => (other.type === "component" ? { ...other, values: { ...other.values, ...values } } : other), `values:${id}`),
+  onChange: writeBack,
   onStatus: (id, status) => reportProblem(id, status.kind === "ok" ? undefined : status.message),
 };
 
@@ -457,7 +458,7 @@ function ComponentView({ item, selected, using, host, theme, held }: ViewProps<C
   const id = item.id;
   const instance = useLive(host, slot, INSTANCE_STYLE, props, inUse, (runtime, element, first) =>
     runtime.mount(element, first, {
-      onChange: (patch) => patchItems([id], (other) => (other.type === "component" ? { ...other, values: { ...other.values, ...patch } } : other), `values:${id}`),
+      onChange: (patch) => writeBack(id, patch),
       onStatus: setStatus,
       held: HELD,
     }),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from "react";
+import { IS_MAC } from "../../shared/platform.ts";
 import type { Side } from "./floating.ts";
 import { Floating } from "./layer.tsx";
 
@@ -9,7 +10,6 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const MODIFIERS = ["mod", "alt", "shift"];
 

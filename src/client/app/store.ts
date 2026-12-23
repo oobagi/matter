@@ -96,10 +96,20 @@ export interface State {
   pointer: Point | null;
   /** The tab the left panel is on. */
   leftTab: LeftTab;
+  /** How wide each side panel is. A drag of a panel's inner edge changes it, and it is kept in the browser. */
+  widths: Readonly<Record<"left" | "right", number>>;
   /** The sections of the panels that are folded shut, and the sections and frames in the Layers list that are, by key. */
   folded: Readonly<Record<string, true>>;
   /** The item the pointer is over in the Layers list, marked on the board. */
   hovered: string | null;
+  /**
+   * What the components said while they were used under Interact, by item: the row that is selected, the tab
+   * that is open. It is shown over what the board says and is never part of the board, so using a screen
+   * changes no file. Leaving Interact empties it.
+   */
+  played: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** How many times a thing on the board was used under Interact and then left. A new number draws it afresh, as it was designed. */
+  runs: Readonly<Record<string, number>>;
   runtime: RuntimeSnapshot;
   toast: { id: number; text: string } | null;
   canUndo: boolean;
@@ -151,6 +161,9 @@ export interface Overlay {
 const NO_LIST: readonly never[] = [];
 export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, taking: false, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
+/** Nothing played, and nothing run: one empty record, so nothing is drawn again for it. */
+export const NO_PLAYED: Readonly<Record<string, never>> = {};
+
 let state: State = {
   info: null,
   boards: [],
@@ -172,8 +185,11 @@ let state: State = {
   bare: false,
   pointer: null,
   leftTab: "layers",
+  widths: { left: 300, right: 264 },
   folded: {},
   hovered: null,
+  played: NO_PLAYED,
+  runs: NO_PLAYED,
   runtime: { status: "loading", definitions: [] },
   toast: null,
   canUndo: false,
@@ -198,9 +214,28 @@ export function get(): State {
   return state;
 }
 
+/** The things on the board that were pressed while under Interact. */
+const used = new Set<string>();
+
+/** Note that something on the board itself was used under Interact, so it is drawn afresh when Interact is left. */
+export function usedInRun(id: string): void {
+  used.add(id);
+}
+
+/** What ends with a run under Interact: what the components said is put away, and each thing that was used starts over. */
+function endRun(): Partial<State> {
+  const runs = { ...state.runs };
+  for (const id of used) runs[id] = (runs[id] ?? 0) + 1;
+  const ended = { played: NO_PLAYED, ...(used.size > 0 ? { runs } : {}) };
+  used.clear();
+  return ended;
+}
+
 export function set(patch: Partial<State>): void {
+  // Interact is a run of the screen, so whatever leaves it, or goes to another board, ends the run.
+  const leaving = state.tool === "interact" && ((patch.tool !== undefined && patch.tool !== "interact") || (patch.boardId !== undefined && patch.boardId !== state.boardId));
   // Words are typed in the item that is open, so whatever opens or closes one ends them unless it says otherwise.
-  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...patch };
+  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...patch, ...(leaving ? endRun() : {}) };
   for (const listener of listeners) listener();
 }
 

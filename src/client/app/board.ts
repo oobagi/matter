@@ -5,7 +5,7 @@ import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
-import { LEFT_REACH, PANEL_REACH } from "./sidebar.ts";
+import { panelReach } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
 import { get, measure, set, toast } from "./store.ts";
@@ -176,8 +176,8 @@ export function lastBoard(): string | undefined {
 /** The part of the canvas the panels and the toolbar leave free. */
 export function freeArea(): Rect {
   const { viewport, panels, selection } = get();
-  const left = panels.left ? LEFT_REACH : 0;
-  const right = panels.right && selection.length > 0 ? PANEL_REACH : 0;
+  const left = panels.left ? panelReach("left") : 0;
+  const right = panels.right && selection.length > 0 ? panelReach("right") : 0;
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
 

@@ -813,6 +813,13 @@
     gap: 12px;
     padding: 0 var(--m-inset) var(--m-inset);
   }
+  /* The left panel's scrollbar stands clear of the edge that is dragged. What is in the panel stays where it was. */
+  .m-panel[data-side="left"] .m-scroll {
+    margin-right: var(--m-overhang);
+  }
+  .m-panel[data-side="left"] .m-scroll-content {
+    padding-right: calc(var(--m-inset) - var(--m-overhang));
+  }
 
   /* Swatches with no tray, for a bar or a popover, which is already a surface. */
   .m-swatches[data-tray="false"] {
@@ -840,6 +847,51 @@
     /* What a panel that is rolling up no longer has room for is cut at its edge. `clip`, since nothing may ever scroll the panel itself. */
     overflow: clip;
     animation: m-enter 180ms var(--m-ease);
+  }
+  /* The inner edge of a panel, which is dragged to change its width. It is as wide as the room that is empty beside every row, so it covers nothing. The line is gray under the pointer and blue while it is dragged. */
+  .m-panel-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    display: block;
+    width: var(--m-overhang);
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+  }
+  .m-panel[data-side="left"] > .m-panel-edge {
+    right: 0;
+  }
+  .m-panel[data-side="right"] > .m-panel-edge {
+    left: 0;
+  }
+  .m-panel-edge::after {
+    content: "";
+    position: absolute;
+    top: var(--m-radius-panel);
+    bottom: var(--m-radius-panel);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--m-text-3);
+    opacity: 0;
+    transition: opacity 120ms var(--m-ease);
+  }
+  .m-panel[data-side="left"] > .m-panel-edge::after {
+    right: 0;
+  }
+  .m-panel[data-side="right"] > .m-panel-edge::after {
+    left: 0;
+  }
+  /* The short wait keeps it from flashing as the pointer crosses on its way to the board. */
+  .m-panel-edge:hover::after {
+    opacity: 1;
+    transition-delay: 80ms;
+  }
+  .m-panel-edge:is(:focus-visible, [data-dragging="true"])::after {
+    background: var(--m-accent);
+    opacity: 1;
+    transition-delay: 0ms;
   }
   /* The selection's panel, and a component's details, open the same way: they fade in over a short slide from the side they are on, and go back the way they came. */
   .m-panel[data-side="right"] {
@@ -1442,9 +1494,10 @@
     cursor: grab;
   }
   /* Tile: a picture with its name under it, two to a row, or one where the picture is wide */
+  /* Two to a row, and three once the panel is wide enough for them. */
   .m-tiles {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
     gap: 10px 8px;
   }
   .m-tile {
@@ -1456,7 +1509,7 @@
     text-align: left;
   }
   .m-tile[data-wide="true"] {
-    grid-column: 1 / -1;
+    grid-column: span 2;
   }
   /* The tile of the component whose details are open is filled like the row of the board that is, 4 past its edges. Scrolled into sight, it keeps clear of the panel's edge. */
   .m-tile[aria-current="true"] {

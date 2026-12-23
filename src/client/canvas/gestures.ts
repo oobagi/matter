@@ -15,19 +15,20 @@ import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem,
 import { nearestAlong } from "../../shared/connector.ts";
 import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
+import { modKey as deepKey } from "../../shared/platform.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
-import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
+import { isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
 import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
-import { dropUnder, heldAt } from "../app/nesting.ts";
+import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { createScreen, frameKind } from "../app/layout.ts";
 import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
-import { get, measure, NO_OVERLAY, set, type Overlay, type State } from "../app/store.ts";
+import { get, measure, NO_OVERLAY, set, usedInRun, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
@@ -239,7 +240,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
     if (state.tool === "interact") {
       // A press inside a component is the component's. Anywhere else, it moves the view.
-      if (hitIn(path).part === "live") return;
+      const used = hitIn(path);
+      if (used.part === "live") {
+        // What is used in a run starts over when the run ends.
+        if (used.id !== undefined) usedInRun(used.id);
+        return;
+      }
       set({ overlay: { ...NO_OVERLAY, panning: true } });
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
@@ -299,14 +305,18 @@ export function attachGestures(canvas: HTMLElement): () => void {
       let id = target.id;
       // What is open keeps the press: the words being typed, or the component in use, with everything drawn along with it. Its label still picks it up.
       if (state.editing !== null && state.wording === null && rootOf(state.items, state.editing) === id && target.part !== "label") return;
-      // A page, or a component that holds others, is one element on the canvas. Which of the things in it was pressed is read from where they are.
-      const deep = target.part === "label" || target.part === "edge" ? undefined : heldAt(id, world);
+      // A page, or a component that holds others, is one element on the canvas. Which of the things in it was pressed is read from where they are:
+      // the outer layer first, then by levels, as a click picks in Figma. With Command or Control, the deepest thing there.
+      const holder = id;
+      const under = target.part === "label" || target.part === "edge" ? undefined : heldAt(holder, world);
+      const picked = under === undefined ? holder : pickUnder(holder, under, deepKey(event) ? "deepest" : "click");
+      const deep = picked === holder ? undefined : picked;
       let inside: string | undefined;
       if (deep) {
-        // A press inside something selected is on that thing, so it can be dragged by what it holds. A click there, with no drag, goes in to what was pressed.
-        const outer = event.shiftKey ? undefined : [...ancestorsOf(state.items, deep)].find((up) => state.selection.includes(up));
+        // A press inside a page that is selected is on the page, so it can be dragged by what it holds. A click there, with no drag, goes in to what was pressed.
+        const outer = !event.shiftKey && !deepKey(event) && state.selection.includes(holder) && state.items.find((item) => item.id === holder)?.type === "frame";
         if (outer) inside = deep;
-        id = outer ?? deep;
+        id = outer ? holder : deep;
       }
       if (target.part === "tag") {
         // The words on an arrow: a press picks the arrow, and a drag moves them along its line.
@@ -346,11 +356,23 @@ export function attachGestures(canvas: HTMLElement): () => void {
     pointed = id;
     if (get().hovered !== id) set({ hovered: id });
   };
-  const hover = (event: PointerEvent) => {
+  /** Where the pointer last was over the board with nothing held down, so what is marked can follow a key. */
+  let lastOver: { clientX: number; clientY: number } | null = null;
+  const hoverOn = (target: Hit, at: { clientX: number; clientY: number }, deep: boolean) => {
     const state = get();
     if (state.tool !== "select" || state.placing || state.details !== null || state.editing !== null || state.spaceHeld) return mark(null);
-    const target = hitIn(event.composedPath());
-    mark(target.id && target.part !== "label" && target.part !== "edge" && target.part !== "action" ? (heldAt(target.id, worldPoint(event)) ?? null) : null);
+    const under = target.id && target.part !== "label" && target.part !== "edge" && target.part !== "action" ? heldAt(target.id, worldPoint(at)) : undefined;
+    const picked = under === undefined || target.id === undefined ? undefined : pickUnder(target.id, under, deep ? "deepest" : "click");
+    mark(picked === undefined || picked === target.id ? null : picked);
+  };
+  const hover = (event: PointerEvent) => {
+    lastOver = { clientX: event.clientX, clientY: event.clientY };
+    hoverOn(hitIn(event.composedPath()), lastOver, deepKey(event));
+  };
+  /** What is marked is what a press would pick, so it changes the moment Command or Control goes down or comes up. */
+  const onDeepKey = (event: KeyboardEvent) => {
+    if ((event.key !== "Meta" && event.key !== "Control") || !lastOver || gesture) return;
+    hoverOn(hitAt(lastOver.clientX, lastOver.clientY), lastOver, deepKey(event));
   };
 
   /** Where the pointer is over the canvas is kept, and shown to a tool that puts something down, which draws its footprint there. */
@@ -630,6 +652,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // Only what the board marked is the board's to let go: by now the Layers list may have marked the row the pointer went to.
     if (pointed !== null && get().hovered === pointed) set({ hovered: null });
     pointed = null;
+    lastOver = null;
     rememberPointer(null);
     set({ overBoard: false, pointer: null });
   };
@@ -721,11 +744,22 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const target = hitAt(event.clientX, event.clientY);
     // Inside something that is open for use, a double click is the component's own.
     if (state.editing !== null && state.wording === null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
-    const deep = target.id !== undefined && target.part !== "label" && target.part !== "edge" ? heldAt(target.id, worldPoint(event)) : undefined;
+    const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge";
+    const under = inRoom ? heldAt(target.id as string, worldPoint(event)) : undefined;
+    // It goes one level further in than what is selected, toward the pointer, and with Command or Control straight to the deepest thing there.
+    const drilled = inRoom ? pickUnder(target.id as string, under, deepKey(event) ? "deepest" : "drill") : undefined;
+    const deep = drilled === target.id ? undefined : drilled;
     // A bar on a stretch of the selected connector lies on its line, so a double click on one is a double click on the line.
     const onLine = target.run !== undefined ? state.selection[0] : undefined;
     const item = state.items.find((candidate) => candidate.id === (deep ?? target.id ?? onLine));
     if (!item || state.editing === item.id) return;
+    if (deep !== undefined && !(state.selection.length === 1 && state.selection[0] === deep)) {
+      // It went in a level. When that is as far in as there is to go and there are words of its own under the pointer, they are typed where they are.
+      select([deep]);
+      const reached = deep === under ? wordsUnder(event, target.id as string) : undefined;
+      if (reached?.id === deep) startWording(reached.id, reached.control, worldPoint(event));
+      return;
+    }
     // On an empty image it goes for the picture.
     if (emptyImage(item.id)) return chooseImage(item.id);
     // On a component's own words, when a text control holds them, it types them where they are.
@@ -799,6 +833,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("drop", onDrop);
   // On the window, and first, so Escape is heard before the shortcuts.
   window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("keydown", onDeepKey);
+  window.addEventListener("keyup", onDeepKey);
   window.addEventListener("pointermove", onWindowPointerMove, true);
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
@@ -814,6 +850,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("dragover", onDragOver);
     canvas.removeEventListener("drop", onDrop);
     window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keydown", onDeepKey);
+    window.removeEventListener("keyup", onDeepKey);
     window.removeEventListener("pointermove", onWindowPointerMove, true);
   };
 }

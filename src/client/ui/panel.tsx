@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { ChevronRight } from "lucide-react";
 import { cx, type IconType } from "./basics.tsx";
 import { useRoll } from "./roll.ts";
+
+/** How narrow and how wide a drag of a panel's edge may make it, and what is told the width it asks for. With no width, the usual one. */
+export interface PanelEdgeProps {
+  min: number;
+  max: number;
+  onResize: (width: number | undefined) => void;
+}
 
 interface PanelProps {
   side: "left" | "right";
@@ -16,15 +23,20 @@ interface PanelProps {
   leaving?: boolean;
   /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
   footer?: ReactNode;
+  /** How wide it is. Left out, as wide as the stylesheet says. */
+  width?: number;
+  /** Given with a width, its inner edge is dragged to change that width. */
+  edge?: PanelEdgeProps;
   /** What stays under the header, in a `PanelBar`, and then what scrolls, in a `Scroll`. */
   children: ReactNode;
 }
 
 /** A panel that floats over one side of the canvas. It comes in from its side, and goes back the same way. Its button rolls it up into its header and down again, and nothing around it moves. */
-export function Panel({ side, title, shutTitle, open, actions, leaving = false, footer, children }: PanelProps) {
+export function Panel({ side, title, shutTitle, open, actions, leaving = false, footer, width, edge, children }: PanelProps) {
   const box = useRoll(open);
   return (
-    <section ref={box} className="m-ui m-surface m-panel" data-side={side} data-open={open} data-leaving={leaving} inert={leaving} aria-label={title}>
+    <section ref={box} className="m-ui m-surface m-panel" data-side={side} data-open={open} data-leaving={leaving} inert={leaving} aria-label={title} style={width === undefined ? undefined : { width }}>
+      {edge && open && width !== undefined && <PanelEdge side={side} width={width} {...edge} />}
       <header className="m-panel-header">
         <h2 className="m-panel-title" data-swaps={shutTitle !== undefined}>
           <span aria-hidden={shutTitle !== undefined && !open}>{title}</span>
@@ -37,6 +49,71 @@ export function Panel({ side, title, shutTitle, open, actions, leaving = false, 
         {footer && <footer className="m-panel-footer">{footer}</footer>}
       </div>
     </section>
+  );
+}
+
+/** How far an arrow key moves a panel's edge. */
+const EDGE_STEP = 16;
+
+/**
+ * The inner edge of a panel, which is dragged to make the panel wider or narrower. A double click puts it back
+ * to its usual width, and with the keyboard on it the arrow keys move it.
+ */
+function PanelEdge({ side, width, min, max, onResize }: PanelEdgeProps & { side: "left" | "right"; width: number }) {
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; width: number } | undefined>(undefined);
+  /** The panel grows toward the middle of the window, which is to the right of the left one and to the left of the right one. */
+  const toward = side === "left" ? 1 : -1;
+  return (
+    <div
+      className="m-panel-edge"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Panel width"
+      aria-valuenow={width}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      tabIndex={0}
+      data-dragging={dragging}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        // It takes the keyboard, so Escape can give the drag up.
+        event.currentTarget.focus({ preventScroll: true });
+        start.current = { x: event.clientX, width };
+        setDragging(true);
+      }}
+      onPointerMove={(event) => {
+        if (start.current) onResize(start.current.width + (event.clientX - start.current.x) * toward);
+      }}
+      onPointerUp={() => {
+        start.current = undefined;
+        setDragging(false);
+      }}
+      onPointerCancel={() => {
+        start.current = undefined;
+        setDragging(false);
+      }}
+      onDoubleClick={() => onResize(undefined)}
+      onKeyDown={(event) => {
+        // Escape gives a drag up: the panel is as wide as it was.
+        if (event.key === "Escape" && start.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          onResize(start.current.width);
+          start.current = undefined;
+          setDragging(false);
+          return;
+        }
+        const step = event.key === "ArrowRight" ? EDGE_STEP : event.key === "ArrowLeft" ? -EDGE_STEP : 0;
+        if (step === 0) return;
+        // The arrows are the board's everywhere else, where they nudge what is selected.
+        event.preventDefault();
+        event.stopPropagation();
+        onResize(width + step * toward);
+      }}
+    />
   );
 }
 

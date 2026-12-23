@@ -8,6 +8,7 @@ import { toWorld } from "../../shared/geometry.ts";
 import { isPutTool } from "../app/actions.ts";
 import { footprint, paintOrder } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
+import { withPlayed } from "../app/play.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
@@ -112,6 +113,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const details = useStore((state) => state.details !== null);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const themeName = useStore((state) => state.theme);
+  const played = useStore((state) => state.played);
+  const runs = useStore((state) => state.runs);
   // What a section or frame holds goes by sizes read from the screen, so each item's theme is asked for again when one changes.
   useStore((state) => (themes.length > 0 ? state.measured : 0));
 
@@ -135,8 +138,10 @@ export function Canvas({ host }: { host: HTMLElement }) {
   }, [host, tool]);
 
   const chosen = useMemo(() => new Set(selection), [selection]);
-  const ordered = useMemo(() => paintOrder(items), [items]);
-  const held = useMemo(() => keptTrees(items), [items]);
+  // Under Interact the components are shown with what they said while they were used, which is kept beside the board and not on it.
+  const shown = useMemo(() => withPlayed(items, played), [items, played]);
+  const ordered = useMemo(() => paintOrder(shown), [shown]);
+  const held = useMemo(() => keptTrees(shown), [shown]);
   // Something held that is open for use opens all of what it is in: one tree is drawn together.
   // One whose words are being typed where they are is not in use: the typing is Matter's, over it.
   const inUse = useMemo(() => (editing === null || wording !== null ? null : rootOf(items, editing)), [items, editing, wording]);
@@ -153,7 +158,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
       <Grid />
       <div className="m-world" style={world}>
         {ordered.map((item) => (
-          <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
+          <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
         <Arrows items={items} selection={chosen} editing={editing} />
         <Footprint />

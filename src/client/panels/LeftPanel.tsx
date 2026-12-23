@@ -2,7 +2,7 @@ import { Ellipsis, PanelLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { togglePanel } from "../app/actions.ts";
 import { createBoard, deleteBoard, openBoard, renameBoard } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { foldOf, setLeftTab, toggleFold } from "../app/sidebar.ts";
+import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth, toggleFold } from "../app/sidebar.ts";
 import { set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
 import { Button, IconButton, ListRow, Menu, MenuItem, Panel, PanelBar, PanelSection, Scroll, Tabs, TextField } from "../ui/index.ts";
@@ -113,6 +113,7 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const name = useStore((state) => state.name);
   const wanted = useStore((state) => state.leftTab);
   const unsaved = useStore((state) => Object.keys(state.tokens.edits).length);
+  const width = useStore((state) => shownWidth(state, "left"));
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "layers" : wanted;
   const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string }[] = [
@@ -127,6 +128,8 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
       title={info?.project ?? ""}
       shutTitle={name}
       open={open}
+      width={width}
+      edge={{ min: PANEL_WIDTHS.left.min, max: PANEL_WIDTHS.left.max, onResize: (next) => setPanelWidth("left", next) }}
       actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut="mod+shift+\\" tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={() => togglePanel("left")} />}
       {...(unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {})}
     >

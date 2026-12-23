@@ -3,6 +3,7 @@ import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type Arrow
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
+import { stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
 import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf, takeOut, topmost, withHeld, type Place } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
@@ -58,6 +59,31 @@ export function select(selection: string[]): void {
 /** Everything on the board itself. What those things hold goes wherever they go. */
 export function selectAll(): void {
   set({ selection: get().items.filter((item) => !isHeld(item)).map((item) => item.id), editing: null });
+}
+
+/** Escape, and Shift Enter: from the one thing selected to what holds it. From something on the board itself, to nothing. */
+export function stepOutSelection(): void {
+  const { items, selection } = get();
+  const out = selection.length === 1 ? stepOut(items, selection[0] as string) : undefined;
+  select(out === undefined ? [] : [out]);
+}
+
+/** Enter on something that holds others goes in, to the first of them. Says whether it did. */
+export function stepInSelection(): boolean {
+  const { items, selection } = get();
+  const first = selection.length === 1 ? stepIn(items, selection[0] as string) : undefined;
+  if (first === undefined) return false;
+  select([first]);
+  return true;
+}
+
+/** Tab and Shift Tab: to the next thing in the same holder, or the one before it. Says whether there was one. */
+export function stepBesideSelection(back: boolean): boolean {
+  const { items, selection } = get();
+  const next = selection.length === 1 ? stepBeside(items, selection[0] as string, back) : undefined;
+  if (next === undefined) return false;
+  select([next]);
+  return true;
 }
 
 export function startEditing(id: string): void {

@@ -4,14 +4,15 @@ import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
 import { ACROSS, ALONG, layoutControls, type Layout as LayoutComponent } from "../../shared/layout.ts";
+import { bodyOf } from "../../shared/pick.ts";
 import { childrenOf, isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
 import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { containerValues, isContainer, layoutFor, setControl, setLayout, setSizing, sizingOf, unwrapSelection } from "../app/layout.ts";
-import { slotsFor } from "../app/nesting.ts";
-import { foldOf } from "../app/sidebar.ts";
+import { slotsFor, takesComponents } from "../app/nesting.ts";
+import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
@@ -84,7 +85,7 @@ const SIZES = [
  * is: its place and size when it is loose on the board, or hug or fill when
  * something holds it. A component in a container has only that last row.
  */
-function ComponentLayout({ item, definition, layout, sizing }: { item: ComponentItem; definition: DefinitionInfo; layout: LayoutComponent | undefined; sizing: ReturnType<typeof sizingOf> }) {
+function ComponentLayout({ item, definition, layout, sizing, screen = false }: { item: ComponentItem; definition: DefinitionInfo; layout: LayoutComponent | undefined; sizing: ReturnType<typeof sizingOf>; screen?: boolean }) {
   const folded = useStore((state) => state.folded);
   const holds = useStore((state) => childrenOf(state.items, item.id).length > 0);
   const container = isContainer(item, layout) ? layout : undefined;
@@ -98,7 +99,7 @@ function ComponentLayout({ item, definition, layout, sizing }: { item: Component
   const along = ALONG.filter((place) => container?.justify?.values[place] !== undefined);
   const across = ACROSS.filter((place) => container?.align?.values[place] !== undefined);
   return (
-    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={container && holds ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" onClick={unwrapSelection} /> : undefined}>
+    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={container && holds && !screen ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" onClick={unwrapSelection} /> : undefined}>
       {container?.direction && (
         <Property label="Direction">
           <SegmentedControl label="Direction" value={now.direction} options={DIRECTIONS} onChange={(next) => setLayout([item.id], { direction: next })} />
@@ -112,13 +113,29 @@ function ComponentLayout({ item, definition, layout, sizing }: { item: Component
       {container?.gap !== undefined && <Property label="Gap">{own(container.gap)}</Property>}
       {container?.padding !== undefined && <Property label="Padding">{own(container.padding)}</Property>}
       {!isHeld(item) && <Place item={item} />}
-      {sizing && (
+      {sizing && !screen && (
         <Property label="Size">
           <SegmentedControl label="Size" value={sizing.fill ? "fill" : "hug"} options={SIZES} onChange={(next) => setSizing(item.id, next === "fill")} />
         </Property>
       )}
     </PanelSection>
   );
+}
+
+/**
+ * A screen's own layout. The one container that fills a screen is the screen's body: a click on it picks
+ * the screen, so how it lays out what it holds is set here, as the screen's.
+ */
+function ScreenLayout({ page }: { page: FrameItem }) {
+  const layout = useStore(layoutFor);
+  const body = useStore((state) => {
+    const id = bodyOf(state.items, page.id, takesComponents);
+    const found = id === undefined ? undefined : state.items.find((item) => item.id === id);
+    return found?.type === "component" ? found : undefined;
+  });
+  const definition = useStore((state) => (body ? state.runtime.definitions.find((candidate) => candidate.id === body.component) : undefined));
+  if (!body || !definition || !isContainer(body, layout)) return null;
+  return <ComponentLayout item={body} definition={definition} layout={layout} sizing={undefined} screen />;
 }
 
 /** One of a live component's controls, as the control its type asks for. */
@@ -281,36 +298,39 @@ function ItemProperties({ item }: { item: BoxItem }) {
       const preset = matchPreset(item);
       const options = [...DEVICE_PRESETS.map((device) => ({ value: device.id, label: device.name })), ...(preset ? [] : [{ value: "custom", label: "Custom" }])];
       return (
-        <PanelSection>
-          <Property label="Name">
-            <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
-          </Property>
-          <Property label="Device">
-            <Select
-              label="Device"
-              value={preset?.id ?? "custom"}
-              options={options}
-              onChange={(id) => {
-                const device = DEVICE_PRESETS.find((candidate) => candidate.id === id);
-                // A frame still named after its screen is renamed with it. A name the person gave stays.
-                if (device) patch<typeof item>([item.id], (other) => ({ ...other, ...presetSize(device, other), title: DEVICE_PRESETS.some((candidate) => candidate.name === other.title) ? device.name : other.title }));
-              }}
-            />
-          </Property>
-          <ThemeProperty item={item} />
-          {/* A page stays a page: turned back into a plain frame it would drop everything it holds onto the board, out of its layout. */}
-          {item.page !== true && (
-            <Property label="Page">
-              <Switch label="Page" checked={false} onChange={() => setPage(item.id, true)} />
+        <>
+          <PanelSection>
+            <Property label="Name">
+              <TextField label="Name" value={item.title} onChange={(title) => title.trim() && patch<typeof item>([item.id], (other) => ({ ...other, title: title.trim() }))} />
             </Property>
-          )}
-          {item.page === true && (
-            <Property label="Export">
-              <Button onClick={() => void copyPage(item.id)}>Copy</Button>
-              <Button onClick={() => void downloadPage(item.id)}>Download</Button>
+            <Property label="Device">
+              <Select
+                label="Device"
+                value={preset?.id ?? "custom"}
+                options={options}
+                onChange={(id) => {
+                  const device = DEVICE_PRESETS.find((candidate) => candidate.id === id);
+                  // A frame still named after its screen is renamed with it. A name the person gave stays.
+                  if (device) patch<typeof item>([item.id], (other) => ({ ...other, ...presetSize(device, other), title: DEVICE_PRESETS.some((candidate) => candidate.name === other.title) ? device.name : other.title }));
+                }}
+              />
             </Property>
-          )}
-        </PanelSection>
+            <ThemeProperty item={item} />
+            {/* A page stays a page: turned back into a plain frame it would drop everything it holds onto the board, out of its layout. */}
+            {item.page !== true && (
+              <Property label="Page">
+                <Switch label="Page" checked={false} onChange={() => setPage(item.id, true)} />
+              </Property>
+            )}
+            {item.page === true && (
+              <Property label="Export">
+                <Button onClick={() => void copyPage(item.id)}>Copy</Button>
+                <Button onClick={() => void downloadPage(item.id)}>Download</Button>
+              </Property>
+            )}
+          </PanelSection>
+          {item.page === true && <ScreenLayout page={item} />}
+        </>
       );
     }
     case "component":
@@ -354,6 +374,7 @@ function Arrange({ count }: { count: number }) {
 /** What can be changed about the selection, down the right side. It shows only while something is selected. Rolled up, it still says what that is. */
 export function RightPanel() {
   const open = useStore((state) => state.panels.right);
+  const width = useStore((state) => shownWidth(state, "right"));
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const definitions = useStore((state) => state.runtime.definitions);
@@ -376,6 +397,8 @@ export function RightPanel() {
       title={title}
       open={open}
       leaving={shown.leaving}
+      width={width}
+      edge={{ min: PANEL_WIDTHS.right.min, max: PANEL_WIDTHS.right.max, onResize: (next) => setPanelWidth("right", next) }}
       actions={
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}

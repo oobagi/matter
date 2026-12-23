@@ -4,12 +4,52 @@
  * for each board: the panels list the project's own things, the same on
  * every board, and a look around never writes a board file.
  */
-import { get, set, type LeftTab } from "./store.ts";
+import { get, set, type LeftTab, type State } from "./store.ts";
 
-/** How much of its side of the window a panel takes: its width, 264, and 12 clear on both sides of it. The stylesheet has the same numbers. */
-export const PANEL_REACH = 288;
-/** The same for the left panel, which is 300 wide: its three tabs are as wide as each other, and the longest word of theirs needs that much. */
-export const LEFT_REACH = 324;
+export type PanelSide = "left" | "right";
+
+/**
+ * How wide each side panel is to start with, and how narrow and how wide a drag of its edge may make it.
+ * The left one is never narrower than it starts: its three tabs are as wide as each other, and the longest
+ * word of theirs needs that much. The stylesheet has the same two usual widths.
+ */
+export const PANEL_WIDTHS: Readonly<Record<PanelSide, { usual: number; min: number; max: number }>> = {
+  left: { usual: 300, min: 300, max: 480 },
+  right: { usual: 264, min: 264, max: 420 },
+};
+
+/** The least of the board that stays in sight between the two panels. */
+const BETWEEN = 320;
+
+/**
+ * How wide a side panel is drawn. That is the width it was dragged to, unless the window cannot hold both
+ * panels with some board between them: then each gives up its share of what it has past its usual width.
+ * The width it was dragged to is kept, and comes back with the room.
+ */
+export function shownWidth(state: Pick<State, "widths" | "viewport">, side: PanelSide): number {
+  const { widths, viewport } = state;
+  const over = widths.left + widths.right + 48 + BETWEEN - viewport.w;
+  if (viewport.w === 0 || over <= 0) return widths[side];
+  const spare = { left: widths.left - PANEL_WIDTHS.left.usual, right: widths.right - PANEL_WIDTHS.right.usual };
+  const all = spare.left + spare.right;
+  if (all <= 0) return widths[side];
+  return Math.round(widths[side] - (Math.min(over, all) * spare[side]) / all);
+}
+
+/** How much of its side of the window a panel takes: its width, and 12 clear on both sides of it. */
+export function panelReach(side: PanelSide, state: Pick<State, "widths" | "viewport"> = get()): number {
+  return shownWidth(state, side) + 24;
+}
+
+/** Make a side panel this wide, within what it allows. With no width, as wide as it starts. */
+export function setPanelWidth(side: PanelSide, width?: number): void {
+  const { usual, min, max } = PANEL_WIDTHS[side];
+  const next = Math.round(Math.max(min, Math.min(max, width ?? usual)));
+  const { widths } = get();
+  if (widths[side] === next) return;
+  set({ widths: { ...widths, [side]: next } });
+  keep("widths", JSON.stringify({ ...widths, [side]: next }));
+}
 
 function key(what: string): string {
   return `matter:${get().info?.project ?? ""}:${what}`;
@@ -28,7 +68,10 @@ export function recallSidebar(): void {
   try {
     const tab = localStorage.getItem(key("tab"));
     const folded = JSON.parse(localStorage.getItem(key("folded")) ?? "[]") as unknown;
+    const widths = JSON.parse(localStorage.getItem(key("widths")) ?? "{}") as Partial<Record<PanelSide, unknown>> | null;
+    const wide = (side: PanelSide) => (typeof widths?.[side] === "number" ? Math.max(PANEL_WIDTHS[side].min, Math.min(PANEL_WIDTHS[side].max, widths[side])) : PANEL_WIDTHS[side].usual);
     set({
+      widths: { left: wide("left"), right: wide("right") },
       // A component's details are open beside its tile, so an address that opens them opens that tab.
       leftTab: get().details !== null || tab === "components" ? "components" : tab === "tokens" ? "tokens" : "layers",
       folded: Object.fromEntries((Array.isArray(folded) ? folded : []).filter((entry): entry is string => typeof entry === "string").map((entry) => [entry, true as const])),

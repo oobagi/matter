@@ -5,7 +5,7 @@ import { setDraw, setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { layoutFor, pickFrameTool, setFrameKind } from "../app/layout.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
-import { LEFT_REACH } from "../app/sidebar.ts";
+import { panelReach } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
@@ -197,6 +197,7 @@ function View() {
  */
 export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
   const dock = useRef<HTMLDivElement>(null);
+  const reach = useStore((state) => panelReach("left", state));
   useLayoutEffect(() => {
     const element = dock.current;
     const [tools, view] = element ? [...element.children] : [];
@@ -207,13 +208,13 @@ export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
       if (room < tools.scrollWidth + GAP + view.offsetWidth) return onFit("stacked");
       const share = (room - tools.offsetWidth - 2 * GAP) / 2;
       const before = share >= view.offsetWidth ? share : room - tools.offsetWidth - view.offsetWidth - 2 * GAP;
-      onFit(EDGE + before + GAP < LEFT_REACH ? "lifted" : "wide");
+      onFit(EDGE + before + GAP < reach ? "lifted" : "wide");
     };
     const observer = new ResizeObserver(fit);
     for (const watched of [element, tools, view]) observer.observe(watched);
     fit();
     return () => observer.disconnect();
-  }, [onFit]);
+  }, [onFit, reach]);
   return (
     <div ref={dock} className="m-dock">
       <Tools />

@@ -7,6 +7,7 @@
 import { isPage, type Item } from "../../shared/board.ts";
 import type { Point } from "../../shared/geometry.ts";
 import { hasPoint } from "../../shared/geometry.ts";
+import { clickPick, drillPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
 import { deepOrder, dropAt, FIRST_SLOT, heldTrees, type Drop, type TreeNode } from "../../shared/tree.ts";
 import { boundsOf, everyBox, hasPlace } from "./items.ts";
 import { get, measure, sitsInRow } from "./store.ts";
@@ -39,6 +40,21 @@ export function heldAt(root: string, point: Point): string | undefined {
   const top = items.find((item) => item.id === root);
   if (!top || top.type === "arrow") return undefined;
   return deepOrder(items, [top]).findLast((item) => item.id !== root && hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point))?.id;
+}
+
+/**
+ * What a press picks inside `root`, a page or a component on the board itself, when `deepest` is the deepest
+ * thing of its under the pointer. A click picks the outer layer first and a double click goes one level in
+ * (see `shared/pick.ts`). With `how` "deepest", the deepest thing whatever is selected. `root` itself, when the
+ * press is on nothing it holds, or on the page behind its components.
+ */
+export function pickUnder(root: string, deepest: string | undefined, how: "click" | "drill" | "deepest"): string {
+  if (how === "deepest") return deepest ?? root;
+  const { items, selection } = get();
+  const path = pathOf(items, deepest ?? root);
+  if (path.length === 0) return root;
+  const pick = how === "drill" ? drillPick : clickPick;
+  return pick(path, floorOf(items, path, takesComponents), pathsOf(items, selection)) ?? root;
 }
 
 /** Where `moving` would go if it were let go at a point of the board, or nothing when it would land on the board itself. */
