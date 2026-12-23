@@ -8,7 +8,7 @@
 import { newId, type ComponentItem, type FrameItem, type Item } from "../../shared/board.ts";
 import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
 import { contains, union, type Point } from "../../shared/geometry.ts";
-import { layoutPatch, layoutValues, resolveLayout, sizingControls, type Layout, type LayoutValues } from "../../shared/layout.ts";
+import { layoutPatch, layoutValues, resolveLayout, sizeControl, sizingControls, type Layout, type LayoutValues } from "../../shared/layout.ts";
 import { childrenOf, directionOf, FIRST_SLOT, isHeld, putInto, readingOrder, topmost, unwrap, wrapIn } from "../../shared/tree.ts";
 import { patchItems, setTool } from "./actions.ts";
 import { change } from "./board.ts";
@@ -50,7 +50,7 @@ export function containerValues(item: ComponentItem, layout: Layout): LayoutValu
 }
 
 /** A component's values with `patch` over them. A value its definition starts at anyway is not written down. */
-function withValues(item: ComponentItem, patch: Record<string, unknown>): ComponentItem {
+export function withValues(item: ComponentItem, patch: Record<string, unknown>): ComponentItem {
   const controls = definitionOf(item.component)?.controls ?? {};
   const values: Record<string, unknown> = { ...item.values };
   for (const [name, value] of Object.entries(patch)) {
@@ -76,7 +76,7 @@ export function setControl(id: string, name: string, value: unknown): void {
 }
 
 /** The toggles by which a held component says how much room it takes, and the one that "Fill" turns on where it is. Nothing, for one with no such toggle, or held by something that lays out in a way Matter cannot tell. */
-function sizing(item: Item | undefined, layout: Layout | undefined): { turnsOn: string; all: string[]; definition: DefinitionInfo } | undefined {
+export function fillToggles(item: Item | undefined, layout: Layout | undefined): { turnsOn: string; all: string[]; definition: DefinitionInfo } | undefined {
   if (!layout || item?.type !== "component" || item.state !== undefined || item.parent === undefined) return undefined;
   const definition = definitionOf(item.component);
   const holder = get().items.find((other) => other.id === item.parent);
@@ -88,23 +88,20 @@ function sizing(item: Item | undefined, layout: Layout | undefined): { turnsOn: 
   return { turnsOn, all: [grow, fill].filter((name): name is string => name !== undefined), definition };
 }
 
-/** How much room something held takes: only what it needs, or all there is. With the controls that say so, which the list of controls then leaves out. */
-export function sizingOf(item: Item | undefined, layout: Layout | undefined = currentLayout()): { fill: boolean; controls: readonly string[] } | undefined {
-  const found = sizing(item, layout);
-  if (!found || item?.type !== "component") return undefined;
-  const values = controlValues(found.definition.controls, item.values);
-  return { fill: found.all.some((name) => values[name] === true), controls: found.all };
+/** The controls by which a held component says how wide and how tall it is, by name. Its Width and Height rows set them (see `app/size.ts`). */
+function sizeControls(item: Item | undefined, layout: Layout | undefined): string[] {
+  if (!layout || item?.type !== "component" || item.state !== undefined || item.parent === undefined) return [];
+  const definition = definitionOf(item.component);
+  return definition ? (["width", "height"] as const).flatMap((side) => sizeControl(layout, definition, side)?.control ?? []) : [];
 }
 
-/** Hug or fill. Filling turns on the one toggle that fills where the thing is, and hugging turns every one of them off. One undo step. */
-export function setSizing(id: string, fill: boolean): void {
-  const found = sizing(
-    get().items.find((other) => other.id === id),
-    currentLayout(),
-  );
-  if (!found) return;
-  const patch = Object.fromEntries(found.all.map((name) => [name, fill && name === found.turnsOn]));
-  patchItems([id], (other) => (other.type === "component" ? withValues(other, patch) : other));
+/** How much room something held takes: only what it needs, or all there is. With the controls that say so, and the ones that set its size, which the list of controls then leaves out. */
+export function sizingOf(item: Item | undefined, layout: Layout | undefined = currentLayout()): { fill: boolean; controls: readonly string[] } | undefined {
+  const found = fillToggles(item, layout);
+  const sized = sizeControls(item, layout);
+  if ((!found && sized.length === 0) || item?.type !== "component") return undefined;
+  const values = found ? controlValues(found.definition.controls, item.values) : {};
+  return { fill: found !== undefined && found.all.some((name) => values[name] === true), controls: [...(found?.all ?? []), ...sized] };
 }
 
 function taken(): Set<string> {

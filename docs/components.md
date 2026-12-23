@@ -216,7 +216,7 @@ export default {
 The name is a definition's `name` or its id. The definition has to be live and list `slots`. Then:
 
 - The Frame tool makes a **screen**: a frame that is a page, with one of these in it, filling it. A plain frame, and the component on its own, are one press away on the same button.
-- A selected one has a **Layout** section first in the right panel, with a control for each thing below. Something held by one gets a **Size** row there: Hug or Fill.
+- A selected one has a **Layout** section first in the right panel, with a control for each thing below. Something held by one gets a **Width** or a **Height** row there, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
 - `Shift A` wraps the selection in one, and `Alt Shift A` unwraps it.
 - The Layers list shows which way each one runs.
 
@@ -231,6 +231,8 @@ Matter finds the controls by their names, and only by an exact name, so it never
 | Justify (along it) | `justify`, `justifyContent`, `distribute`, `main` | `start`, `center`, `end`, `between` (`space-between`, `apart`) |
 | Take the room left | a toggle named `grow`, `flex` or `expand` | |
 | Fill what it is in | a toggle named `fill`, `full` or `fullSize` | |
+| Width | a select or a number named `width` or `w` | `auto`, `hug`, `fit` or `none` for no width of its own, `fill` or `full` for all the room, and every other value is a width |
+| Height | a select or a number named `height` or `h` | the same |
 
 Where your names differ, say so. Anything you leave out is still found by name:
 
@@ -243,12 +245,34 @@ layout: {
   justify: { control: "main", start: "near", center: "mid", end: "far", between: "apart" },
   grow: "rest",
   fill: "whole",
+  width: "span",
+  height: { control: "tall", hug: "natural", fill: "screen" },
 },
 ```
 
 What can be chosen is always what the control allows. A gap that is a select of `none`, `small`, `medium` and `large` offers those four and nothing else, and a number control is a number field. A control Matter finds nothing for has no row, and a place your component has no value for has no dot in the grid. A value Matter has no word for (a `baseline`, a `row-reverse`) is still there to choose: its control stays under Controls.
 
-Any component can say how much room it takes in a stack. Give it a toggle with the same name as the layout component's, or one of the names above, and it gets the Size row too.
+Any component can say how much room it takes in a stack. Give it a toggle with the same name as the layout component's, or one of the names above, and it gets the Width or Height row too.
+
+### Sizes set by hand
+
+Between two things in a stack there is an edge to drag. It sizes one of the two, and what it writes is that component's own width or height control, so a size on a board is always one your code has:
+
+- **A select of named sizes** (`auto | rail | list`): the edge stops only at the named ones, whichever is nearest the pointer. Matter draws the component with each to learn how large it comes out, so your CSS decides what `rail` is.
+- **A number**: the edge moves in the control's `step`, counted from its `min`, and stays within `min` and `max`.
+
+```tsx
+controls: {
+  width: { type: "select", options: ["auto", "rail", "list"], value: "auto" },
+  height: { type: "number", value: 0, min: 112, max: 480, step: 8 },
+}
+```
+
+The value that means "no size of its own" is Hug. For a select that is `auto`, `hug`, `fit` or `none`, or the value your config names as `hug`. For a number it is the value your config names, or `0` when that is where the control starts. A number that starts anywhere else has no Hug. A double click on the edge sets Hug.
+
+The edge sizes the thing before it. When that one is set to Fill it takes the room that is left, so the edge sizes the thing after it instead. When neither has a size to set, the edge does not move, and inside a selected stack it says why.
+
+The same control is in the right panel as a **Width** or **Height** row: Hug, Fill, the named sizes, or Fixed with a number. Along the way the stack runs, a toggle from the table above is enough for a row of Hug and Fill. Across it, the row is there only when the component has a control for that side. A side the component can be told nothing about has no row. The size controls count on the layout component and on any other component, by the same exact names.
 
 The second example app, [`examples/plain-app`](../examples/plain-app), names everything its own way.
 

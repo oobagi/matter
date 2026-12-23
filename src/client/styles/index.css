@@ -2629,6 +2629,102 @@
   .m-handle:is([data-handle="e"], [data-handle="w"]) {
     cursor: ew-resize;
   }
+  /*
+   * Sizer: the edge between two things in a container. It is as long as the
+   * edge and 12 across on screen, more where the gap is wider. ::before is
+   * the line, ::after the grip in the middle of it.
+   */
+  .m-sizer {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+  }
+  .m-sizer[data-axis="x"] {
+    cursor: col-resize;
+  }
+  .m-sizer[data-axis="y"] {
+    cursor: row-resize;
+  }
+  .m-sizer::before {
+    content: "";
+    position: absolute;
+    border-radius: 1px;
+    background: var(--m-accent);
+    opacity: 0;
+    transition: opacity 100ms var(--m-ease);
+  }
+  .m-sizer[data-axis="x"]::before {
+    inset: 0 calc(50% - 1px);
+  }
+  .m-sizer[data-axis="y"]::before {
+    inset: calc(50% - 1px) 0;
+  }
+  .m-sizer::after {
+    content: "";
+    position: relative;
+    display: block;
+    flex: none;
+    width: 5px;
+    height: 20px;
+    border-radius: 2.5px;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    transition:
+      height 100ms var(--m-ease),
+      width 100ms var(--m-ease),
+      opacity 100ms var(--m-ease);
+  }
+  .m-sizer[data-axis="y"]::after {
+    width: 20px;
+    height: 5px;
+  }
+  /* Nothing around it is selected: there is nothing to see until the pointer is on it. */
+  .m-sizer[data-shown="false"]:not(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    opacity: 0;
+  }
+  .m-sizer:is(:hover, [data-hover="true"], [data-dragged="true"])::before {
+    opacity: 1;
+  }
+  .m-sizer[data-axis="x"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    height: 32px;
+  }
+  .m-sizer[data-axis="y"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    width: 32px;
+  }
+  /* Neither side has a size to set: a gray line, no grip, and the words are a Tooltip. */
+  .m-sizer[data-fixed="true"] {
+    cursor: default;
+  }
+  .m-sizer[data-fixed="true"]::before {
+    background: var(--m-text-3);
+  }
+  .m-sizer[data-fixed="true"]::after {
+    content: none;
+  }
+  /* While an edge is dragged: a dashed line at each other size it can stop at. */
+  .m-size-stop {
+    position: absolute;
+    display: block;
+  }
+  .m-size-stop[data-axis="x"] {
+    width: 0;
+    border-left: 1px dashed var(--m-accent);
+  }
+  .m-size-stop[data-axis="y"] {
+    height: 0;
+    border-top: 1px dashed var(--m-accent);
+  }
+  /* The size being set, beside the pointer. */
+  .m-size[data-at="pointer"] {
+    translate: 14px 14px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.m-sizer::before, .m-sizer::after) {
+      transition: none;
+    }
+  }
   .m-marquee {
     position: absolute;
     display: block;

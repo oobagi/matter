@@ -16,6 +16,7 @@ interface BoxValues {
   main: (typeof mains)[number];
   rest: boolean;
   whole: boolean;
+  span: number;
   tone: (typeof tones)[number];
 }
 
@@ -32,11 +33,12 @@ export default [
       main: { type: "select", options: mains, value: "near" },
       rest: { type: "toggle", value: false },
       whole: { type: "toggle", value: false },
+      span: { type: "number", value: 0, min: 80, max: 640, step: 8 },
       tone: { type: "select", options: tones, value: "plain" },
     },
     slots: ["children"],
-    render: ({ flow, room, edge, cross, main, rest, whole, tone }: BoxValues, _set: unknown, slots: Record<string, ReactNode>, where: string) => (
-      <Box flow={flow} room={room} edge={edge} cross={cross} main={main} rest={rest} whole={whole} tone={tone}>
+    render: ({ flow, room, edge, cross, main, rest, whole, span, tone }: BoxValues, _set: unknown, slots: Record<string, ReactNode>, where: string) => (
+      <Box flow={flow} room={room} edge={edge} cross={cross} main={main} rest={rest} whole={whole} span={span} tone={tone}>
         {slots.children ??
           (where === "board" ? null : (
             <>
@@ -46,7 +48,7 @@ export default [
           ))}
       </Box>
     ),
-    props: { flow: "down | across", room: "number", edge: "number", cross: "near | mid | far | wide", main: "near | mid | far | apart", rest: "boolean", whole: "boolean", tone: "plain | sunk | raised" },
+    props: { flow: "down | across", room: "number", edge: "number", cross: "near | mid | far | wide", main: "near | mid | far | apart", rest: "boolean", whole: "boolean", span: "number of pixels, 0 for none", tone: "plain | sunk | raised" },
   },
   {
     name: "Label",

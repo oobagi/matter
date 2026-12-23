@@ -24,6 +24,7 @@ const spaces = ["none", "small", "medium", "large"] as const;
 const aligns = ["stretch", "start", "center", "end"] as const;
 const justifies = ["start", "center", "end", "between"] as const;
 const surfaces = ["none", "page", "card"] as const;
+const widths = ["auto", "rail", "list"] as const;
 const variants = ["title", "heading", "body", "small"] as const;
 const textTones = ["default", "muted", "brand"] as const;
 const sorts = ["Newest first", "Oldest first", "By customer"] as const;
@@ -48,6 +49,7 @@ interface StackValues {
   align: (typeof aligns)[number];
   justify: (typeof justifies)[number];
   surface: (typeof surfaces)[number];
+  width: (typeof widths)[number];
   grow: boolean;
   fill: boolean;
 }
@@ -110,9 +112,10 @@ export default [
     about: "Where a reply is written. It fills the box it is put in, so drag its edges to see it reflow.",
     background: "var(--color-card)",
     // No width: Matter sees that it takes the room it is given, and starts it at 480.
-    controls: { placeholder: { type: "text", value: "Write a reply" } },
-    render: ({ placeholder }: { placeholder: string }) => <Composer placeholder={placeholder} />,
-    props: { placeholder: "string" },
+    // A height of 0 is no height of its own. In a column on a board, the edge under it drags the height in these steps.
+    controls: { placeholder: { type: "text", value: "Write a reply" }, height: { type: "number", value: 0, min: 112, max: 480, step: 8 } },
+    render: ({ placeholder, height }: { placeholder: string; height: number }) => <Composer placeholder={placeholder} height={unless(height, 0)} />,
+    props: { placeholder: "string", height: "number of pixels" },
   },
   {
     name: "Card",
@@ -150,13 +153,15 @@ export default [
       align: { type: "select", options: aligns, value: "stretch" },
       justify: { type: "select", options: justifies, value: "start" },
       surface: { type: "select", options: surfaces, value: "none" },
+      // The widths a column can be dragged to on a board. "auto" is no width of its own.
+      width: { type: "select", options: widths, value: "auto" },
       grow: { type: "toggle", value: false },
       fill: { type: "toggle", value: false },
     },
     slots: ["children"],
     // On a board it holds what was put in it, and nothing until then. In its tile and its details it shows a sample.
-    render: ({ direction, gap, padding, align, justify, surface, grow, fill }: StackValues, _set: unknown, slots: Slots, where: Where) => (
-      <Stack direction={unless(direction, "column")} gap={unless(gap, "medium")} padding={unless(padding, "none")} align={unless(align, "stretch")} justify={unless(justify, "start")} surface={unless(surface, "none")} grow={unless(grow, false)} fill={unless(fill, false)}>
+    render: ({ direction, gap, padding, align, justify, surface, width, grow, fill }: StackValues, _set: unknown, slots: Slots, where: Where) => (
+      <Stack direction={unless(direction, "column")} gap={unless(gap, "medium")} padding={unless(padding, "none")} align={unless(align, "stretch")} justify={unless(justify, "start")} surface={unless(surface, "none")} width={unless(width, "auto")} grow={unless(grow, false)} fill={unless(fill, false)}>
         {slots.children ??
           (where === "board" ? null : (
             <>
@@ -166,7 +171,7 @@ export default [
           ))}
       </Stack>
     ),
-    props: { direction: "column | row", gap: "none | small | medium | large", padding: "none | small | medium | large", align: "stretch | start | center | end", justify: "start | center | end | between", surface: "none | page | card", grow: "boolean", fill: "boolean", children: "what it lays out" },
+    props: { direction: "column | row", gap: "none | small | medium | large", padding: "none | small | medium | large", align: "stretch | start | center | end", justify: "start | center | end | between", surface: "none | page | card", width: "auto | rail | list", grow: "boolean", fill: "boolean", children: "what it lays out" },
   },
   {
     name: "Text",

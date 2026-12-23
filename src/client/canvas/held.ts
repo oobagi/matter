@@ -13,7 +13,7 @@ function isContents(element: Element): boolean {
 }
 
 /** What a marked element shows: itself, or when it draws no box of its own, the elements in it and any words it holds bare. */
-function drawnBy(marker: Element, elements: Element[], boxes: DOMRect[]): void {
+export function drawnBy(marker: Element, elements: Element[], boxes: DOMRect[]): void {
   if (!isContents(marker)) {
     elements.push(marker);
     boxes.push(marker.getBoundingClientRect());

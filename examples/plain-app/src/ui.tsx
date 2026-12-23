@@ -15,6 +15,8 @@ interface BoxProps {
   rest?: boolean;
   /** As wide and as tall as what it is in. */
   whole?: boolean;
+  /** Pixels wide. At 0 it has no width of its own. */
+  span?: number;
   tone?: "plain" | "sunk" | "raised";
   children?: ReactNode;
 }
@@ -23,10 +25,10 @@ const CROSS = { near: "flex-start", mid: "center", far: "flex-end", wide: "stret
 const MAIN = { near: "flex-start", mid: "center", far: "flex-end", apart: "space-between" };
 
 /** This app's one layout component: a box that runs what it holds down or across. */
-export function Box({ flow = "down", room = 8, edge = 0, cross = "wide", main = "near", rest = false, whole = false, tone = "plain", children }: BoxProps) {
+export function Box({ flow = "down", room = 8, edge = 0, cross = "wide", main = "near", rest = false, whole = false, span = 0, tone = "plain", children }: BoxProps) {
   const classes = ["box", `box-${tone}`, rest ? "box-rest" : "", whole ? "box-whole" : ""];
   return (
-    <div className={classes.filter(Boolean).join(" ")} style={{ flexDirection: flow === "across" ? "row" : "column", gap: room, padding: edge, alignItems: CROSS[cross], justifyContent: MAIN[main] }}>
+    <div className={classes.filter(Boolean).join(" ")} style={{ flexDirection: flow === "across" ? "row" : "column", gap: room, padding: edge, alignItems: CROSS[cross], justifyContent: MAIN[main], ...(span > 0 ? { width: span, flex: "none" } : {}) }}>
       {children}
     </div>
   );

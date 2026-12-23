@@ -10,8 +10,10 @@ import { childrenOf, isHeld } from "../../shared/tree.ts";
 import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor } from "../app/layout.ts";
 import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
+import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
+import { Sizers } from "./Sizers.tsx";
 
 function boxStyle(rect: Rect) {
   return { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
@@ -235,13 +237,15 @@ export function Overlay() {
   const dragging = useStore((state) => state.dragging);
   const offering = useStore((state) => state.offer !== null);
   const layout = useStore(layoutFor);
+  // While an edge between two things is dragged, the line is around the one being sized, and what is selected shows nothing of its own.
+  const sizing = useSizeDrag() !== null;
   useStore((state) => state.measured);
 
   const find = boxFinder(items);
   const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
   // While a component is being placed, the line around it is the only one: it is what will be selected next.
   // Something held that has not been drawn has no box to put a line around.
-  const chosen = placing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && hasPlace(item, measure));
+  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
   const group = union(rects);
   // While something would take what is dragged, the grips, the size and the name tag give way to the marks that show where it goes.
@@ -295,6 +299,7 @@ export function Overlay() {
       {overlay.gaps.map((gap) => (
         <span key={`${gap.axis}:${gap.start}:${gap.end}`} className="m-gap" data-axis={gap.axis} style={gapStyle(camera, gap)} />
       ))}
+      <Sizers />
       {group &&
         handles.map((handle) => {
           const { shape, style } = handleStyle(handle, group, withCorners);

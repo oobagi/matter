@@ -10,12 +10,13 @@ import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
 import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
-import { containerValues, isContainer, layoutFor, setControl, setLayout, setSizing, sizingOf, unwrapSelection } from "../app/layout.ts";
+import { containerValues, isContainer, layoutFor, setControl, setLayout, sizingOf, unwrapSelection } from "../app/layout.ts";
 import { slotsFor, takesComponents } from "../app/nesting.ts";
 import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
+import { SizeRows } from "./SizeRows.tsx";
 import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, SegmentedControl, Select, Switch, TextField, usePresence } from "../ui/index.ts";
 
 const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", shape: "Shape", image: "Image", section: "Section", frame: "Frame", component: "Component", arrow: "Connector" };
@@ -73,10 +74,6 @@ const DIRECTIONS = [
   { value: "column", label: "Column", icon: Rows2 },
   { value: "row", label: "Row", icon: Columns2 },
 ] as const;
-const SIZES = [
-  { value: "hug", label: "Hug" },
-  { value: "fill", label: "Fill" },
-] as const;
 
 /**
  * How a container lays out what it holds, as the project's own layout
@@ -113,11 +110,7 @@ function ComponentLayout({ item, definition, layout, sizing, screen = false }: {
       {container?.gap !== undefined && <Property label="Gap">{own(container.gap)}</Property>}
       {container?.padding !== undefined && <Property label="Padding">{own(container.padding)}</Property>}
       {!isHeld(item) && <Place item={item} />}
-      {sizing && !screen && (
-        <Property label="Size">
-          <SegmentedControl label="Size" value={sizing.fill ? "fill" : "hug"} options={SIZES} onChange={(next) => setSizing(item.id, next === "fill")} />
-        </Property>
-      )}
+      {sizing && !screen && <SizeRows item={item} />}
     </PanelSection>
   );
 }

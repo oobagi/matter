@@ -27,6 +27,20 @@ export interface DirectionConfig {
 /** A control with a few named values, and what the project calls each of them. */
 export type ChoiceConfig<K extends string> = { control: string } & { [key in K]?: string };
 
+/** The two sides a thing can be sized on. */
+export type SizedSide = "width" | "height";
+
+/**
+ * The control that sets a width or a height, with its value that means only
+ * what the thing needs, and its value that means all the room there is. A
+ * name for a control of named sizes, a number for one that is a number.
+ */
+export interface SizeControl {
+  control: string;
+  hug?: string | number;
+  fill?: string | number;
+}
+
 /** What a config says of the project's layout component. Everything but `component` may be left out where the control's own name says it. */
 export interface LayoutConfig {
   /** The id or the name of the definition: the component a container on a board is. */
@@ -45,6 +59,10 @@ export interface LayoutConfig {
   grow?: string;
   /** A toggle: be as large as what it is in. */
   fill?: string;
+  /** How wide it is: a control of named widths, or a number. */
+  width?: string | SizeControl;
+  /** How tall it is, the same way. */
+  height?: string | SizeControl;
 }
 
 /** The layout component as Matter uses it: the definition, and the controls it found for each thing. One it found none for is left out, and is not offered. */
@@ -58,6 +76,8 @@ export interface Layout {
   justify?: { control: string; values: Partial<Record<Along, string>> };
   grow?: string;
   fill?: string;
+  width?: SizeControl;
+  height?: SizeControl;
 }
 
 /** How a container lays out right now, in Matter's words. A thing its component has no control for, or holds a value Matter has no word for, is left out. */
@@ -99,6 +119,18 @@ function directionConfig(value: unknown): string | DirectionConfig | undefined {
   return { control, ...(row === undefined ? {} : { row }), ...(column === undefined ? {} : { column }) };
 }
 
+function sizeConfig(value: unknown): string | SizeControl | undefined {
+  if (typeof value === "string") return text(value);
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const control = text(raw.control);
+  if (!control) return undefined;
+  const said = (entry: unknown) => (typeof entry === "number" && Number.isFinite(entry) ? entry : text(entry));
+  const hug = said(raw.hug);
+  const fill = said(raw.fill);
+  return { control, ...(hug === undefined ? {} : { hug }), ...(fill === undefined ? {} : { fill }) };
+}
+
 /** What a config says under `layout`, with anything that is not understood left out. A name alone is the component. */
 export function layoutConfig(value: unknown): LayoutConfig | undefined {
   if (typeof value === "string") return text(value) ? { component: value.trim() } : undefined;
@@ -110,7 +142,9 @@ export function layoutConfig(value: unknown): LayoutConfig | undefined {
   const align = choice(raw.align, ACROSS);
   const justify = choice(raw.justify, ALONG);
   const named = Object.fromEntries((["gap", "padding", "grow", "fill"] as const).flatMap((key) => (text(raw[key]) ? [[key, text(raw[key])]] : [])));
-  return { component, ...(direction ? { direction } : {}), ...(align ? { align } : {}), ...(justify ? { justify } : {}), ...named };
+  const width = sizeConfig(raw.width);
+  const height = sizeConfig(raw.height);
+  return { component, ...(direction ? { direction } : {}), ...(align ? { align } : {}), ...(justify ? { justify } : {}), ...named, ...(width ? { width } : {}), ...(height ? { height } : {}) };
 }
 
 /** A name with only its letters and digits, in lowercase, so `flex-start`, `flexStart` and `FlexStart` are one. */
@@ -127,7 +161,13 @@ const CONTROL_NAMES = {
   justify: ["justify", "justifycontent", "distribute", "main"],
   grow: ["grow", "flex", "expand"],
   fill: ["fill", "full", "fullsize"],
+  width: ["width", "w"],
+  height: ["height", "h"],
 } as const;
+
+/** What a control of named sizes may call the size a thing has by itself, and the size of all the room there is. Neither is a size an edge can be dragged to. */
+const HUG_VALUES = ["auto", "hug", "fit", "none"];
+const FILL_VALUES = ["fill", "full"];
 
 /** A toggle that says the direction by its own name: on means across for the first, and down for the second. */
 const ROW_TOGGLES = ["row", "horizontal", "inline"];
@@ -195,6 +235,32 @@ function toggle(controls: Record<string, Control>, named: string | undefined, us
 }
 
 /**
+ * A control as one that sets a size. Named sizes are a select, and which of
+ * its values hug and fill are the ones the config says, or the usual words
+ * for them. A number is a size in pixels: it hugs at the value the config
+ * says, or at 0 when that is where it starts, since nothing starts out with
+ * no width at all. Any other kind of control sets no size.
+ */
+function asSize(controls: Record<string, Control>, name: string | undefined, said: Partial<SizeControl> = {}): SizeControl | undefined {
+  const control = name === undefined ? undefined : controls[name];
+  if (name === undefined || !control) return undefined;
+  if (control.type === "select") {
+    const pick = (given: string | number | undefined, usual: readonly string[]) => (typeof given === "string" && control.options.includes(given) ? given : option(control.options, usual));
+    const hug = pick(said.hug, HUG_VALUES);
+    const fill = pick(said.fill, FILL_VALUES);
+    return { control: name, ...(hug === undefined ? {} : { hug }), ...(fill === undefined || fill === hug ? {} : { fill }) };
+  }
+  if (control.type !== "number") return undefined;
+  const hug = typeof said.hug === "number" ? said.hug : control.value === 0 ? 0 : undefined;
+  const fill = typeof said.fill === "number" && said.fill !== hug ? said.fill : undefined;
+  return { control: name, ...(hug === undefined ? {} : { hug }), ...(fill === undefined ? {} : { fill }) };
+}
+
+function findSize(controls: Record<string, Control>, config: string | SizeControl | undefined, usual: readonly string[]): SizeControl | undefined {
+  return asSize(controls, found(controls, typeof config === "string" ? config : config?.control, usual), typeof config === "object" ? config : {});
+}
+
+/**
  * Find the project's layout component among its definitions, and the control
  * for each thing a container can be told. Nothing, when the config names no
  * component, or names one that is not there or cannot hold others.
@@ -214,6 +280,8 @@ export function resolveLayout(config: LayoutConfig | undefined, definitions: rea
   const justify = places(rest, config.justify, CONTROL_NAMES.justify, ALONG);
   const grow = toggle(rest, config.grow, CONTROL_NAMES.grow);
   const fill = toggle(rest, config.fill, CONTROL_NAMES.fill);
+  const width = findSize(rest, config.width, CONTROL_NAMES.width);
+  const height = findSize(rest, config.height, CONTROL_NAMES.height);
   return {
     component: definition.id,
     ...(way ? { direction: way } : {}),
@@ -223,6 +291,8 @@ export function resolveLayout(config: LayoutConfig | undefined, definitions: rea
     ...(justify ? { justify } : {}),
     ...(grow === undefined ? {} : { grow }),
     ...(fill === undefined ? {} : { fill }),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
   };
 }
 
@@ -285,4 +355,21 @@ export function sizingControls(layout: Layout, definition: DefinitionInfo): { gr
   const grow = like(layout.grow, CONTROL_NAMES.grow);
   const fill = like(layout.fill, CONTROL_NAMES.fill);
   return { ...(grow === undefined ? {} : { grow }), ...(fill === undefined || fill === grow ? {} : { fill }) };
+}
+
+/**
+ * The control by which a component says how wide or how tall it is: the
+ * layout component's own, and for any other component a control of the same
+ * name, or of one of the usual names. Only an exact name counts.
+ */
+export function sizeControl(layout: Layout, definition: DefinitionInfo, side: SizedSide): SizeControl | undefined {
+  const own = layout[side];
+  if (definition.id === layout.component) return own;
+  const usual: readonly string[] = CONTROL_NAMES[side];
+  for (const name of Object.keys(definition.controls)) {
+    if (name !== own?.control && !usual.includes(plain(name))) continue;
+    const size = asSize(definition.controls, name, own);
+    if (size) return size;
+  }
+  return undefined;
 }

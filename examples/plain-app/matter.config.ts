@@ -12,5 +12,7 @@ export default {
     justify: { control: "main", start: "near", center: "mid", end: "far" },
     grow: "rest",
     fill: "whole",
+    // How wide a box is, in pixels. It starts at 0, which Matter reads as no width of its own.
+    width: "span",
   },
 };

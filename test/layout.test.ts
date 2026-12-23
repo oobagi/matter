@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Control, DefinitionInfo } from "../src/shared/definitions.ts";
-import { layoutConfig, layoutControls, layoutPatch, layoutValues, resolveLayout, sizingControls } from "../src/shared/layout.ts";
+import { layoutConfig, layoutControls, layoutPatch, layoutValues, resolveLayout, sizeControl, sizingControls } from "../src/shared/layout.ts";
 
 const select = (options: string[], value = options[0] as string): Control => ({ type: "select", options, value });
 const toggle = (value = false): Control => ({ type: "toggle", value });
@@ -165,5 +165,51 @@ describe("how much room a component takes in a container", () => {
     expect(sizingControls(layout, button)).toEqual({ grow: "expand" });
     expect(sizingControls(layout, definition("Input", { full: toggle(), grow: select(["a", "b"]) }, { slots: [] }))).toEqual({ fill: "full" });
     expect(sizingControls(layout, definition("Text", { text: { type: "text", value: "" } }, { slots: [] }))).toEqual({});
+  });
+});
+
+describe("the control that sets a width or a height", () => {
+  const sized = definition("Stack", { direction: select(["column", "row"]), width: select(["auto", "rail", "list"]), grow: toggle() });
+  const layout = (config: Parameters<typeof resolveLayout>[0], from: DefinitionInfo) => resolveLayout(config, [from]) as NonNullable<ReturnType<typeof resolveLayout>>;
+
+  it("is found by the usual names, with the value that hugs", () => {
+    expect(layout({ component: "Stack" }, sized).width).toEqual({ control: "width", hug: "auto" });
+    expect(layout({ component: "Stack" }, sized).height).toBeUndefined();
+    expect(layout({ component: "Stack" }, stack).width).toBeUndefined();
+    const short = definition("Stack", { direction: select(["column", "row"]), w: select(["fit", "narrow", "full"]), h: { type: "number", value: 0, min: 40 } });
+    expect(layout({ component: "Stack" }, short).width).toEqual({ control: "w", hug: "fit", fill: "full" });
+    expect(layout({ component: "Stack" }, short).height).toEqual({ control: "h", hug: 0 });
+  });
+
+  it("goes by the config where it names the control, or the values that hug and fill", () => {
+    const own = definition("Box", { axis: select(["y", "x"]), span: { type: "number", value: 0, min: 80, max: 640, step: 8 }, tall: select(["natural", "half", "screen"]) });
+    expect(layout({ component: "Box", width: "span" }, own).width).toEqual({ control: "span", hug: 0 });
+    expect(layout({ component: "Box", height: { control: "tall", hug: "natural", fill: "screen" } }, own).height).toEqual({ control: "tall", hug: "natural", fill: "screen" });
+    expect(layoutConfig({ component: "Box", width: "span", height: { control: "tall", hug: "natural", fill: "screen", other: 1 } })).toEqual({ component: "Box", width: "span", height: { control: "tall", hug: "natural", fill: "screen" } });
+    expect(layoutConfig({ component: "Box", width: 4, height: { hug: "natural" } })).toEqual({ component: "Box" });
+  });
+
+  it("never guesses: a number that does not start at 0 has no value that hugs, and a toggle or words set no size", () => {
+    const fixed = definition("Stack", { direction: select(["column", "row"]), width: { type: "number", value: 240 }, height: toggle() });
+    expect(layout({ component: "Stack" }, fixed).width).toEqual({ control: "width" });
+    expect(layout({ component: "Stack" }, fixed).height).toBeUndefined();
+    expect(layout({ component: "Stack", width: "size" }, sized).width).toBeUndefined();
+    expect(layout({ component: "Stack", width: { control: "width", hug: "small" } }, sized).width).toEqual({ control: "width", hug: "auto" });
+  });
+
+  it("is the same control, or one of a usual name, on any other component", () => {
+    const found = layout({ component: "Stack" }, sized);
+    expect(sizeControl(found, sized, "width")).toEqual({ control: "width", hug: "auto" });
+    const composer = definition("Composer", { placeholder: { type: "text", value: "" }, height: { type: "number", value: 0, min: 112, max: 480, step: 8 } }, { slots: [] });
+    expect(sizeControl(found, composer, "height")).toEqual({ control: "height", hug: 0 });
+    expect(sizeControl(found, composer, "width")).toBeUndefined();
+    expect(sizeControl(found, button, "width")).toBeUndefined();
+    // A name that only has the word in it is not the control.
+    const near = definition("Chart", { minWidth: { type: "number", value: 0 }, widthMode: select(["auto", "wide"]) }, { slots: [] });
+    expect(sizeControl(found, near, "width")).toBeUndefined();
+    // What the config names for the layout component counts on the others too.
+    const own = definition("Box", { axis: select(["y", "x"]), span: { type: "number", value: 0 } });
+    const pill = definition("Pill", { span: { type: "number", value: 0 } }, { slots: [] });
+    expect(sizeControl(layout({ component: "Box", width: "span" }, own), pill, "width")).toEqual({ control: "span", hug: 0 });
   });
 });
