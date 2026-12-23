@@ -4,7 +4,7 @@ export default {
   components: "./src/components.tsx",
   // What the app's entry file loads for its effect: here, the stylesheet.
   setup: ["./src/index.css"],
-  // Draws each component on the surface it lives on, in its details and its tile.
+  // What goes around every component: the place for the app's providers.
   wrapper: "./src/matter-wrapper.tsx",
   // The app's themes, and the class that turns each one on. The first is the one a board starts in.
   themes: [

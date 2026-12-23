@@ -39,6 +39,12 @@ export interface Definition {
   group?: string;
   /** One or two sentences: what it is for. */
   about?: string;
+  /**
+   * What its tile and its examples are painted with, edge to edge: any CSS
+   * `background`, read inside the theme it is shown in, such as
+   * "var(--color-sheet)". Left out, it is the page's own color.
+   */
+  background?: string;
   controls?: Record<string, Control>;
   /**
    * The live component. `set` writes a control back, so a switch can switch.
@@ -69,6 +75,8 @@ export interface DefinitionInfo {
   name: string;
   group: string;
   about: string;
+  /** The CSS `background` its tile and its examples are painted with, when it names one. */
+  background?: string;
   controls: Record<string, Control>;
   /** True when it has a `render`, so it can be live. */
   live: boolean;
@@ -135,11 +143,13 @@ export function describe(definition: Definition): DefinitionInfo {
     .map((state) => ({ label: state.label, ...stateSize(state) }));
   const width = pixels(definition.width);
   const height = pixels(definition.height);
+  const background = typeof definition.background === "string" ? definition.background.trim() : "";
   return {
     id: definition.id ?? definitionId(definition.name),
     name: definition.name,
     group: definition.group ?? DEFAULT_GROUP,
     about: definition.about ?? "",
+    ...(background ? { background } : {}),
     controls,
     live: typeof definition.render === "function",
     slots: typeof definition.render === "function" && Array.isArray(definition.slots) ? definition.slots.filter((slot): slot is string => typeof slot === "string" && slot !== "") : [],

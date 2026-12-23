@@ -11,23 +11,26 @@
  * control holds does not open it: the words are typed where they are (see
  * `WordEditor`).
  */
-import { isBox, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
+import { isBox, parentOf, type ArrowEnd, type BoxItem, type Item } from "../../shared/board.ts";
 import { contains, fromPoints, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { ancestorsOf, isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
 import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, followLink, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure } from "../app/items.ts";
+import { arrowPath, boundsOf, boxFinder, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { dropUnder, heldAt } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
+import { rememberPointer } from "../app/pointer.ts";
 import { get, measure, NO_OVERLAY, set, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
 const DRAG_THRESHOLD = 3;
+/** How small a side, on screen, a drag may draw a new item. One let go smaller than this was a click, and puts down the usual size. */
+const SMALLEST_DRAWN = 24;
 /** How close, in screen pixels, a dragged box must come to another before it snaps into line. */
 const SNAP_DISTANCE = 6;
 /** What a mouse wheel that counts in lines scrolls for each line. */
@@ -47,8 +50,10 @@ type Gesture =
   /** A drag of components that something holds: to another place in it, into something else, or out onto the board. Nothing changes until they are let go. */
   | { kind: "carry"; start: Point; ids: string[]; moved: boolean; pressed: string; narrowOnClick: boolean; boxes: Map<string, Rect> }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
-  | { kind: "marquee"; start: Point; base: string[] }
-  | { kind: "draw"; start: Point; what: "section" | "image" }
+  /** `pressed` is the section or frame the drag started on the empty part of. Let go with no drag, that is what the press picked. */
+  | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean }
+  /** `at` is where on the canvas it started, to tell a drag from a click. */
+  | { kind: "draw"; start: Point; at: Point; what: PutType; moved: boolean }
   | { kind: "arrow"; start: Point; from: ArrowEnd; to: ArrowEnd }
   | { kind: "end"; id: string; end: "from" | "to"; origin: Item[] };
 
@@ -203,14 +208,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
     const world = toWorld(state.camera, point);
 
-    if (state.tool === "note" || state.tool === "text" || state.tool === "frame") {
-      event.preventDefault();
+    if (isPutTool(state.tool)) {
+      // A click puts one down where its footprint is, and a drag draws it to size.
       settle();
-      return createAt(state.tool, world);
-    }
-    if (state.tool === "section" || state.tool === "image") {
-      settle();
-      return begin(event, { kind: "draw", start: world, what: state.tool });
+      return begin(event, { kind: "draw", start: world, at: point, what: state.tool, moved: false });
     }
     if (state.tool === "arrow") {
       settle();
@@ -255,19 +256,27 @@ export function attachGestures(canvas: HTMLElement): () => void {
       }
       const chosen = state.selection.includes(id);
       settle();
+      const pressed = state.items.find((item) => item.id === id);
+      // A section or a frame is a place to work in. A click on the empty part of one picks it, and a drag from there
+      // sweeps up what is in it, as on the bare board. Once it is picked, the same drag moves it. Its name always does.
+      // One with nothing in it has nothing to sweep up, so it is picked up by a drag like any other thing.
+      const place = deep === undefined && target.part !== "label" && (pressed?.type === "section" || pressed?.type === "frame");
+      if (!chosen && place && (withCarried(state.items, [id], measure).size > 1 || state.items.some((item) => parentOf(item) === id))) {
+        if (!event.shiftKey) select([]);
+        return begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: id, moved: false });
+      }
       let selection = state.selection;
       if (event.shiftKey) selection = chosen ? selection.filter((other) => other !== id) : [...selection, id];
       else if (!chosen) selection = [id];
       select(selection);
       const narrowOnClick = inside !== undefined || (chosen && !event.shiftKey && selection.length > 1);
       if (!selection.includes(id)) return event.preventDefault();
-      const pressed = state.items.find((item) => item.id === id);
       return begin(event, pressed && isHeld(pressed) ? carryOf(world, inside ?? id, narrowOnClick) : moveOf(world, inside ?? id, narrowOnClick));
     }
 
     settle();
     if (!event.shiftKey) select([]);
-    begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [] });
+    begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: undefined, moved: false });
   };
 
   /** Mark the held component under the pointer, so it is plain what a press would pick. */
@@ -284,7 +293,16 @@ export function attachGestures(canvas: HTMLElement): () => void {
     mark(target.id && target.part !== "label" && target.part !== "edge" && target.part !== "action" ? (heldAt(target.id, worldPoint(event)) ?? null) : null);
   };
 
+  /** Where the pointer is over the canvas is kept, and shown to a tool that puts something down, which draws its footprint there. */
+  const follow = (event: PointerEvent) => {
+    const point = screenPoint(event);
+    rememberPointer(point);
+    const { tool, pointer } = get();
+    if (isPutTool(tool) ? pointer?.x !== point.x || pointer.y !== point.y : pointer !== null) set({ pointer: isPutTool(tool) ? point : null });
+  };
+
   const onPointerMove = (event: PointerEvent) => {
+    follow(event);
     if (!gesture) return hover(event);
     if (givenUp) return;
     const state = get();
@@ -355,6 +373,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
         break;
       }
       case "marquee": {
+        if (!gesture.moved) {
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          gesture.moved = true;
+        }
         const marquee = fromPoints(gesture.start, point);
         const area = fromPoints(toWorld(state.camera, gesture.start), world);
         const find = boxFinder(state.items);
@@ -373,6 +395,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
         break;
       }
       case "draw":
+        // Until it is a drag, the footprint stays where it would go down.
+        if (!gesture.moved) {
+          if (Math.hypot(point.x - gesture.at.x, point.y - gesture.at.y) < DRAG_THRESHOLD) break;
+          gesture.moved = true;
+        }
         set({ overlay: { ...NO_OVERLAY, draft: fromPoints(gesture.start, world) } });
         break;
       case "arrow": {
@@ -449,8 +476,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "draw": {
         if (dropped) break;
         const box = fromPoints(done.start, world);
-        // A drag draws it that size. A press alone puts one down at the usual size.
-        if (box.w * state.camera.z > 24 && box.h * state.camera.z > 24) createAt(done.what, box, { w: Math.round(box.w), h: Math.round(box.h) });
+        // A drag draws it that size. A press alone puts one down at the usual size. Text is drawn only as wide as the drag: it is as tall as its words.
+        const drawn = done.moved && box.w * state.camera.z > SMALLEST_DRAWN && (done.what === "text" || box.h * state.camera.z > SMALLEST_DRAWN);
+        if (drawn) createAt(done.what, box, { w: Math.round(box.w), h: Math.round(box.h) });
         else createAt(done.what, done.start);
         break;
       }
@@ -461,6 +489,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
         break;
       }
       case "marquee":
+        // A click on the empty part of a section or a frame picks it. With Shift it joins what is picked, or leaves it.
+        if (done.pressed !== undefined && !done.moved && !dropped) {
+          const id = done.pressed;
+          select(event.shiftKey ? (done.base.includes(id) ? done.base.filter((other) => other !== id) : [...done.base, id]) : [id]);
+        }
         break;
     }
   };
@@ -468,9 +501,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const onPointerUp = (event: PointerEvent) => {
     // A plain click may have picked something the properties panel now covers.
     const clicked = gesture === undefined || ((gesture.kind === "move" || gesture.kind === "carry") && !gesture.moved);
+    // A section or a frame picked by its empty part is brought out only from under the press itself.
+    const within = gesture?.kind === "marquee" && gesture.pressed !== undefined && !gesture.moved ? screenPoint(event).x : undefined;
     finish(event, false);
     // Wait a frame, so the click itself still lands where it was aimed.
-    if (clicked && event.button === 0) requestAnimationFrame(revealSelection);
+    if ((clicked || within !== undefined) && event.button === 0) requestAnimationFrame(() => revealSelection(within));
   };
   const onPointerCancel = (event: PointerEvent) => finish(event, true);
 
@@ -480,7 +515,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // Only what the board marked is the board's to let go: by now the Layers list may have marked the row the pointer went to.
     if (pointed !== null && get().hovered === pointed) set({ hovered: null });
     pointed = null;
-    set({ overBoard: false });
+    rememberPointer(null);
+    set({ overBoard: false, pointer: null });
   };
 
   /** A component being placed follows the pointer wherever it goes in the window, over the panels too. Over the board, what would take it in is marked. */

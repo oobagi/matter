@@ -56,6 +56,18 @@ describe("describe", () => {
   });
 });
 
+describe("background", () => {
+  const base: Definition = { name: "Reply Box", render: () => null };
+  it("is kept as it is written, for Matter to read inside a theme", () => {
+    expect(describeDefinition({ ...base, background: " var(--color-sheet) " }).background).toBe("var(--color-sheet)");
+  });
+  it("is left out when a definition names none, or names nothing", () => {
+    expect("background" in describeDefinition(base)).toBe(false);
+    expect("background" in describeDefinition({ ...base, background: "  " })).toBe(false);
+    expect("background" in describeDefinition({ ...base, background: 4 as unknown as string })).toBe(false);
+  });
+});
+
 describe("startSize", () => {
   const sized: Definition = {
     name: "Sheet",

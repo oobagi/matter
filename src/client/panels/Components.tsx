@@ -6,6 +6,7 @@ import { firstState, startSize, type DefinitionInfo } from "../../shared/definit
 import { fitScale } from "../../shared/geometry.ts";
 import { openDetails } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
+import { usePaint } from "../app/page-theme.ts";
 import { cancelPlacing, dropPlacing, startPlacing } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { foldOf } from "../app/sidebar.ts";
@@ -198,8 +199,10 @@ function ComponentTile({ definition, host, page, theme, open }: PictureProps & {
     openDetails(definition.id);
   };
 
+  const paint = usePaint(definition.background, theme);
+
   return (
-    <Tile label={definition.name} grab wide={isWide(definition)} current={open} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
+    <Tile label={definition.name} grab wide={isWide(definition)} current={open} paint={paint} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
       <Picture definition={definition} host={host} page={page} theme={theme} />
     </Tile>
   );

@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 
 import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { rootOf } from "../../shared/tree.ts";
-import { paintOrder } from "../app/items.ts";
+import { Image as ImageIcon } from "lucide-react";
+import { DEFAULTS } from "../../shared/board.ts";
+import { toWorld } from "../../shared/geometry.ts";
+import { isPutTool } from "../app/actions.ts";
+import { footprint, paintOrder } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
@@ -37,6 +41,52 @@ function Grid() {
 }
 
 const NO_THEMES: readonly Theme[] = [];
+
+/**
+ * What the tool that is picked would put down with a click, where it would
+ * go: the thing itself at its usual size, faint, with its middle under the
+ * pointer. It is there before the press, and gives way to the box a drag draws.
+ */
+function Footprint() {
+  const tool = useStore((state) => state.tool);
+  const pointer = useStore((state) => state.pointer);
+  const camera = useStore((state) => state.camera);
+  const drawing = useStore((state) => state.overlay.draft !== null);
+  // A new note takes the color of the last one, so its footprint does too.
+  const color = useStore((state) => state.items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color);
+  if (!pointer || drawing || !isPutTool(tool)) return null;
+  const box = footprint(tool, toWorld(camera, pointer));
+  const at = { left: box.x, top: box.y };
+  const sized = { ...at, width: box.w, height: box.h };
+  switch (tool) {
+    case "note":
+      return <div className="m-ui m-item m-note m-footprint" data-color={color} style={sized} />;
+    case "text":
+      return (
+        <div className="m-ui m-item m-text m-footprint" data-size={DEFAULTS.text.size} data-fixed="false" style={{ ...at, width: "max-content" }}>
+          <div className="m-words">Text</div>
+        </div>
+      );
+    case "image":
+      return (
+        <div className="m-ui m-item m-image m-footprint" data-empty="true" style={sized}>
+          <ImageIcon size={20} strokeWidth={1.5} aria-hidden="true" className="m-image-mark" />
+        </div>
+      );
+    case "section":
+      return (
+        <div className="m-ui m-item m-section m-footprint" data-color={DEFAULTS.section.color} style={sized}>
+          <div className="m-title">Section</div>
+        </div>
+      );
+    case "frame":
+      return (
+        <div className="m-ui m-item m-frame m-footprint" style={sized}>
+          <div className="m-title">Desktop</div>
+        </div>
+      );
+  }
+}
 
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
@@ -97,6 +147,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
           <ItemView key={item.id} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
         <Arrows items={items} selection={chosen} />
+        <Footprint />
         {editing !== null && wording !== null && <WordEditor key={`${editing} ${wording.control} ${wording.x} ${wording.y}`} id={editing} wording={wording} host={host} canvas={ref} />}
       </div>
       <Overlay />

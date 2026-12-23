@@ -56,7 +56,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { group: "View", label: "Zoom to 100%", keys: "mod+0" },
   { group: "View", label: "Zoom to fit", keys: "shift+1" },
   { group: "View", label: "Zoom to selection", keys: "shift+2" },
-  { group: "View", label: "Hide or show the left panel", keys: "mod+\\" },
+  { group: "View", label: "Hide or show everything but the board", keys: "mod+\\" },
+  { group: "View", label: "Hide or show the left panel", keys: "mod+shift+\\" },
   { group: "View", label: "Shortcuts", keys: "?" },
 ];
 

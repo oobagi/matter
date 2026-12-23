@@ -89,8 +89,8 @@ export default [
     name: "Field",
     group: "Forms",
     about: "One line of text with its label above.",
-    // This app's own field, read by src/matter-wrapper.tsx: in its details and its tile, show it on the page's color.
-    surface: "page",
+    // A field sits on a card in this app, so its tile and its examples are painted with the card's color, in light and in dark.
+    background: "var(--color-card)",
     width: 320,
     controls: { label: { type: "text", value: "Email" }, placeholder: { type: "text", value: "you@example.com" } },
     render: ({ label, placeholder }: { label: string; placeholder: string }) => <Field label={label} placeholder={placeholder} />,
@@ -101,7 +101,7 @@ export default [
     name: "Composer",
     group: "Forms",
     about: "Where a reply is written. It fills the box it is put in, so drag its edges to see it reflow.",
-    surface: "page",
+    background: "var(--color-card)",
     // No width: Matter sees that it takes the room it is given, and starts it at 480.
     controls: { placeholder: { type: "text", value: "Write a reply" } },
     render: ({ placeholder }: { placeholder: string }) => <Composer placeholder={placeholder} />,
@@ -111,7 +111,6 @@ export default [
     name: "Card",
     group: "Layout",
     about: "Groups a few related things on a surface of its own.",
-    surface: "page",
     width: 360,
     controls: { title: { type: "text", value: "Maple removal" }, body: { type: "text", value: "Quote sent Tuesday. No reply yet." }, action: { type: "toggle", value: true } },
     // Two places take components on a board: below the text, in place of the sample action, and along the bottom.

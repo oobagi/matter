@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, everyBox, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried, type Measure } from "../src/client/app/items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, everyBox, footprint, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried, type Measure } from "../src/client/app/items.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 
 const none = () => undefined;
@@ -40,6 +40,19 @@ describe("sections and frames", () => {
 
   it("paint behind everything else", () => {
     expect(paintOrder([note("a", 0, 0), { id: "f", type: "frame", x: 0, y: 0, w: 10, h: 10, title: "F" }, section, note("b", 0, 0)]).map((item) => item.id)).toEqual(["s", "f", "a", "b"]);
+  });
+
+  it("paint one that lies inside another over it, whatever order the file has them in", () => {
+    const inner: Item = { id: "inner", type: "section", x: 10, y: 10, w: 100, h: 100, color: "gray", title: "Inner" };
+    const outer: Item = { id: "outer", type: "section", x: 0, y: 0, w: 400, h: 400, color: "gray", title: "Outer" };
+    const apart: Item = { id: "apart", type: "section", x: 900, y: 0, w: 50, h: 50, color: "gray", title: "Apart" };
+    expect(paintOrder([inner, apart, outer]).map((item) => item.id)).toEqual(["apart", "outer", "inner"]);
+    // So a press inside the inner one is on it.
+    expect(itemAt([inner, apart, outer], none, { x: 50, y: 50 })?.id).toBe("inner");
+    expect(itemAt([inner, apart, outer], none, { x: 300, y: 300 })?.id).toBe("outer");
+    // Two that only overlap keep the file's order.
+    const beside: Item = { id: "beside", type: "section", x: 300, y: 300, w: 400, h: 400, color: "gray", title: "Beside" };
+    expect(paintOrder([beside, outer]).map((item) => item.id)).toEqual(["beside", "outer"]);
   });
 
   it("are behind a note when both are under the pointer", () => {
@@ -274,5 +287,18 @@ describe("links to a frame", () => {
     expect(next?.id).not.toBe("next");
     expect(go).toMatchObject({ type: "component", link: next?.id });
     expect(cloneWithIds([items[2] as Item], taken, 24, 24).copies[0]).toMatchObject({ link: "next" });
+  });
+});
+
+describe("footprint", () => {
+  it("is the usual size of what a tool puts down, with its middle at the point", () => {
+    expect(footprint("note", { x: 500, y: 400 })).toEqual({ x: 390, y: 290, w: 220, h: 220 });
+    expect(footprint("section", { x: 0, y: 0 })).toEqual({ x: -320, y: -210, w: 640, h: 420 });
+    expect(footprint("frame", { x: 720, y: 450 })).toEqual({ x: 0, y: 0, w: 1440, h: 900 });
+    expect(footprint("image", { x: 180.4, y: 120.6 })).toEqual({ x: 0, y: 1, w: 360, h: 240 });
+  });
+
+  it("is one line at the point for text, which has no width until it has words", () => {
+    expect(footprint("text", { x: 100, y: 100 })).toEqual({ x: 100, y: 86, w: 0, h: 28 });
   });
 });

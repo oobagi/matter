@@ -1,4 +1,4 @@
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, PanelRight, PanelRightClose } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight, PanelRightClose } from "lucide-react";
 import { isBox, linkedFrame, NOTE_COLORS, type BoxItem, type ComponentItem, type FrameItem, type Item, type NoteColor, type SectionItem, type TextSize } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
@@ -6,6 +6,7 @@ import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts
 import { isHeld, rootOf, slotOf } from "../../shared/tree.ts";
 import { useMemo } from "react";
 import { align, chooseImage, distribute, patchItems, setPage, togglePanel } from "../app/actions.ts";
+import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { slotsFor } from "../app/nesting.ts";
 import { foldOf } from "../app/sidebar.ts";
@@ -56,8 +57,9 @@ function Layout({ item }: { item: BoxItem }) {
         <NumberField label="Y" lead="Y" value={item.y} onChange={set("y")} />
       </Property>
       <Property label="Size">
-        <NumberField label="Width" lead="W" value={autoW ? ownW : box.w} placeholder={autoW ? String(Math.round(box.w)) : ""} min={1} optional={autoW} onChange={set("w")} />
-        {item.type !== "text" && <NumberField label="Height" lead="H" value={autoH ? ownH : box.h} placeholder={autoH ? String(Math.round(box.h)) : ""} min={1} optional={autoH} onChange={set("h")} />}
+        {/* A side the item works out itself shows what it came to. Typing over it sets it, and emptying the field hands it back. */}
+        <NumberField label="Width" lead="W" value={autoW ? (ownW ?? Math.round(box.w)) : box.w} min={1} optional={autoW} onChange={set("w")} />
+        {item.type !== "text" && <NumberField label="Height" lead="H" value={autoH ? (ownH ?? Math.round(box.h)) : box.h} min={1} optional={autoH} onChange={set("h")} />}
       </Property>
     </PanelSection>
   );
@@ -134,7 +136,6 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
   if (!definition) return <EmptyState>No component has the id "{item.component}".</EmptyState>;
   const values = controlValues(definition.controls, item.values);
   const controls = Object.entries(definition.controls);
-  const props = Object.entries(definition.props);
   const states = [...(definition.live ? [{ value: LIVE, label: "Live" }] : []), ...definition.states.map((state) => ({ value: state.label, label: state.label }))];
 
   const setState = (next: string) =>
@@ -151,11 +152,6 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
 
   return (
     <>
-      {definition.about && (
-        <PanelSection>
-          <p className="m-about">{definition.about}</p>
-        </PanelSection>
-      )}
       {states.length > 1 && (
         <PanelSection>
           <Property label="State">
@@ -172,18 +168,6 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
               <ControlField name={name} control={control} value={values[name]} onChange={(value) => patch<ComponentItem>([item.id], (other) => ({ ...other, values: { ...other.values, [name]: value } }), `values:${item.id}:${name}`)} />
             </Property>
           ))}
-        </PanelSection>
-      )}
-      {props.length > 0 && (
-        <PanelSection title="Props" fold={foldOf(folded, "props")}>
-          <dl className="m-props">
-            {props.map(([name, type]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{type}</dd>
-              </div>
-            ))}
-          </dl>
         </PanelSection>
       )}
     </>
@@ -337,11 +321,20 @@ export function RightPanel() {
   const only = chosen.length === 1 ? chosen[0] : undefined;
   // What something else holds is laid out by that: it has no place or size of its own to set, and nothing to line up.
   const free = chosen.filter((item) => !isHeld(item));
-  const title = only ? (only.type === "component" ? (definitions.find((definition) => definition.id === only.component)?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
+  const definition = only?.type === "component" ? definitions.find((candidate) => candidate.id === only.component) : undefined;
+  const title = only ? (only.type === "component" ? (definition?.name ?? "Component") : TYPE_NAMES[only.type]) : `${chosen.length} items`;
   const allNotes = chosen.every((item) => item.type === "note" || item.type === "section");
 
   return (
-    <Panel side="right" title={title} leaving={shown.leaving} actions={<IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />}>
+    <Panel side="right" title={title} leaving={shown.leaving} 
+      actions={
+        <>
+          {/* What a component is for, its states and its props are in its details, one press away. */}
+          {definition && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
+          <IconButton icon={PanelRightClose} label="Hide properties" tooltipSide="bottom" onClick={() => togglePanel("right")} />
+        </>
+      }
+    >
       {only ? (
         <>
           <ItemProperties item={only} />

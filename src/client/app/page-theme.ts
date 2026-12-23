@@ -8,8 +8,9 @@
 import { parseRgb, type Rgba } from "../../shared/color.ts";
 import type { Theme } from "../../shared/config.ts";
 import { pageDeclared, type PageDeclared } from "./page-style.ts";
-import { get, set } from "./store.ts";
+import { get, set, useStore } from "./store.ts";
 import { readsDark } from "./themes.ts";
+import type { CSSProperties } from "react";
 
 /** The key the page's color is kept under when it wears no theme at all. */
 export const NO_THEME = "";
@@ -48,7 +49,46 @@ function pageColor(theme: Theme | undefined, declared: PageDeclared): string {
     color = getComputedStyle(probe).backgroundColor;
     probe.remove();
   }
-  return /^rgba\(.*,\s*0\)$|^transparent$/.test(color) ? "#fff" : color;
+  return CLEAR.test(color) ? "#fff" : color;
+}
+
+/** What a preview is painted with, as the browser worked it out. */
+export type Paint = Pick<CSSProperties, "backgroundColor" | "backgroundImage" | "backgroundSize" | "backgroundPosition" | "backgroundRepeat">;
+
+const CLEAR = /^rgba\(.*,\s*0\)$|^transparent$/;
+
+/**
+ * A CSS `background` as it comes out inside a theme. It is read from an
+ * element in the page that wears the theme's class, where the project's
+ * custom properties mean what they mean around a component, and handed back
+ * worked out, so it can paint a part of Matter's own. Nothing, for a value
+ * that paints nothing: the page's color is used then.
+ */
+export function paintIn(theme: Theme | undefined, background: string): Paint | undefined {
+  const probe = document.createElement("div");
+  probe.setAttribute(PROBE_ATTRIBUTE, "");
+  probe.className = theme?.class ?? "";
+  probe.style.display = "none";
+  probe.style.background = background;
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const paint = { backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage, backgroundSize: style.backgroundSize, backgroundPosition: style.backgroundPosition, backgroundRepeat: style.backgroundRepeat };
+  probe.remove();
+  if (paint.backgroundImage === "none") return CLEAR.test(paint.backgroundColor) ? undefined : { backgroundColor: paint.backgroundColor };
+  return paint;
+}
+
+/** What each background came to in each theme. Many tiles ask for the same one. `refreshPage` empties it when the stylesheets change. */
+const paints = new Map<string, Paint | undefined>();
+
+/** What a definition asks its previews to be painted with, in a theme. It is read again when the page's stylesheets change. */
+export function usePaint(background: string | undefined, theme: Theme | undefined): Paint | undefined {
+  // Asked for, so whatever draws with it draws again once the stylesheets have changed.
+  useStore((state) => state.styles);
+  if (background === undefined) return undefined;
+  const key = `${theme?.name ?? NO_THEME}\u0000${background}`;
+  if (!paints.has(key)) paints.set(key, paintIn(theme, background));
+  return paints.get(key);
 }
 
 let ink: CanvasRenderingContext2D | null | undefined;
@@ -84,6 +124,7 @@ export function refreshPage(): void {
     const shown = painted(color);
     pageDark[name] = shown !== undefined && readsDark(shown);
   }
+  paints.clear();
   set({ pageColors, pageDark, styles: get().styles + 1 });
 }
 

@@ -24,7 +24,7 @@ export default {
 | `components` | The file that exports your definitions. |
 | `export` | Which export of that file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
 | `setup` | Modules to load first, for their effect: your global stylesheet, a font package, anything your app's entry file imports that your components count on. |
-| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client) and for the surface a component is shown on in its details. See [The wrapper](#the-wrapper). |
+| `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client). See [The wrapper](#the-wrapper). |
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
 | `dir` | Where boards and pictures are kept. Default `matter`. |
@@ -70,7 +70,8 @@ export default [
 | `name` | What it is called in the panel. Required. |
 | `id` | What board files call it. Leave it out and it is the name in lowercase with dashes. |
 | `group` | The heading it is listed under. |
-| `about` | A sentence or two, shown when an instance is selected and in the component's [details](#component-details). |
+| `about` | A sentence or two, shown in the component's [details](#component-details). |
+| `background` | What its tile and its examples are painted with, edge to edge: any CSS `background`, such as `"var(--color-sheet)"`. See [The color behind a preview](#the-color-behind-a-preview). |
 | `controls` | The things to play with. See below. |
 | `render(values, set, slots, where)` | The live component. `values` holds each control's current value. The rest is covered below. |
 | `slots` | The places in the component that take other components, by name. See [Components that hold others](#components-that-hold-others). |
@@ -333,7 +334,7 @@ export default {
 | `name` | What the theme is called in Matter and in board files. |
 | `class` | The class that turns it on. Empty for the look your page has with no class. Several classes, separated by spaces, work too. |
 
-The first theme is the one a board starts in. The toolbar's theme button sets the theme of the whole board. With two themes it is a toggle: it shows a sun in a light theme and a moon in a dark one, and a press goes to the other. With more than two it opens the list, since one press could not say where it leads. A frame or a section can name its own theme in its properties, which also offers "Same as board", so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
+The first theme is the one a board starts in. The theme button in the bottom right corner sets the theme of the whole board. With two themes it is a toggle: it shows a sun in a light theme and a moon in a dark one, and a press goes to the other. With more than two it opens the list, since one press could not say where it leads. A frame or a section can name its own theme in its properties, which also offers "Same as board", so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
 
 Matter puts the theme's class on an element around each component, and gives a frame the page background of its theme. For that to work, your CSS has to answer to the class **on any element**, not only on `<html>`:
 
@@ -376,7 +377,7 @@ export default {
 };
 ```
 
-The Tokens button in the toolbar opens the panel. It lists every custom property in those files (`--color-ink: #17233b`), one row for each name and one column for each place the file gives it a value.
+The Tokens button in the bottom right corner opens the panel. It lists every custom property in those files (`--color-ink: #17233b`), one row for each name and one column for each place the file gives it a value.
 
 **Columns.** Values set in `:root`, `html`, `:host`, `*` or Tailwind's `@theme` block (any form, such as `@theme static`) are the page's own, and go in the first column. Values set under another selector get a column for that selector. A column is named after the theme it belongs to: `.dark`, `:root.dark`, `html.dark` and `:where(.dark)` all belong to the theme whose class is `dark`, and the first column belongs to the theme whose class is empty. Any other selector, such as `[data-density="compact"]` or `.dark` inside an `@media` block, gets a column under its own text. An `@layer` block around the rules changes nothing.
 
@@ -404,6 +405,18 @@ A change shows at once on every component on the board, and in every theme it ap
 
 Matter only ever writes to the stylesheets named in `tokens`, and only when you press Save. When one of those files changes on disk, the panel reads it again. An unsaved change to a token that is no longer in the file is dropped.
 
+## The color behind a preview
+
+A tile in the Components panel and an example in a component's details are painted with the page's own background, in the theme they are shown in: what your stylesheet sets on `<body>`. That is right for most components. One that lives on another surface in your app, a field on a sheet, a row in a sidebar, reads wrong there, so its definition can name what is behind it:
+
+```tsx
+{ name: "Reply Box", background: "var(--color-sheet)", render: () => <ReplyBox /> }
+```
+
+`background` is any CSS `background` value: a color, a custom property, a gradient. It is read inside the theme the preview is in, so a custom property that changes with the theme gives each theme its own color. Matter paints the whole tile and the whole example with it, edge to edge, so there is never a box inside a box. A value that comes to nothing, such as a custom property that does not exist, leaves the page's color.
+
+It is for previews only. On a board a component is drawn bare: what is behind it there is whatever you put it on.
+
 ## The wrapper
 
 `wrapper` names a file whose default export is a component. Matter draws it around every component instance: on a board, in a component's details and in the panel's tiles.
@@ -424,21 +437,16 @@ It receives four props:
 | `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
 | `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components panel. A component being placed counts as on a board. |
 
-Use it for providers, and for the surface a component is shown on. Because `definition` carries your own fields, a definition can say what it sits on and the wrapper can draw it:
+Use it for providers: a router, a query client, whatever your components need around them to run. `definition` carries your own fields, so a provider can be given what one component needs.
 
 ```tsx
-// components.tsx
-{ name: "Reply Box", stage: "sheet", render: () => <ReplyBox /> }
-
 // matter-wrapper.tsx
-export default function Wrapper({ children, definition, where }) {
-  // On a board a component is only itself.
-  if (where === "board" || definition?.stage !== "sheet") return children;
-  return <div className="bg-sheet p-6">{children}</div>;
+export default function Wrapper({ children }) {
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 ```
 
-**Draw no surface on a board.** A board is where screens are built: a frame is the page, and a window, a section or a card is a component placed on it like any other. A surface drawn around every component there gets in the way, and its padding makes the box larger than the component. In the details and in a tile there is nothing around the component, so a surface there shows it where it belongs. Keep providers in every place.
+**Draw no surface.** A wrapper that draws a card or a padded box around every component puts a box inside the box Matter already shows it in, and on a board its padding makes the item larger than the component. A board is where screens are built: a frame is the page, and a window, a section or a card is a component placed on it like any other. To show a component on the color it sits on in your app, name it in the definition's [`background`](#the-color-behind-a-preview) and Matter paints the whole preview with it.
 
 **Once around everything that goes together.** A component on a board is wrapped once, with all it holds inside. A [page](#pages) is wrapped once too, around everything in it, and then there is no one definition to hand over, so `definition` is `undefined`. Nothing is drawn around each held component, so providers reach all of them and no surface gets between a stack and its children.
 

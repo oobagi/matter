@@ -173,13 +173,19 @@ export function freeArea(): Rect {
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
 }
 
-/** Slide the board just far enough that the selection is not under the properties panel. */
-export function revealSelection(): void {
+/**
+ * Slide the board just far enough that the selection is not under the properties panel.
+ * Given `pressed`, how far across the canvas the press that picked it was, it slides only
+ * when the press itself is where the panel now is: a section picked by its empty part is
+ * mostly somewhere else, and the board should not jump for a click in the middle of it.
+ */
+export function revealSelection(pressed?: number): void {
   const { items, selection, camera, panels } = get();
   if (!panels.right || selection.length === 0) return;
   const bounds = boundsOfAll(items.filter((item) => selection.includes(item.id)), measure, items);
   if (!bounds) return;
   const area = freeArea();
+  if (pressed !== undefined && pressed <= area.x + area.w - 16) return;
   const right = (bounds.x + bounds.w) * camera.z + camera.x;
   const over = Math.round(right - (area.x + area.w - 16));
   // Nothing to do when it is clear of the panel, and no use when it is wider than the room there is.

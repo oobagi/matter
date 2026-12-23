@@ -1,4 +1,4 @@
-import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, select, selectAll, setTool, startEditing, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
@@ -72,7 +72,7 @@ export function attachShortcuts(): () => void {
         return handled(), closeDetails();
       }
       if (isTyping(event) || inComponent(event)) return;
-      if (mod && key === "\\") return handled(), togglePanel("left");
+      if (mod && event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
       if (viewKey(event)) return;
       if (mod || event.altKey) return;
       // Space is the board's while the pointer is over it. Anywhere else it presses the button the keyboard is on.
@@ -102,7 +102,7 @@ export function attachShortcuts(): () => void {
       if (key === "y") return handled(), redo();
       if (key === "a") return inUse ? undefined : (handled(), selectAll());
       if (key === "d") return inUse ? undefined : (handled(), duplicateSelection());
-      if (key === "\\") return handled(), togglePanel("left");
+      if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
       return;
     }
     if (event.altKey) {
@@ -112,7 +112,8 @@ export function attachShortcuts(): () => void {
     }
 
     if (event.code === "Space") return holdSpace(event);
-    if (event.key === "?") return handled(), set({ help: !state.help });
+    // The list of shortcuts is part of what Command \\ puts away, so asking for it brings everything back.
+    if (event.key === "?") return handled(), set({ help: !state.help, bare: false });
 
     const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
     // With the components in use, the only keys left are the ones that pick another tool.

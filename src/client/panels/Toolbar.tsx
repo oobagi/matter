@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, MoveUpRight, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, SwatchBook, Type, Undo2, type LucideIcon } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
 import { setTool, zoomStep, zoomTo } from "../app/actions.ts";
@@ -25,7 +25,7 @@ const MODES = [
   { value: "interact", icon: Play, label: "Interact", shortcut: "p" },
 ] as const;
 
-/** The question mark at the end of the toolbar, and the sheet of shortcuts it opens. The `?` key opens it too. */
+/** The question mark at the end of the view bar, and the sheet of shortcuts it opens. The `?` key opens it too. */
 function Help() {
   const open = useStore((state) => state.help);
   const button = useRef<HTMLButtonElement>(null);
@@ -63,7 +63,7 @@ function Help() {
 const NO_THEMES: readonly Theme[] = [];
 
 /**
- * What the project's config adds to the toolbar: the theme the board is shown
+ * What the project's config adds to the view bar: the theme the board is shown
  * in, when it names more than one, and the Tokens panel, when it names a
  * token stylesheet. A project that names neither sees nothing here.
  */
@@ -76,23 +76,31 @@ function Project() {
   if (themes.length < 2 && !hasTokens) return null;
   return (
     <>
-      <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="center" />
+      <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="end" />
       {hasTokens && <IconButton size="large" icon={SwatchBook} label={unsaved ? "Tokens, with unsaved changes" : "Tokens"} pressed={tokensOpen} data-unsaved={unsaved} onClick={toggleTokens} />}
       <Separator direction="vertical" />
     </>
   );
 }
 
-/** Edit or Interact, the tools, undo and redo, the zoom, the project's themes and tokens, and the shortcuts, along the bottom of the canvas. */
-export function Toolbar() {
+/** How far the left panel reaches from the left edge of the window, with the room kept clear beside it. */
+const LEFT_PANEL_REACH = 268;
+/** The room kept clear between the two bars, and at both ends of the row they are in. */
+const GAP = 8;
+const EDGE = 12;
+
+/** How the bars along the bottom fit the window: side by side with the left panel reaching down past them, side by side under it, or one over the other. */
+export type DockFit = "wide" | "lifted" | "stacked";
+
+/** Edit or Interact, the tools, and undo and redo, in the middle of the bottom of the canvas. */
+function Tools() {
   const tool = useStore((state) => state.tool);
   const mode = tool === "interact" ? "interact" : "edit";
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
-  const zoom = useStore((state) => state.camera.z);
 
   return (
-    <div className="m-ui m-surface m-toolbar" role="toolbar" aria-label="Tools">
+    <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Tools">
       <SegmentedControl
         size="large"
         label="Mode"
@@ -111,7 +119,15 @@ export function Toolbar() {
       <Separator direction="vertical" />
       <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} onClick={undo} />
       <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} onClick={redo} />
-      <Separator direction="vertical" />
+    </div>
+  );
+}
+
+/** How the board is looked at, in the bottom right corner: the zoom, the project's themes and tokens, and the shortcuts. */
+function View() {
+  const zoom = useStore((state) => state.camera.z);
+  return (
+    <div className="m-ui m-surface m-toolbar" data-bar="view" role="toolbar" aria-label="View">
       <IconButton size="large" icon={Minus} label="Zoom out" shortcut="mod+-" onClick={() => zoomStep(-1)} />
       <Menu
         side="top"
@@ -135,6 +151,40 @@ export function Toolbar() {
       <Separator direction="vertical" />
       <Project />
       <Help />
+    </div>
+  );
+}
+
+/**
+ * The two bars along the bottom of the canvas. The tools sit in the middle of
+ * the window while there is room, and move over before they would touch the
+ * view bar. `onFit` is told how they fit, so the panels can end above them
+ * in a window too narrow for the left panel to reach down beside the tools,
+ * and above both rows in one too narrow for the two bars side by side.
+ */
+export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
+  const dock = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = dock.current;
+    const [tools, view] = element ? [...element.children] : [];
+    if (!element || !(tools instanceof HTMLElement) || !(view instanceof HTMLElement)) return;
+    const fit = () => {
+      // How wide each bar is does not depend on how they fit, so reading them here never feeds back.
+      const room = element.offsetWidth;
+      if (room < tools.scrollWidth + GAP + view.offsetWidth) return onFit("stacked");
+      const share = (room - tools.offsetWidth - 2 * GAP) / 2;
+      const before = share >= view.offsetWidth ? share : room - tools.offsetWidth - view.offsetWidth - 2 * GAP;
+      onFit(EDGE + before + GAP < LEFT_PANEL_REACH ? "lifted" : "wide");
+    };
+    const observer = new ResizeObserver(fit);
+    for (const watched of [element, tools, view]) observer.observe(watched);
+    fit();
+    return () => observer.disconnect();
+  }, [onFit]);
+  return (
+    <div ref={dock} className="m-dock">
+      <Tools />
+      <View />
     </div>
   );
 }

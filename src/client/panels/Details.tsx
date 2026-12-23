@@ -7,7 +7,7 @@ import type { Theme } from "../../shared/config.ts";
 import { controlValues, firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { closeDetails, exampleSpan, setDetailsTheme } from "../app/details.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
-import { NO_THEME } from "../app/page-theme.ts";
+import { NO_THEME, usePaint } from "../app/page-theme.ts";
 import { startPlacing, type Look } from "../app/place.ts";
 import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
@@ -171,9 +171,10 @@ function place(definition: DefinitionInfo, look: Look, event: MouseEvent): void 
 /** One state and, under it, its name and the button that picks it up for the board. */
 function State({ definition, host, page, theme, onDrawn, label, slot, room }: StatesProps & { label: string; slot: string; room: number }) {
   const [width, setWidth] = useState(() => startWidth(definition, label) ?? drawnWidth(definition.id, label));
+  const paint = usePaint(definition.background, theme);
   return (
     <figure className="m-example" data-span={exampleSpan(startSize(definition, label).width ?? width, room)}>
-      <div className="m-example-stage">
+      <div className="m-example-stage" style={paint}>
         <Example host={host} definition={definition} state={label} slot={slot} theme={theme} page={page} onWidth={setWidth} onDrawn={onDrawn} />
       </div>
       <figcaption className="m-example-caption">
@@ -298,6 +299,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
   const props = useMemo(() => readProps(definition.props), [definition.props]);
   const [drawn, onDrawn] = useDrawn(definition.states.length + (definition.live ? 1 : 0));
   const change = (patch: Record<string, unknown>) => setOwn((current) => ({ ...current, ...patch }));
+  const paint = usePaint(definition.background, theme);
   // Before the next paint, so the details are never on screen at a height they will not keep.
   useLayoutEffect(() => {
     if (drawn) onReady();
@@ -308,7 +310,7 @@ function Page({ definition, host, page, onReady }: PageProps) {
       <Header name={definition.name} onPlace={(event) => place(definition, definition.live ? { state: undefined, values: own } : { state: firstState(definition) }, event)} />
       <div className="m-details-body" data-drawn={drawn}>
         {definition.live && (
-          <div className="m-example-stage" data-live="true">
+          <div className="m-example-stage" data-live="true" style={paint}>
             <Example host={host} definition={definition} state={undefined} slot="matter:details:live" values={own} theme={theme} page={page} onChange={change} onDrawn={onDrawn} />
           </div>
         )}

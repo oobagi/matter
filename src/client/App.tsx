@@ -15,7 +15,7 @@ import { Details } from "./panels/Details.tsx";
 import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
 import { TokensPanel } from "./panels/TokensPanel.tsx";
-import { Toolbar } from "./panels/Toolbar.tsx";
+import { Dock, type DockFit } from "./panels/Toolbar.tsx";
 import { LayerContext, usePresence } from "./ui/index.ts";
 
 async function start(): Promise<void> {
@@ -74,6 +74,8 @@ function Toast() {
 export function App({ host }: { host: HTMLElement }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   usePage(host);
+  const [dock, setDock] = useState<DockFit>("wide");
+  const bare = useStore((state) => state.bare);
   const tokensOpen = useStore((state) => state.tokens.open);
   const tokens = usePresence(tokensOpen ? true : null);
   const boardName = useStore((state) => state.name);
@@ -103,16 +105,17 @@ export function App({ host }: { host: HTMLElement }) {
   return (
     <LayerContext value={layer}>
       <Canvas host={host} />
-      <div className="m-ui m-chrome">
+      {/* Put away, it is all still there, only unseen and out of reach, so it comes back exactly as it was. */}
+      <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} inert={bare}>
         <LeftPanel host={host} />
         {/* One panel at a time on the right: the selection's comes back once Tokens has gone. */}
         {!tokens.value && <RightPanel />}
         {tokens.value && <TokensPanel leaving={tokens.leaving} />}
-        <Toolbar />
+        <Dock onFit={setDock} />
         <Details host={host} />
         <Toast />
       </div>
-      <div className="m-ui m-layer" ref={setLayer} />
+      <div className="m-ui m-layer" data-bare={bare || undefined} inert={bare} ref={setLayer} />
       <Placing host={host} />
     </LayerContext>
   );

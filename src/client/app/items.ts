@@ -81,7 +81,35 @@ export function boundsOfAll(items: readonly Item[], measure: Measure, all: reado
  */
 export function paintOrder(items: readonly Item[]): BoxItem[] {
   const boxes = items.filter((item): item is BoxItem => isBox(item) && !isHeld(item));
-  return [...boxes.filter((item) => item.type === "section"), ...boxes.filter((item) => item.type === "frame"), ...boxes.filter((item) => item.type !== "section" && item.type !== "frame")];
+  return [...outermostFirst(boxes.filter((item) => item.type === "section")), ...outermostFirst(boxes.filter((item) => item.type === "frame")), ...boxes.filter((item) => item.type !== "section" && item.type !== "frame")];
+}
+
+/**
+ * Sections, or frames, with one that lies wholly inside another after it,
+ * whatever order the file has them in. So the inner one is drawn over the
+ * outer one, and a press inside it is on it. The rest keep the file's order.
+ */
+function outermostFirst<T extends BoxItem & Size>(holders: T[]): T[] {
+  if (holders.length < 2) return holders;
+  const depth = new Map(holders.map((holder) => [holder.id, holders.filter((other) => other !== holder && contains(other, holder)).length]));
+  return holders.toSorted((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0));
+}
+
+/** The kinds of item a tool puts down with a click. */
+export type PutType = "note" | "text" | "section" | "frame" | "image";
+
+/** How tall a line of text of the usual size is, which is all the size a new text has. */
+const TEXT_LINE = 28;
+
+/**
+ * Where a click at `point` puts a new item of its usual size: its footprint.
+ * The middle of it is under the pointer. A text starts at the pointer and
+ * has no width until it has words, so its box is one line tall and nothing wide.
+ */
+export function footprint(type: PutType, point: Point): Rect {
+  if (type === "text") return { x: Math.round(point.x), y: Math.round(point.y - TEXT_LINE / 2), w: 0, h: TEXT_LINE };
+  const { w, h } = DEFAULTS[type];
+  return { x: Math.round(point.x - w / 2), y: Math.round(point.y - h / 2), w, h };
 }
 
 /** Everything with a box, back to front: each thing on the board itself, and after it what it holds, the deepest last. */

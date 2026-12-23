@@ -48,7 +48,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Note** | A sticky note in one of six colors. It grows with what you type. |
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
-| **Section** | A labeled area. Move it and everything inside comes along. |
+| **Section** | A labeled area. Move it and everything inside comes along. Click anywhere in it to select it. |
 | **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. Switch Page on and it holds your components the way a real screen does. |
 | **Arrow** | Drawn anywhere. An end put on a note, a text, a picture or a component attaches to it and follows it. Hold `Cmd` to leave it where you put it. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
@@ -58,6 +58,12 @@ A project can have as many boards as you like. Changes save by themselves.
 The left panel has two tabs. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. Any section heading in a panel folds when you click it.
 
 The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. To use just one component without leaving Edit, double click it. `Escape` goes back. A component can be linked to a frame: pick the frame beside **Link** in the right panel, and in Interact a click on the component goes there, so a few frames click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
+
+Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
+
+A click on the empty part of a section or a frame selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
+
+Along the bottom, the tools are in the middle and the zoom, the theme and the shortcuts are in the right corner. `Cmd \` hides everything but the board, and brings it back as it was.
 
 As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
@@ -91,7 +97,7 @@ export default [
 ];
 ```
 
-Each one shows up in the Components tab of the left panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states.
+Each one shows up in the Components tab of the left panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states. The right panel holds only what can be changed. What the component is for, its states and its props are in its details, which the button beside its name opens.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
@@ -161,9 +167,9 @@ export default {
 };
 ```
 
-With **themes**, the toolbar gets a theme button for the board: with two themes, one press goes from light to dark and back. A frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
+With **themes**, the bar in the bottom right corner gets a theme button for the board: with two themes, one press goes from light to dark and back. A frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
 
-With **tokens**, the toolbar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
+With **tokens**, the same bar gets a Tokens panel: every custom property in that stylesheet, grouped by the file's own comments, with a column for each theme. Colors have a swatch and a picker. A change shows on every component at once. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
 The whole format is in [docs/components.md](docs/components.md). There is nothing to install in your project: the config and the definitions are plain objects.
 
@@ -214,7 +220,8 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
 | Align centers, middles | `Alt H`, `Alt V` |
 | Bring to front, send to back | `]`, `[` |
-| Hide the left panel | `Cmd \` |
+| Hide everything but the board, and show it again | `Cmd \` |
+| Hide the left panel | `Shift Cmd \` |
 | Show all the shortcuts | `?` |
 
 On Windows and Linux, `Ctrl` stands in for `Cmd`.

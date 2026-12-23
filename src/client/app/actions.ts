@@ -1,5 +1,5 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type ItemType } from "../../shared/board.ts";
+import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { placeNew } from "../../shared/placement.ts";
@@ -7,7 +7,8 @@ import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf,
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones } from "./items.ts";
+import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
+import { pointerAt } from "./pointer.ts";
 import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
 import { slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
@@ -26,7 +27,16 @@ export function setTool(tool: Tool): void {
   if (tool !== "select" && tool !== "hand") closeDetails();
   // Interact puts the board down: nothing stays selected to be deleted or nudged by a key meant for a component.
   // Picking a tool gives up a component that was on its way to the board.
-  set(tool === "interact" ? { tool, editing: null, placing: null, selection: [] } : { tool, editing: null, placing: null });
+  // A tool that puts something down shows its footprint at once, where the pointer already is.
+  const pointer = isPutTool(tool) ? pointerAt() : null;
+  set(tool === "interact" ? { tool, editing: null, placing: null, selection: [], pointer } : { tool, editing: null, placing: null, pointer });
+}
+
+const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "section", "frame", "image"]);
+
+/** True for a tool that puts an item down where the board is pressed. */
+export function isPutTool(tool: Tool): tool is PutType {
+  return PUT_TOOLS.has(tool);
 }
 
 /** The component that is open for use while the board is being arranged, if one is. */
@@ -96,27 +106,36 @@ export function addItems(items: Item[], options: { edit?: boolean } = {}): void 
   set({ selection: items.map((item) => item.id), editing: options.edit ? first.id : null, tool: "select" });
 }
 
-export function createAt(type: Exclude<ItemType, "arrow" | "component">, point: Point, size?: { w: number; h: number }): void {
+/**
+ * Put a new item down. With a `size` it was drawn by a drag, and `point` is
+ * its top left corner. Without one it was a click, and it goes where its
+ * footprint showed it: its usual size, the middle of it at `point`.
+ */
+export function createAt(type: PutType, point: Point, size?: { w: number; h: number }): void {
   const id = newId(type, ids());
-  const x = Math.round(point.x);
-  const y = Math.round(point.y);
+  const usual = footprint(type, point);
+  const x = size ? Math.round(point.x) : usual.x;
+  const y = size ? Math.round(point.y) : usual.y;
+  const w = size?.w ?? usual.w;
+  const h = size?.h ?? usual.h;
   switch (type) {
     case "note":
-      return addItems([{ id, type, x: x - DEFAULTS.note.w / 2, y: y - DEFAULTS.note.h / 2, w: DEFAULTS.note.w, h: DEFAULTS.note.h, color: lastNoteColor(), text: "" }], { edit: true });
+      return addItems([{ id, type, x, y, w, h, color: lastNoteColor(), text: "" }], { edit: true });
     case "text":
-      return addItems([{ id, type, x, y: y - 14, size: DEFAULTS.text.size, text: "" }], { edit: true });
+      // Drawn, it keeps the width it was drawn at and wraps there. Clicked, it is as wide as its words.
+      return addItems([{ id, type, x, y, ...(size ? { w } : {}), size: DEFAULTS.text.size, text: "" }], { edit: true });
     case "section":
-      return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.section.w, h: size?.h ?? DEFAULTS.section.h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
+      return addItems([{ id, type, x, y, w, h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
     case "frame":
-      return addItems([{ id, type, x, y, w: size?.w ?? DEFAULTS.frame.w, h: size?.h ?? DEFAULTS.frame.h, title: "Desktop" }]);
+      return addItems([{ id, type, x, y, w, h, title: "Desktop" }]);
     case "image":
-      // An empty place for a picture: the size it was drawn, or the usual one around a click.
-      return addItems([size ? { id, type, x, y, w: size.w, h: size.h } : { id, type, x: x - DEFAULTS.image.w / 2, y: y - DEFAULTS.image.h / 2, w: DEFAULTS.image.w, h: DEFAULTS.image.h }]);
+      // An empty place for a picture.
+      return addItems([{ id, type, x, y, w, h }]);
   }
 }
 
 /** A new note takes the color of the last note on the board, so a run of notes matches. */
-function lastNoteColor() {
+export function lastNoteColor() {
   return get().items.findLast((item) => item.type === "note")?.color ?? DEFAULTS.note.color;
 }
 
@@ -536,6 +555,13 @@ export function togglePanel(side: "left" | "right"): void {
   } catch {
     // Not worth a message.
   }
+}
+
+/** Put away everything of Matter's over the canvas, or bring it back as it was. Nothing is kept: a reload shows it all again. */
+export function toggleBare(): void {
+  const { bare } = get();
+  // What was open over the board is shut on the way, so nothing of it is left hanging there.
+  set(bare ? { bare: false } : { bare: true, help: false });
 }
 
 /** The selected boxes, in file order. */

@@ -109,14 +109,23 @@
 
   /* Everything that floats over the canvas: panels, the toolbar, menus, tooltips. */
   .m-chrome {
+    /* The room the bars along the bottom take, with the gap over them: what a panel that ends above them leaves clear. */
+    --m-dock-room: 76px;
     position: absolute;
     inset: 0;
     display: block;
     z-index: 1;
     pointer-events: none;
   }
+  .m-chrome[data-dock="stacked"] {
+    --m-dock-room: 132px;
+  }
   .m-chrome > * {
     pointer-events: auto;
+  }
+  /* Put away with Command \: all of it is still there, unseen and inert, so it comes back exactly as it was, scrolled where it was. */
+  :is(.m-chrome, .m-layer)[data-bare] {
+    opacity: 0;
   }
   .m-layer {
     position: fixed;
@@ -573,6 +582,10 @@
     left: 12px;
     bottom: 12px;
   }
+  /* In a window too narrow for it to reach down beside the tools, it ends above them. */
+  .m-chrome:is([data-dock="lifted"], [data-dock="stacked"]) > .m-panel[data-side="left"] {
+    bottom: var(--m-dock-room);
+  }
   /* What stays under the header while the rest scrolls: the panel's tabs. The rest goes under its line. */
   .m-panel-bar {
     flex: none;
@@ -582,10 +595,10 @@
   .m-panel-bar + .m-panel-body {
     padding-top: 6px;
   }
-  /* It ends above the toolbar, which reaches under a wide panel, and under any panel in a narrow window. */
+  /* It ends above the bars along the bottom: the view bar is under it. */
   .m-panel[data-side="right"] {
     right: 12px;
-    max-height: calc(100% - 88px);
+    max-height: calc(100% - 12px - var(--m-dock-room));
   }
   .m-panel-header {
     display: flex;
@@ -780,7 +793,7 @@
   .m-chrome:has(> .m-details) > :is(.m-panel[data-side="right"]:not(:has(.m-tokens)), .m-collapsed[data-side="right"]) {
     pointer-events: none;
   }
-  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-collapsed[data-side="left"], .m-panel[data-side="right"]:has(.m-tokens), .m-toolbar),
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-collapsed[data-side="left"], .m-panel[data-side="right"]:has(.m-tokens), .m-dock),
   .m-chrome > .m-toast {
     z-index: 2;
   }
@@ -794,7 +807,7 @@
     display: flex;
     flex-direction: column;
     width: min(764px, calc(100% - var(--m-details-left, 272px) - var(--m-details-right, 12px)));
-    max-height: calc(100% - var(--m-details-top) - 76px);
+    max-height: calc(100% - var(--m-details-top) - var(--m-dock-room));
     border-radius: var(--m-radius-panel);
     overflow: hidden;
     outline: none;
@@ -1296,33 +1309,6 @@
     flex: 1 1 0;
     width: auto;
   }
-  .m-about {
-    display: block;
-    padding: 0 8px 8px;
-    color: var(--m-text-2);
-    font-size: 12px;
-    line-height: 17px;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .m-props {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 2px 8px 4px;
-    font-size: 12px;
-    line-height: 17px;
-    user-select: text;
-    -webkit-user-select: text;
-  }
-  .m-props dt {
-    font-weight: 500;
-  }
-  .m-props dd {
-    color: var(--m-text-2);
-    overflow-wrap: anywhere;
-  }
-
   .m-empty {
     display: block;
     padding: 12px 8px;
@@ -1387,18 +1373,53 @@
     margin: 0;
   }
 
-  /* Toolbar */
-  .m-toolbar {
+  /*
+   * The bars along the bottom: the tools in the middle of the window, and the
+   * view bar in the corner. The two columns beside the tools share what is
+   * left, so the tools are in the middle while the view bar fits in its
+   * share, and move over before they would touch it. The row itself takes no
+   * press: the board shows between the bars.
+   */
+  .m-chrome > .m-dock {
     position: absolute;
-    left: 50%;
+    left: 12px;
+    right: 12px;
     bottom: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+    align-items: end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .m-toolbar {
+    grid-column: 2;
     display: flex;
     align-items: center;
     gap: 2px;
     height: 48px;
     padding: 0 6px;
     border-radius: 16px;
-    translate: -50% 0;
+    pointer-events: auto;
+  }
+  .m-toolbar[data-bar="view"] {
+    grid-column: 3;
+    justify-self: end;
+  }
+  /* Too narrow for the two side by side, the view bar goes over the tools. Narrower than the tools themselves, they scroll, since nothing else would keep them on screen. */
+  .m-chrome[data-dock="stacked"] > .m-dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m-chrome[data-dock="stacked"] .m-toolbar {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .m-chrome[data-dock="stacked"] .m-toolbar[data-bar="view"] {
+    grid-row: 1;
+    justify-self: end;
   }
   .m-zoom-value {
     min-width: 52px;
@@ -1410,7 +1431,7 @@
   .m-toast {
     position: absolute;
     left: 50%;
-    bottom: 80px;
+    bottom: calc(var(--m-dock-room) + 4px);
     display: block;
     max-width: min(560px, calc(100% - 48px));
     padding: 8px 14px;
@@ -1674,15 +1695,7 @@
     }
   }
 
-  /* Section and frame: only the title and the edges take the pointer, so a drag inside starts a selection. */
-  .m-section,
-  .m-frame {
-    pointer-events: none;
-  }
-  /* A page is full of the project's components, so all of it takes the pointer: a press inside picks what is there. */
-  .m-frame[data-page="true"] {
-    pointer-events: auto;
-  }
+  /* A section and a frame take the pointer all over, so a click on the empty part of one picks it (canvas/gestures.ts). */
   .m-section {
     border-radius: 14px;
     background: color-mix(in srgb, var(--m-tint) 38%, transparent);
@@ -1859,10 +1872,11 @@
   .m-arrow-line[data-draft="true"] {
     stroke: var(--m-accent);
   }
+  /* What takes the press for an arrow: the line and 8 more on each side of it on screen, however far the board is zoomed. */
   .m-arrow-hit {
     fill: none;
     stroke: transparent;
-    stroke-width: 16;
+    stroke-width: calc(2.5px + 16px / var(--m-zoom, 1));
     pointer-events: stroke;
   }
   .m-canvas[data-tool="select"] .m-arrow:hover .m-arrow-line {
@@ -2035,6 +2049,17 @@
     display: block;
     background: var(--m-accent-soft);
     box-shadow: inset 0 0 0 1px var(--m-accent);
+  }
+  /* What a tool would put down with a click, under the pointer: the thing itself, faint, and never in the way of a press. */
+  .m-footprint,
+  .m-footprint * {
+    pointer-events: none;
+  }
+  .m-footprint {
+    opacity: 0.55;
+  }
+  .m-text.m-footprint {
+    color: var(--m-text-3);
   }
   .m-draft {
     position: absolute;

@@ -80,6 +80,10 @@ export interface State {
   camera: Camera;
   viewport: Size;
   panels: { left: boolean; right: boolean };
+  /** Everything of Matter's over the canvas is put away, to look at the board alone. It all comes back as it was. */
+  bare: boolean;
+  /** Where the pointer is over the canvas, from its top left corner, while a tool that puts something down is picked. Null when it is elsewhere. */
+  pointer: Point | null;
   /** The tab the left panel is on. */
   leftTab: LeftTab;
   /** The sections of the panels that are folded shut, and the sections and frames in the Layers list that are, by key. */
@@ -152,6 +156,8 @@ let state: State = {
   camera: { x: 0, y: 0, z: 1 },
   viewport: { w: 0, h: 0 },
   panels: { left: true, right: true },
+  bare: false,
+  pointer: null,
   leftTab: "layers",
   folded: {},
   hovered: null,
