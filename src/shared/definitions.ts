@@ -61,6 +61,12 @@ export interface Definition {
   width?: number;
   /** How tall the live component starts, in pixels. Left out, it is as tall as it draws. */
   height?: number;
+  /**
+   * False for a helper that only holds or wraps other things, such as a scroll area or a tooltip. It is then never
+   * shown as a part of another component, and what is in it moves up a level. It is a component like any other
+   * everywhere else.
+   */
+  part?: boolean;
 }
 
 /** The size a definition or a state asks to start at. A side left out is worked out from the component itself. */

@@ -574,6 +574,12 @@ A component on a board is one thing, and Matter still shows what it is built fro
 
 **What counts as a part.** A component that has a definition, drawn anywhere inside the component on the board. Everything else is passed over, and what it draws moves up a level: plain elements, helpers with no definition, links and context providers. A component in `memo` or `forwardRef` counts as itself.
 
+**A helper that has a definition** can say it is no part. A scroll area or a tooltip is around something in most components, so each one would be a level to go through. Give its definition `part: false`, and it is passed over like a helper with no definition, with what is in it moving up a level. It stays a component everywhere else: in the Components list, on a board, in its own details.
+
+```tsx
+{ name: "Scroll Area", part: false, render: (values) => <ScrollArea {...values} /> }
+```
+
 **How Matter tells which component is which.** By the component itself, not by its name. Matter learns each definition's component from what its `render` and its `states` return: the first of your components in there, looking past plain elements and providers that hold one thing.
 
 ```tsx
@@ -587,7 +593,7 @@ Three things follow:
 - When two definitions show the same component (a "Primary Button" and a "Button", both `<Button>`), its parts are named after the first of them, unless one is named after the component.
 - To learn this before anything is on a board, Matter calls each `render` once, off screen, with its controls as they start. A `render` should have no side effects, as in any React code.
 
-**What a part shows.** Its definition's name, and what it says: the first words it draws, or else its placeholder, `aria-label` or `alt`. The right panel lists the props it was given, as plain text:
+**What a part shows.** Its definition's name, and what it says. That comes from the props it was given: `name`, then `title`, then `label`, then any other prop that holds words, then `children` when they are words. A prop that is one of a few choices does not count: one with a select control, or one with no control that reads as a name from code, a path or a number, such as `ml`, `ghost`, `/jobs/3` or `9:30`. With no words among its props, a part says the first words it draws, or else its placeholder, `aria-label` or `alt`. The right panel lists the props it was given, as plain text:
 
 | A prop that is | Reads |
 |---|---|
@@ -595,7 +601,7 @@ Three things follow:
 | One of the options of that component's select control | As words: `secondary` reads "Secondary" |
 | `true` or `false` | "On", "Off" |
 | `children` that are words | Named "Text" |
-| `children` or any other prop that holds components | Their names: "Badge, Button". For `children` the row is named "Main" |
+| `children` or any other prop that holds components | Their names: "Badge, Button". The same one several times in a row is said once: "Item x 7". For `children` the row is named "Main" |
 | A list | Its first words, up to five, or else "40 items" |
 | An object | Its `label`, `title` or `name`, when it has one |
 | A function, `style`, `className`, `ref`, `key`, or nothing | Left out |

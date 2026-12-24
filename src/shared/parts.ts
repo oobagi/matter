@@ -182,12 +182,24 @@ export function madeOf(parts: readonly Part[]): { component: string; says: strin
   return [...kinds].map(([component, says]) => ({ component, says }));
 }
 
+/** Names in a row, with one that follows itself said once and counted: "Item x 7". */
+export function counted(names: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let start = 0; start < names.length; ) {
+    let end = start + 1;
+    while (end < names.length && names[end] === names[start]) end += 1;
+    out.push(end - start > 1 ? `${names[start]} x ${end - start}` : (names[start] as string));
+    start = end;
+  }
+  return out;
+}
+
 /** A value a part was given, as a line of words. `choices` are the values its own control of that name offers: one of those is a name from code, and reads as words. Nothing, for a list with nothing to say. */
 export function valueWords(value: PartValue, choices: readonly string[] = []): string {
   if (typeof value === "boolean") return value ? "On" : "Off";
   if (typeof value === "number") return String(value);
   if (typeof value === "string") return choices.includes(value) ? words(value) : value;
-  if ("components" in value) return value.components.join(", ");
+  if ("components" in value) return counted(value.components).join(", ");
   if (value.count > 0 && value.items.length === value.count) return value.items.join(", ");
   return value.count === 1 ? "1 item" : `${value.count} items`;
 }

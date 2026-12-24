@@ -1,6 +1,6 @@
 import { createContext, createElement, forwardRef, Fragment, memo, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { drawnNodes, kindOf, learn, noKinds, oneLine, partsUnder, principal, valuesOf, type Fiber, type Kinds, type PartsHost } from "../src/runtime/parts.ts";
+import { drawnNodes, kindOf, learn, noKinds, oneLine, partsUnder, principal, saidBy, valuesOf, type Fiber, type Kinds, type PartsHost } from "../src/runtime/parts.ts";
 import type { Part } from "../src/shared/bridge.ts";
 
 function Button(_props: Record<string, unknown>): ReactNode {
@@ -194,6 +194,29 @@ describe("partsUnder", () => {
     expect(names(partsUnder(top(), "job-list", host(kindsBoth)))).toEqual([["fancy", ["inner"]]]);
   });
 
+  it("looks through a component whose definition says it is no part", () => {
+    const kinds = kindsOf({ button: createElement(Button), card: createElement(Card), tooltip: createElement(Tooltip), "job-list": createElement(JobList) });
+    const top = () => fiber(null, {}, [fiber(JobList, {}, [fiber(Tooltip, {}, [el("area", [fiber(Card, {}, [el("One", [fiber(Tooltip, {}, [fiber(Button, {}, [el("Close")])])])]), fiber(Card, {}, [el("Two")])])])])]);
+    expect(names(partsUnder(top(), "job-list", host(kinds)))).toEqual([["tooltip", [["card", [["tooltip", ["button"]]]], "card"]]]);
+    kinds.passed.add("tooltip");
+    expect(names(partsUnder(top(), "job-list", host(kinds)))).toEqual([["card", ["button"]], "card"]);
+    // It is still itself on a board, and what it holds is what a slot is read as.
+    expect(names(partsUnder(fiber(null, {}, [fiber(Tooltip, {}, [fiber(Button, {}, [el("Close")])])]), "tooltip", host(kinds)))).toEqual(["button"]);
+    expect(valuesOf({ children: createElement(Tooltip, null, createElement(Card), createElement(Card)) }, host(kinds))).toEqual([{ name: "children", value: { components: ["Card", "Card"] } }]);
+  });
+
+  it("says what a part was given before what it draws", () => {
+    const top = fiber(null, {}, [
+      fiber(JobList, {}, [
+        fiber(Card, { size: "ml", name: "Maria Lopez", preview: "See you at nine" }, [el("M")]),
+        fiber(Card, { size: "ml", preview: "See you at nine", href: "/jobs/3" }, [el("D")]),
+        fiber(Button, { variant: "ghost", children: "Send" }, [el("9:30")]),
+        fiber(Button, { variant: "ghost" }, [el("Drawn")]),
+      ]),
+    ]);
+    expect(partsUnder(top, "job-list", host(sample)).map((part) => part.says)).toEqual(["Maria Lopez", "See you at nine", "Send", "Drawn"]);
+  });
+
   it("is nothing when the component draws none of the project's own", () => {
     expect(partsUnder(fiber(null, {}, [fiber(Button, {}, [el("Send")])]), "button", host(sample))).toEqual([]);
     expect(partsUnder(fiber(null), "button", host(sample))).toEqual([]);
@@ -252,6 +275,36 @@ describe("valuesOf", () => {
       { name: "customer", value: "Ada" },
       { name: "tag", value: "New" },
     ]);
+  });
+});
+
+describe("saidBy", () => {
+  const given = (props: Record<string, unknown>) => valuesOf(props, host(sample));
+
+  it("asks for a name, then a title, then a label", () => {
+    expect(saidBy(given({ label: "Jobs", title: "All jobs", name: "jobs" }), undefined)).toBe("jobs");
+    expect(saidBy(given({ label: "Jobs", title: "All jobs" }), undefined)).toBe("All jobs");
+    expect(saidBy(given({ label: 3 }), undefined)).toBe("3");
+    expect(saidBy(given({ name: "circle-check" }), { name: { type: "select", options: ["circle-check", "house"], value: "house" } })).toBe("Circle check");
+    expect(saidBy(given({ name: "circle-check" }), undefined)).toBe("circle-check");
+  });
+
+  it("then takes other words, and passes by names from code, paths and numbers", () => {
+    expect(saidBy(given({ size: "ml", tone: "ghost", href: "/jobs/3", time: "9:30", status: "Urgent" }), undefined)).toBe("Urgent");
+    expect(saidBy(given({ kind: "iconOnly", "data-state": "Open now", hint: "Opens the job" }), undefined)).toBe("Opens the job");
+    expect(saidBy(given({ size: "ml", unread: 2, open: true }), undefined)).toBe("");
+  });
+
+  it("goes by the control a value has, when it has one", () => {
+    const controls = { tone: { type: "select", options: ["Quiet", "Loud"], value: "Quiet" }, text: { type: "text", value: "" } } as const;
+    expect(saidBy(given({ tone: "Loud", text: "new" }), controls)).toBe("new");
+    expect(saidBy(given({ tone: "Loud" }), controls)).toBe("");
+  });
+
+  it("takes the words between its tags last, and not components", () => {
+    expect(saidBy(given({ children: "Follow up", hint: "Sends a text" }), undefined)).toBe("Sends a text");
+    expect(saidBy(given({ children: "Follow up" }), undefined)).toBe("Follow up");
+    expect(saidBy(given({ children: createElement(Badge) }), undefined)).toBe("");
   });
 });
 

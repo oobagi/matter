@@ -3,6 +3,7 @@ import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Select } from "@/ui/Select";
 import { Text } from "@/ui/Text";
+import { Tooltip } from "@/ui/Tooltip";
 
 export const JOB_SORTS = ["Newest first", "Oldest first", "By job"] as const;
 export const JOB_FILTERS = ["All", "Unpaid", "Booked"] as const;
@@ -63,7 +64,9 @@ export function JobList({ title, sort = "Newest first", filter = "All", onSort, 
           <Card key={job.id} title={job.title} body={job.note}>
             <div className="flex items-center justify-between gap-3">
               <Badge tone={job.booked ? "good" : "neutral"}>{job.booked ? "Booked" : "New"}</Badge>
-              <Button kind="secondary">Follow up</Button>
+              <Tooltip text="Sends a reminder by text">
+                <Button kind="secondary">Follow up</Button>
+              </Tooltip>
             </div>
           </Card>
         ))}

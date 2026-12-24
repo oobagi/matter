@@ -172,6 +172,8 @@ describe("values as words", () => {
     expect(valueWords(true)).toBe("On");
     expect(valueWords(false)).toBe("Off");
     expect(valueWords({ components: ["Badge", "Button"] })).toBe("Badge, Button");
+    expect(valueWords({ components: ["Item", "Item", "Item", "Item", "Item", "Item", "Item"] })).toBe("Item x 7");
+    expect(valueWords({ components: ["Header", "Item", "Item", "Footer", "Item"] })).toBe("Header, Item x 2, Footer, Item");
     expect(valueWords({ items: ["Newest first", "Oldest first"], count: 2 })).toBe("Newest first, Oldest first");
     expect(valueWords({ items: ["a", "b", "c", "d", "e"], count: 40 })).toBe("40 items");
     expect(valueWords({ items: [], count: 1 })).toBe("1 item");

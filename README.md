@@ -179,7 +179,7 @@ The Layers list has the same parts under each component, folded shut until you o
 
 A component's details have a **Made of** list: each of your other components it draws, with a press to go to that one's details.
 
-Only components that have a definition count as parts. Helpers, wrappers, links and providers are passed over, and what is in them moves up a level. There is nothing to set up, and nothing about parts is saved in the board file. More in [docs/components.md](docs/components.md#parts-looking-inside-a-component).
+Only components that have a definition count as parts. Helpers, wrappers, links and providers are passed over, and what is in them moves up a level. A helper that does have a definition, such as a scroll area or a tooltip, can say `part: false` to be passed over too. There is nothing to set up, and nothing about parts is saved in the board file. More in [docs/components.md](docs/components.md#parts-looking-inside-a-component).
 
 ### Themes and tokens
 

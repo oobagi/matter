@@ -140,7 +140,7 @@ export interface Part {
   component: string;
   /** What React tells it from its neighbors by, when the project gave it one. */
   key?: string;
-  /** The first words it draws, or what it says of itself when it draws none. Empty when it says nothing. */
+  /** What it goes by: the name, title, label or other words it was given, or else the first words it draws. Empty when it says nothing. */
   says: string;
   /** What it was given, in the project's order. */
   values: { name: string; value: PartValue }[];

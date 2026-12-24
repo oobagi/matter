@@ -228,6 +228,8 @@ export default [
     name: "Tooltip",
     group: "Overlays",
     about: "A few words about what the pointer is on.",
+    // It is around a button in every card of the Job List. It is no part of one: a look inside goes from the Card straight to the Button.
+    part: false,
     controls: { text: { type: "text", value: "Sends the quote by email" }, label: { type: "text", value: "Send" } },
     render: ({ text, label }: { text: string; label: string }) => (
       <Tooltip text={text}>

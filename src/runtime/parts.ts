@@ -9,11 +9,14 @@
  * returns the component as an element. So the component is learned from
  * those, and a fiber is then matched to a definition by the component
  * itself. A helper, a wrapper, a link or a provider matches nothing, and
- * what is in it moves up a level.
+ * what is in it moves up a level. So does a component whose definition
+ * says it is no part (`part: false`).
  */
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type { Part, PartValue } from "../shared/bridge.ts";
+import type { Control } from "../shared/definitions.ts";
 import type { Rect } from "../shared/geometry.ts";
+import { words } from "../shared/words.ts";
 
 /** What React keeps for each thing it drew. Not a public part of React, so only what is read here is named, and all of it may be missing. */
 export interface Fiber {
@@ -89,10 +92,12 @@ export interface Kinds {
   byName: Map<string, string | null>;
   /** The components each definition shows, by its id: the component on the board is one of these itself, and so is not a part of itself. */
   own: Map<string, Set<unknown>>;
+  /** The definitions that said they are no part: a scroll area, a tooltip. They are looked through. */
+  passed: Set<string>;
 }
 
 export function noKinds(): Kinds {
-  return { byType: new Map(), byName: new Map(), own: new Map() };
+  return { byType: new Map(), byName: new Map(), own: new Map(), passed: new Set() };
 }
 
 /** A definition's name as an id is written, to tell which of two definitions a component is named after. */
@@ -142,6 +147,8 @@ export interface PartsHost {
   heldName(element: ReactElement): string | undefined;
   /** The name a definition goes by. */
   nameFor(id: string): string | undefined;
+  /** The controls a definition has, to tell which of a part's values are words and which are one of a few choices. */
+  controlsFor?(id: string): Record<string, Control> | undefined;
   /** Where the things a part drew are in the window, and what they say. */
   look(nodes: readonly unknown[]): { box?: Rect; says: string };
   /** Told the record React keeps of each part, as it is found. */
@@ -175,11 +182,15 @@ export function partsUnder(top: Fiber, self: string | undefined, host: PartsHost
       }
       const kind = kindOf(host.kinds, at);
       // A component wrapped by `memo` is drawn as two, one right in the other: they are one part.
-      if (kind === undefined || (above !== undefined && above.kind === kind && at.return === above.fiber && typeof above.fiber.type === "object")) {
+      if (kind === undefined || host.kinds.passed.has(kind) || (above !== undefined && above.kind === kind && at.return === above.fiber && typeof above.fiber.type === "object")) {
         walk(at.child, out, above);
         continue;
       }
-      const part: Part = { component: kind, ...(typeof at.key === "string" ? { key: at.key } : {}), ...host.look(drawnNodes(at)), values: valuesOf(at.memoizedProps, host), parts: [] };
+      const values = valuesOf(at.memoizedProps, host);
+      const drew = host.look(drawnNodes(at));
+      // What it was given says what it is; what it draws first may be an initial in a picture, or a time.
+      const says = saidBy(values, host.controlsFor?.(kind)) || drew.says;
+      const part: Part = { component: kind, ...(typeof at.key === "string" ? { key: at.key } : {}), ...drew, says, values, parts: [] };
       host.seen?.(part, at);
       walk(at.child, part.parts, { fiber: at, kind });
       out.push(part);
@@ -208,6 +219,8 @@ function read(value: unknown, host: PartsHost, into: { components: string[]; wor
   if (held !== undefined) into.components.push(held);
   else if (isComponentType(element.type)) {
     const id = host.kinds.byType.get(element.type);
+    // One that is no part is looked through here too: what it holds is what is there.
+    if (id !== undefined && host.kinds.passed.has(id)) return read(element.props.children, host, into, depth + 1);
     const name = (id !== undefined ? host.nameFor(id) : undefined) ?? nameOf(element.type);
     if (name) into.components.push(name);
   } else read(element.props.children, host, into, depth + 1);
@@ -262,6 +275,36 @@ export function valuesOf(props: unknown, host: PartsHost): Part["values"] {
     if (value !== undefined && value !== "") out.push({ name, value });
   }
   return out;
+}
+
+/** The values that name a thing, in the order they are asked. */
+const NAMING = ["name", "title", "label"];
+/** A name from code, a path, a color or a number: a value that is no words. */
+const CODE = /^(?:[a-z0-9]+(?:[-_.:/][a-z0-9]+)*|[a-z]+(?:[A-Z][a-z0-9]*)+|[/#.].*|[a-z]+:.*|[\d\W]+)$/;
+
+/**
+ * What a part says, from what it was given: its name, title or label, then
+ * any other words it was given, then the words between its tags. Of a value
+ * with no control, only what reads as words counts: `ml`, `ghost` and
+ * `/jobs/3` are names from code. Empty when it was given no words.
+ */
+export function saidBy(values: Part["values"], controls: Record<string, Control> | undefined): string {
+  const given = new Map(values.map(({ name, value }) => [name, value]));
+  for (const name of NAMING) {
+    const value = given.get(name);
+    const control = controls?.[name];
+    // One of a few choices is a name from code, and reads as words: an icon named `circle-check` says "Circle check".
+    if (typeof value === "string" && value.trim()) return oneLine(control?.type === "select" && control.options.includes(value) ? words(value) : value);
+    if (typeof value === "number") return String(value);
+  }
+  for (const { name, value } of values) {
+    if (typeof value !== "string" || name === "children" || NAMING.includes(name) || name.startsWith("data-")) continue;
+    const control = controls?.[name];
+    const text = value.trim();
+    if (text && (control ? control.type === "text" : /\s/.test(text) || !CODE.test(text))) return oneLine(text);
+  }
+  const between = given.get("children");
+  return typeof between === "string" ? oneLine(between) : "";
 }
 
 /** What something says, cut to one line. */

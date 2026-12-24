@@ -145,6 +145,7 @@ function learnKinds(entries: Loaded[]): void {
   kinds = into;
   for (const { definition, info } of entries) {
     idOf.set(definition, info.id);
+    if (definition.part === false) into.passed.add(info.id);
     for (const state of definition.states ?? []) learn(into, info.id, state.node);
   }
   const live = entries.filter((entry) => entry.definition.render);
@@ -632,6 +633,7 @@ function readParts(place: HTMLElement, held: string | undefined, bare = false, s
       isHeld: (fiber) => fiber.type === Held,
       heldName: (element) => (element.type === Held ? (loaded.get((element.props as { node: TreeNode }).node.component)?.info.name ?? "") : undefined),
       nameFor: (id) => loaded.get(id)?.info.name,
+      controlsFor: (id) => loaded.get(id)?.info.controls,
       look: lookIn(place, bare),
       ...(seen ? { seen } : {}),
     });
