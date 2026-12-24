@@ -3,7 +3,12 @@
  * so a person or an agent can read and edit it by hand. See docs/board-format.md.
  */
 
-export const BOARD_VERSION = 1;
+/**
+ * 2: the order of `items` is the order they are painted in, between things
+ * in one place. Before that, sections were painted first, then frames, then
+ * the rest, and connectors over everything, whatever order the file had.
+ */
+export const BOARD_VERSION = 2;
 
 export const NOTE_COLORS = ["yellow", "pink", "blue", "green", "purple", "gray"] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
@@ -458,7 +463,20 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
 
   const name = str(file.name)?.trim() || fallbackName;
   const theme = str(file.theme)?.trim();
-  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: linked }, problems };
+  // A board from before the order of the file was the order of the paint is put in the order it was painted in.
+  const version = typeof file.version === "number" ? file.version : 1;
+  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: version < 2 ? inPaintedOrder(linked) : linked }, problems };
+}
+
+/**
+ * The items of a board from version 1, in the order that version painted
+ * them: sections, then frames, then the rest, then connectors, and each of
+ * those kinds in the order the file had. So an old board looks as it did.
+ */
+export function inPaintedOrder(items: readonly Item[]): Item[] {
+  const rank = (item: Item) => (item.type === "section" ? 0 : item.type === "frame" ? 1 : item.type === "arrow" ? 3 : 2);
+  // The sort keeps the file's order within a kind.
+  return items.toSorted((a, b) => rank(a) - rank(b));
 }
 
 /**

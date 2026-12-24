@@ -36,7 +36,7 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "name": "Inbox ideas",
   "items": [
     { "id": "area", "type": "section", "x": -40, "y": -60, "w": 820, "h": 420, "color": "gray", "title": "First pass" },
@@ -52,10 +52,10 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
 
 | Field | |
 |---|---|
-| `version` | Always `1` for now. |
+| `version` | `2`. A file with `1`, or with none, is from before the order of `items` was the paint order. See [Paint order](#paint-order). |
 | `name` | The board's name in the app. |
 | `theme` | The name of the project theme the board is shown in. Leave it out for the project's first theme. |
-| `items` | Everything on the board, back to front. |
+| `items` | Everything on the board, back to front. See [Paint order](#paint-order). |
 
 Matter writes one item per line with the keys in a fixed order, so changes show up as small diffs. You do not have to match that when you write a file yourself: any valid JSON works, and Matter tidies it on the next save.
 
@@ -177,9 +177,13 @@ A component with a `parent` is the one exception. It is in what its `parent` nam
 
 ## Paint order
 
-Sections are drawn first, then frames, then everything else in the order of the file, then connectors. Later items cover earlier ones.
+The order of `items` is the order they are painted in: a later item covers an earlier one. That goes for every kind of item, so a section can be in front of a note and a connector behind one.
+
+One thing comes before the order of the file: what a section or a frame holds is always painted over it, right after it, whichever of the two comes first in the file. So nothing you put in a section is ever hidden under it, and the order of the file only decides between things that are in the same place: both on the board itself, or both in the same section or frame.
 
 The Layers list shows the same order from the front to the back. Dragging a row there moves the item in the file.
+
+In a file from version 1 the order meant less: sections were painted first, then frames, then everything else, then connectors, each kind in the order of the file. Matter sorts such a file into that order when it reads it, so the board looks as it did, and writes `"version": 2` the next time the board is saved. Opening a board never changes its file.
 
 What a page or a component holds is drawn inside it, in layout order, and the Layers list shows those first to last under whatever lies over the page.
 
@@ -209,7 +213,7 @@ const items = ["Research", "Sketch", "Build"].map((text, index) => ({
   text,
 }));
 
-writeFileSync("matter/boards/plan.json", JSON.stringify({ version: 1, name: "Plan", items }, null, 2));
+writeFileSync("matter/boards/plan.json", JSON.stringify({ version: 2, name: "Plan", items }, null, 2));
 ```
 
 Open `http://127.0.0.1:5300/?board=plan` to go straight to it.

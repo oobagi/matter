@@ -61,7 +61,7 @@ export function pickUnder(root: string, deepest: string | undefined, how: "click
 export function dropUnder(point: Point, moving: ReadonlySet<string>): Drop | undefined {
   const { items, camera } = get();
   return dropAt(items, point, moving, {
-    order: everyBox(items),
+    order: everyBox(items, measure),
     boxOf: (item) => (hasPlace(item, measure) ? boundsOf(item, measure) : undefined),
     slotsOf: slotsFor,
     inRow: sitsInRow,

@@ -7,7 +7,7 @@ import { partRows, RUN_MORE } from "../../shared/parts.ts";
 import { isHeld } from "../../shared/tree.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
 import { containerValues, isContainer, layoutFor, screenBody } from "../app/layout.ts";
-import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, shownTree, type DropTarget, type Layer, type LayerDrop } from "../app/layers.ts";
+import { canDropLayers, dropTargetAt, looseTargetAt, layerName, layerRows, layerTree, layerWords, shownTree, type DropTarget, type Layer, type LayerDrop } from "../app/layers.ts";
 import { takesComponents } from "../app/nesting.ts";
 import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
@@ -67,12 +67,17 @@ export function Layers() {
   const looking = selectedPart({ selection, part: trail });
   const tree = shownTree(layerTree(items, measure, takesComponents), (screen) => screenBody(items, screen, layout));
   const rows = layerRows(tree, (id) => folded[layerFoldKey(id)] === true);
-  /** A drop as the board has it: components let go on a screen go into the row or column that fills it. */
+  const allComponents = (ids: readonly string[]) => {
+    const now = get().items;
+    return ids.every((id) => now.find((item) => item.id === id)?.type === "component");
+  };
+  /** A drop as the board has it: components let go on a screen, or among what its layout holds, go into the row or column that fills it. Let go among what floats over the screen, they float over it too. */
   const onBoard = (drop: LayerDrop, ids: readonly string[]): LayerDrop => {
     const now = get().items;
     const holder = drop.parent === null ? undefined : now.find((item) => item.id === drop.parent);
     const body = holder ? screenBody(now, holder, layout) : undefined;
-    return body !== undefined && ids.every((id) => now.find((item) => item.id === id)?.type === "component") ? { ...drop, parent: body } : drop;
+    const before = drop.before === null ? undefined : now.find((item) => item.id === drop.before);
+    return body !== undefined && (before === undefined || isHeld(before)) && allComponents(ids) ? { ...drop, parent: body } : drop;
   };
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -122,7 +127,9 @@ export function Layers() {
     const box = (elements[index] as HTMLElement).getBoundingClientRect();
     const part = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height));
     const depth = Math.max(0, Math.floor((event.clientX - box.left - LEAD) / INDENT));
-    const target = dropTargetAt(rows, index, part, depth);
+    const at = dropTargetAt(rows, index, part, depth);
+    // Anything but a component stays loose, and loose things have no place among what a layout holds.
+    const target = at && !allComponents(ids) ? looseTargetAt(rows, at) : at;
     return target && canDropLayers(get().items, new Set(ids), onBoard(target.drop, ids), measure, takesComponents) ? target : undefined;
   };
 

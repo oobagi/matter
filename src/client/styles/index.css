@@ -1946,6 +1946,18 @@
     position: absolute;
     display: block;
   }
+  /*
+   * What is painted over what is a number on each thing, from 1 at the back.
+   * These are over all of them: what a tool is about to put down, the words
+   * being typed, and the connector being drawn.
+   */
+  .m-world > :is(.m-footprint, .m-wording, .m-arrows[data-draft="true"]) {
+    z-index: 1000000;
+  }
+  /* A component in use is over its neighbors, so a menu it opens is not under one of them. */
+  .m-canvas[data-tool="interact"] .m-world > .m-item:focus-within {
+    z-index: 1000000 !important;
+  }
   /* Interact: the board is there to move around in, and a component shows the cursor it would in the app. */
   .m-canvas[data-tool="interact"],
   .m-canvas[data-tool="interact"] .m-ui.m-item {

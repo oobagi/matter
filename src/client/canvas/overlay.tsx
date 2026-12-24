@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock } from "lucide-react";
 import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
 import { DEFAULTS, endItem, isBox, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
@@ -16,7 +16,7 @@ import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
-import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
+import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn, type FindBox } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
@@ -102,7 +102,7 @@ function ArrowLine({ id, arrow, line, selected = false, hole }: { id?: string; a
 }
 
 /** The words on an arrow, on its line. They are typed where they are, and say how much room they take, so the line can be cut away behind them. */
-function ArrowLabel({ arrow, line, editing, onSize }: { arrow: ArrowItem; line: Route; editing: boolean; onSize: (id: string, size: Size | undefined) => void }) {
+function ArrowLabel({ arrow, line, editing, z, onSize }: { arrow: ArrowItem; line: Route; editing: boolean; z: number; onSize: (id: string, size: Size | undefined) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const { at } = pointAlong(line.flat, arrow.labelAt ?? 0.5);
   const id = arrow.id;
@@ -119,7 +119,7 @@ function ArrowLabel({ arrow, line, editing, onSize }: { arrow: ArrowItem; line: 
     };
   }, [id, onSize]);
   return (
-    <div ref={ref} className="m-ui m-arrow-label" data-item={id} data-part="tag" style={{ left: at.x, top: at.y }}>
+    <div ref={ref} className="m-ui m-arrow-label" data-item={id} data-part="tag" style={{ left: at.x, top: at.y, zIndex: z }}>
       <Words id={id} text={arrow.label ?? ""} editing={editing} placeholder={LABEL_PLACEHOLDER} onChange={(label) => patchItems([id], (item) => (item.type === "arrow" ? { ...item, label } : item), `label:${id}`)} />
     </div>
   );
@@ -131,42 +131,42 @@ export function labelBox(arrow: ArrowItem, line: Route, size: Size): Rect {
   return { x: at.x - size.w / 2, y: at.y - size.h / 2, w: size.w, h: size.h };
 }
 
-/** The arrows, drawn in the world so they zoom with what they join, and the one being drawn. */
-export function Arrows({ items, selection, editing }: { items: readonly Item[]; selection: ReadonlySet<string>; editing: string | null }) {
+/**
+ * One connector, drawn in the world so it zooms with what it joins, at its
+ * own place among the rest: over what is behind it and under what is in
+ * front, which `z` says. `find` looks up the boxes its ends are joined to.
+ */
+export const ArrowView = memo(function ArrowView({ arrow, find, selected, editing, z }: { arrow: ArrowItem; find: FindBox; selected: boolean; editing: boolean; z: number }) {
   useStore((state) => state.measured);
-  const draft = useStore((state) => state.overlay.arrow);
-  // How much room each arrow's words take, known as soon as they are laid out, so the line is never seen running through them.
-  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(() => new Map());
-  const onSize = useCallback((id: string, size: Size | undefined) => {
-    reportSize(id, size);
-    setSizes((before) => {
-      const had = before.get(id);
-      if (size ? had?.w === size.w && had.h === size.h : !had) return before;
-      const next = new Map(before);
-      if (size) next.set(id, size);
-      else next.delete(id);
-      return next;
-    });
+  // How much room its words take, known as soon as they are laid out, so the line is never seen running through them.
+  const [size, setSize] = useState<Size | undefined>(undefined);
+  const onSize = useCallback((id: string, next: Size | undefined) => {
+    reportSize(id, next);
+    setSize((before) => (next && before?.w === next.w && before.h === next.h ? before : next));
   }, []);
-  const arrows = items.filter((item): item is ArrowItem => item.type === "arrow");
-  if (arrows.length === 0 && !draft) return null;
-  const find = boxFinder(items);
-  const drawn = arrows.flatMap((arrow) => {
-    const line = arrowRoute(arrow, find, measure);
-    return line ? [{ arrow, line, worded: arrow.label !== undefined || editing === arrow.id }] : [];
-  });
-  const drafted = draft ? arrowRoute(draft, find, measure) : undefined;
+  const line = arrowRoute(arrow, find, measure);
+  if (!line) return null;
+  const worded = arrow.label !== undefined || editing;
   return (
     <>
-      <svg className="m-arrows" aria-hidden="true">
-        {drawn.map(({ arrow, line, worded }) => {
-          const size = worded ? sizes.get(arrow.id) : undefined;
-          return <ArrowLine key={arrow.id} id={arrow.id} arrow={arrow} line={line} selected={selection.has(arrow.id)} hole={size && labelBox(arrow, line, size)} />;
-        })}
-        {draft && drafted && <ArrowLine arrow={draft} line={drafted} />}
+      <svg className="m-arrows" aria-hidden="true" style={{ zIndex: z }}>
+        <ArrowLine id={arrow.id} arrow={arrow} line={line} selected={selected} hole={worded && size ? labelBox(arrow, line, size) : undefined} />
       </svg>
-      {drawn.map(({ arrow, line, worded }) => worded && <ArrowLabel key={arrow.id} arrow={arrow} line={line} editing={editing === arrow.id} onSize={onSize} />)}
+      {worded && <ArrowLabel arrow={arrow} line={line} editing={editing} z={z} onSize={onSize} />}
     </>
+  );
+});
+
+/** The connector being drawn, over everything. */
+export function DraftArrow({ find }: { find: FindBox }) {
+  useStore((state) => state.measured);
+  const draft = useStore((state) => state.overlay.arrow);
+  const line = draft ? arrowRoute(draft, find, measure) : undefined;
+  if (!draft || !line) return null;
+  return (
+    <svg className="m-arrows" data-draft="true" aria-hidden="true">
+      <ArrowLine arrow={draft} line={line} />
+    </svg>
   );
 }
 

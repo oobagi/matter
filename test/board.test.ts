@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBoardId, linkedFrame, parseBoard, serializeBoard, slugify, type Board } from "../src/shared/board.ts";
+import { inPaintedOrder, isBoardId, linkedFrame, parseBoard, serializeBoard, slugify, type Board, type Item } from "../src/shared/board.ts";
 
 describe("parseBoard", () => {
   it("fills in what a hand-written item leaves out", () => {
@@ -27,7 +27,7 @@ describe("parseBoard", () => {
   });
 
   it("keeps the name a thing was given, and writes it after its type", () => {
-    const { board } = parseBoard(`{ "items": [{ "id": "n", "type": "note", "text": "Hi", "name": " Reminder " }, { "id": "f", "type": "frame", "title": "Home", "name": "Other" }, { "id": "a", "type": "arrow", "from": "n", "to": { "x": 900, "y": 0 }, "name": "Next" }] }`, "x");
+    const { board } = parseBoard(`{ "version": 2, "items": [{ "id": "n", "type": "note", "text": "Hi", "name": " Reminder " }, { "id": "f", "type": "frame", "title": "Home", "name": "Other" }, { "id": "a", "type": "arrow", "from": "n", "to": { "x": 900, "y": 0 }, "name": "Next" }] }`, "x");
     expect(board.items[0]).toMatchObject({ id: "n", name: "Reminder" });
     // A section or a frame goes by its title.
     expect(board.items[1]).not.toHaveProperty("name");
@@ -136,9 +136,43 @@ describe("parseBoard", () => {
   });
 });
 
+describe("the order of a board", () => {
+  const file = (version: string) => `{ ${version}"items": [{ "id": "n1", "type": "note" }, { "id": "a", "type": "arrow", "from": "n1", "to": "n2" }, { "id": "f1", "type": "frame", "title": "One" }, { "id": "s", "type": "section", "title": "S" }, { "id": "n2", "type": "note" }, { "id": "f2", "type": "frame", "title": "Two" }] }`;
+  const order = (text: string) => parseBoard(text, "x").board.items.map((item) => item.id);
+
+  it("is the order of the file, which is the order things are painted in", () => {
+    expect(order(file('"version": 2, '))).toEqual(["n1", "a", "f1", "s", "n2", "f2"]);
+  });
+
+  it("is put the way version 1 painted, for a file from then: sections, frames, the rest, connectors", () => {
+    expect(order(file('"version": 1, '))).toEqual(["s", "f1", "f2", "n1", "n2", "a"]);
+    // A file that names no version is from then too.
+    expect(order(file(""))).toEqual(["s", "f1", "f2", "n1", "n2", "a"]);
+  });
+
+  it("is written as it is read, so a board from version 1 is sorted only once", () => {
+    const { board } = parseBoard(file('"version": 1, '), "x");
+    expect(board.version).toBe(2);
+    const text = serializeBoard(board);
+    expect(text).toContain('"version": 2');
+    expect(order(text)).toEqual(["s", "f1", "f2", "n1", "n2", "a"]);
+    // Moved since, it stays where it was put.
+    const moved = serializeBoard({ ...board, items: board.items.toReversed() });
+    expect(order(moved)).toEqual(["a", "n2", "n1", "f2", "f1", "s"]);
+  });
+
+  it("keeps things of one kind in the order they had", () => {
+    const notes: Item[] = [
+      { id: "b", type: "note", x: 0, y: 0, w: 10, h: 10, color: "yellow", text: "" },
+      { id: "a", type: "note", x: 0, y: 0, w: 10, h: 10, color: "yellow", text: "" },
+    ];
+    expect(inPaintedOrder(notes)).toEqual(notes);
+  });
+});
+
 describe("serializeBoard", () => {
   const board: Board = {
-    version: 1,
+    version: 2,
     name: "Inbox",
     items: [
       { id: "n", type: "note", x: 10, y: 20, w: 220, h: 220, color: "blue", text: 'Say "hi"\nTwice' },
@@ -151,7 +185,7 @@ describe("serializeBoard", () => {
     expect(serializeBoard(board)).toBe(
       [
         "{",
-        '  "version": 1,',
+        '  "version": 2,',
         '  "name": "Inbox",',
         '  "items": [',
         '    { "id": "n", "type": "note", "x": 10, "y": 20, "w": 220, "h": 220, "color": "blue", "text": "Say \\"hi\\"\\nTwice" },',
@@ -173,7 +207,7 @@ describe("serializeBoard", () => {
 
   it("writes the board's theme after its name, and a frame's or section's after its title", () => {
     const themed: Board = {
-      version: 1,
+      version: 2,
       name: "Sides",
       theme: "Dark",
       items: [
@@ -186,7 +220,7 @@ describe("serializeBoard", () => {
     expect(text).toBe(
       [
         "{",
-        '  "version": 1,',
+        '  "version": 2,',
         '  "name": "Sides",',
         '  "theme": "Dark",',
         '  "items": [',
@@ -211,7 +245,7 @@ describe("serializeBoard", () => {
   });
 
   it("writes an empty board", () => {
-    expect(serializeBoard({ version: 1, name: "New", items: [] })).toBe('{\n  "version": 1,\n  "name": "New",\n  "items": []\n}\n');
+    expect(serializeBoard({ version: 2, name: "New", items: [] })).toBe('{\n  "version": 2,\n  "name": "New",\n  "items": []\n}\n');
   });
 });
 

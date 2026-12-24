@@ -58,7 +58,7 @@ A project can have as many boards as you like. Changes save by themselves. Board
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a screen nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a screen nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -222,7 +222,7 @@ your-project/
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "name": "Inbox ideas",
   "items": [
     { "id": "note-1", "type": "note", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Try the draft as a message" },

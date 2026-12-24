@@ -201,7 +201,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const reach = SIDE_REACH / state.camera.z;
     const under = itemAt(state.items, measure, world);
     let near: { id: string; side: Side; distance: number } | undefined;
-    for (const item of everyBox(state.items)) {
+    for (const item of everyBox(state.items, measure)) {
       if (!ATTACHES.has(item.type) || item.id === other || !hasPlace(item, measure)) continue;
       // Only what is in front counts: a side of something behind what the pointer is on is not what it is aimed at.
       if (under && under.id !== item.id && ATTACHES.has(under.type)) continue;

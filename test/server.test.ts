@@ -85,7 +85,7 @@ describe("BoardStore", () => {
       { id: "inbox-ai-draft", name: "Inbox AI draft" },
       { id: "inbox-ai-draft-2", name: "Inbox AI draft" },
     ]);
-    expect(JSON.parse((await store.read("inbox-ai-draft")) ?? "")).toEqual({ version: 1, name: "Inbox AI draft", items: [] });
+    expect(JSON.parse((await store.read("inbox-ai-draft")) ?? "")).toEqual({ version: 2, name: "Inbox AI draft", items: [] });
   });
 
   it("knows its own writes from someone else's", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../src/client/app/items.ts";
-import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, placeInside, renameLayer, shownTree, type Layer } from "../src/client/app/layers.ts";
+import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, looseTargetAt, placeInside, renameLayer, shownTree, stepLayers, type Layer } from "../src/client/app/layers.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 import type { DefinitionInfo } from "../src/shared/definitions.ts";
 import { contains } from "../src/shared/geometry.ts";
@@ -31,9 +31,9 @@ describe("the tree", () => {
     expect(ids(layerTree(board, none))).toEqual(["arrow", "out", ["s", ["loose", ["f", ["b", "a"]]]]]);
   });
 
-  it("reads front to back: arrows, the rest, frames, then sections, and the later in the file the further forward", () => {
-    const items: Item[] = [note("n1", 0, 0), frame("f1", 2000, 0, 200, 200), section("s1", 3000, 0, 200, 200), note("n2", 500, 0), frame("f2", 2500, 0, 200, 200)];
-    expect(ids(layerTree(items, none))).toEqual(["n2", "n1", "f2", "f1", "s1"]);
+  it("reads front to back: the later in the file the further forward, whatever kind of thing it is", () => {
+    const items: Item[] = [note("n1", 0, 0), frame("f1", 2000, 0, 200, 200), section("s1", 3000, 0, 200, 200), note("n2", 500, 0), frame("f2", 2500, 0, 200, 200), { id: "line", type: "arrow", from: "n1", to: "n2" }, note("n3", 900, 0)];
+    expect(ids(layerTree(items, none))).toEqual(["n3", "line", "f2", "n2", "s1", "f1", "n1"]);
   });
 
   it("leaves out on the board what only partly overlaps a frame", () => {
@@ -220,6 +220,43 @@ describe("dropping a layer", () => {
   });
 });
 
+describe("the order of layers", () => {
+  const order = (items: readonly Item[]) => items.map((item) => item.id).join(" ");
+  const apart: Item[] = [section("back", 0, 0, 300, 300), note("n", 1000, 0), frame("screen", 2000, 0, 300, 300), { id: "line", type: "arrow", from: "n", to: { x: 1500, y: 600 } }];
+
+  it("lets a section be put in front of a note, and a note in front of a connector", () => {
+    expect(ids(layerTree(apart, none))).toEqual(["line", "screen", "n", "back"]);
+    const front = dropLayers(apart, new Set(["back"]), { parent: null, before: "line" }, none);
+    expect(ids(layerTree(front, none))).toEqual(["back", "line", "screen", "n"]);
+    const over = dropLayers(apart, new Set(["n"]), { parent: null, before: "line" }, none);
+    expect(ids(layerTree(over, none))).toEqual(["n", "line", "screen", "back"]);
+  });
+
+  it("moves a connector among the things it is with", () => {
+    const under = dropLayers(apart, new Set(["line"]), { parent: null, before: null }, none);
+    expect(ids(layerTree(under, none))).toEqual(["screen", "n", "back", "line"]);
+    expect(order(under)).toBe("line back n screen");
+  });
+
+  it("steps one forward or backward at a time, among the things in the same place", () => {
+    expect(order(stepLayers(apart, new Set(["back"]), "forward", none))).toBe("n back screen line");
+    expect(order(stepLayers(apart, new Set(["line"]), "backward", none))).toBe("back n line screen");
+    // At the front already, or at the back: nothing to do.
+    expect(stepLayers(apart, new Set(["line"]), "forward", none)).toBe(apart);
+    expect(stepLayers(apart, new Set(["back"]), "backward", none)).toBe(apart);
+    // In a frame it steps past what the frame holds, and never out of it.
+    expect(order(stepLayers(board, new Set(["a"]), "forward", none))).toBe("s f b a loose out arrow");
+    expect(stepLayers(board, new Set(["b"]), "forward", none)).toBe(board);
+  });
+
+  it("steps several together, and keeps them in their order", () => {
+    expect(order(stepLayers(apart, new Set(["back", "n"]), "forward", none))).toBe("screen back n line");
+    expect(order(stepLayers(apart, new Set(["screen", "line"]), "backward", none))).toBe("back screen line n");
+    // Two that are apart each step past the one in front of them.
+    expect(order(stepLayers(apart, new Set(["back", "screen"]), "forward", none))).toBe("n back line screen");
+  });
+});
+
 describe("where a pointer lets go", () => {
   // arrow, out, s, loose, f, b, a
   const rows = layerRows(layerTree(board, none));
@@ -290,8 +327,44 @@ describe("pages and components that take others", () => {
     expect(last.find((item) => item.id === "free")).not.toHaveProperty("w");
     const first = dropLayers(items, new Set(["free"]), { parent: "stack", before: "one" }, seen, takes);
     expect(order(first, "stack")).toEqual(["free", "one", "two"]);
-    // Above the note that floats over the page is above everything in the page.
-    expect(order(dropLayers(items, new Set(["free"]), { parent: "page", before: "float" }, seen, takes), "page")).toEqual(["free", "stack", "card"]);
+  });
+
+  it("leave a component loose that is let go among what floats over them", () => {
+    // Above the note that floats over the page: it floats there too, in front of the note.
+    const floats = dropLayers(items, new Set(["free"]), { parent: "page", before: "float" }, seen, takes);
+    expect(order(floats, "page")).toEqual(["stack", "card"]);
+    expect(floats.find((item) => item.id === "free")).not.toHaveProperty("parent");
+    expect(ids(layerTree(floats, seen, takes))).toEqual(["out", ["page", ["free", "float", ["stack", ["one", "two"]], "card"]]]);
+    // One the page's layout held stays where it is drawn, and is no longer in the layout.
+    const freed = dropLayers(items, new Set(["card"]), { parent: "page", before: "float" }, seen, takes);
+    expect(order(freed, "page")).toEqual(["stack"]);
+    expect(freed.find((item) => item.id === "card")).toMatchObject({ x: 0, y: 70 });
+    expect(freed.find((item) => item.id === "card")).not.toHaveProperty("parent");
+    expect(ids(layerTree(freed, seen, takes))).toEqual(["out", "free", ["page", ["card", "float", ["stack", ["one", "two"]]]]]);
+    // Under the last of them it goes into the layout, as it does on the page's own row.
+    expect(order(dropLayers(items, new Set(["free"]), { parent: "page", before: "stack" }, seen, takes), "page")).toEqual(["free", "stack", "card"]);
+  });
+
+  it("keep what stays loose out of their layout: among what is held, it goes just above the first of them", () => {
+    const rows = layerRows(tree());
+    const at = (id: string) => rows.findIndex((row) => row.item.id === id);
+    const first = { drop: { parent: "page", before: "stack" }, row: at("stack"), edge: "above", depth: 1 };
+    // Between two held rows, under the last one, on one, and inside one that holds others.
+    expect(looseTargetAt(rows, dropTargetAt(rows, at("card"), 0.1, 1)!)).toEqual(first);
+    expect(looseTargetAt(rows, dropTargetAt(rows, at("card"), 0.9, 1)!)).toEqual(first);
+    expect(looseTargetAt(rows, dropTargetAt(rows, at("stack"), 0.5, 2)!)).toEqual(first);
+    expect(looseTargetAt(rows, dropTargetAt(rows, at("two"), 0.9, 2)!)).toEqual(first);
+    // Among what floats it is left alone, and so is the page's own row.
+    const above = dropTargetAt(rows, at("float"), 0.1, 1)!;
+    expect(looseTargetAt(rows, above)).toBe(above);
+    const into = dropTargetAt(rows, at("page"), 0.5, 1)!;
+    expect(looseTargetAt(rows, into)).toBe(into);
+    // Out on the board nothing is held.
+    const out = dropTargetAt(rows, at("out"), 0.1, 0)!;
+    expect(looseTargetAt(rows, out)).toBe(out);
+    // The place it names is the end of what floats over the page.
+    const dropped = dropLayers(items, new Set(["out"]), first.drop, seen, takes);
+    expect(ids(layerTree(dropped, seen, takes))).toEqual(["free", ["page", ["float", "out", ["stack", ["one", "two"]], "card"]]]);
   });
 
   it("move a component among the others, and bring along what it holds", () => {

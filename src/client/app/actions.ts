@@ -140,9 +140,10 @@ export function viewCenter(): Point {
   return toWorld(get().camera, { x: area.x + area.w / 2, y: area.y + area.h / 2 });
 }
 
-export function addItems(items: Item[], options: { edit?: boolean } = {}): void {
+/** Add new things to the board, in front of what is there. With `back` they go behind it all. */
+export function addItems(items: Item[], options: { edit?: boolean; back?: boolean } = {}): void {
   if (items.length === 0) return;
-  change((list) => [...list, ...items]);
+  change((list) => (options.back ? [...items, ...list] : [...list, ...items]));
   const first = items[0] as Item;
   set({ selection: items.map((item) => item.id), editing: options.edit ? first.id : null, tool: "select" });
 }
@@ -169,7 +170,8 @@ export function createAt(type: PutType, point: Point, size?: { w: number; h: num
       // Drawn, it keeps the width it was drawn at and wraps there. Clicked, it is as wide as its words.
       return addItems([{ id, type, x, y, ...(size ? { w } : {}), size: DEFAULTS.text.size, text: "" }], { edit: true });
     case "section":
-      return addItems([{ id, type, x, y, w, h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
+      // A section is drawn around things, so it goes behind them: what it does not wholly hold is not covered by it.
+      return addItems([{ id, type, x, y, w, h, color: DEFAULTS.section.color, title: "Section" }], { edit: true, back: true });
     case "image":
       // An empty place for a picture.
       return addItems([{ id, type, x, y, w, h }]);

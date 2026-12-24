@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { Image as ImageIcon } from "lucide-react";
 import { DEFAULTS } from "../../shared/board.ts";
 import { toWorld } from "../../shared/geometry.ts";
 import { isPutTool } from "../app/actions.ts";
-import { footprint, paintOrder } from "../app/items.ts";
+import { boxFinder, footprint, paintOrder } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
 import { attachParts, redrawn } from "../app/parts.ts";
 import { withPlayed } from "../app/play.ts";
@@ -15,7 +15,7 @@ import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
 import { ItemView, shapeLook, ShapeOutline } from "./items.tsx";
-import { Arrows, Overlay } from "./overlay.tsx";
+import { ArrowView, DraftArrow, Overlay } from "./overlay.tsx";
 import { WordEditor } from "./WordEditor.tsx";
 
 /** The dots behind the board, painted again whenever the view moves. */
@@ -93,6 +93,15 @@ function Footprint() {
   }
 }
 
+/** Say on each thing drawn in the world how far forward it is painted. */
+function stack(world: HTMLElement | null, depth: ReadonlyMap<string, number>): void {
+  for (const child of world?.children ?? []) {
+    if (!(child instanceof HTMLElement) || child.dataset.item === undefined) continue;
+    const z = String(depth.get(child.dataset.item) ?? "");
+    if (child.style.zIndex !== z) child.style.zIndex = z;
+  }
+}
+
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -116,8 +125,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const runs = useStore((state) => state.runs);
   // A part of a component is selected or pointed at: its purple line is the only one the component shows.
   const looking = useStore((state) => state.part !== null || state.overPart !== null);
-  // What a section or frame holds goes by sizes read from the screen, so each item's theme is asked for again when one changes.
-  useStore((state) => (themes.length > 0 ? state.measured : 0));
+  // What a section or frame holds goes by sizes read from the screen, so the order things are painted in, and each item's theme, are asked for again when one changes.
+  useStore((state) => state.measured);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -148,7 +157,21 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const chosen = useMemo(() => new Set(selection), [selection]);
   // Under Interact the components are shown with what they said while they were used, which is kept beside the board and not on it.
   const shown = useMemo(() => withPlayed(items, played), [items, played]);
-  const ordered = useMemo(() => paintOrder(shown), [shown]);
+  // The order things are painted in is worked out once for the board as it stands, whoever asks, and is the same list until the board or a size changes.
+  const ordered = paintOrder(items, measure);
+  // How far forward each thing is painted, from 1 at the back.
+  const depth = useMemo(() => new Map(ordered.map((item, index) => [item.id, index + 1])), [ordered]);
+  // In the page everything stays in the order it was first drawn in, and says what it is painted over with a number.
+  // An element that is moved in the page starts over: a screen under Preview loads again, a list scrolled in a component goes back to its top. So nothing is ever moved.
+  const [seen] = useState(() => new Map<string, number>());
+  const inPage = useMemo(() => {
+    for (const id of depth.keys()) if (!seen.has(id)) seen.set(id, seen.size);
+    return shown.filter((item) => depth.has(item.id)).toSorted((a, b) => (seen.get(a.id) ?? 0) - (seen.get(b.id) ?? 0));
+  }, [shown, depth, seen]);
+  // The number is put on what is drawn here, and not handed to each item, so a change of order draws none of them again.
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a component that is run again is drawn again, and needs its number again.
+  useLayoutEffect(() => stack(board.current, depth), [depth, runs]);
+  const find = useMemo(() => boxFinder(items), [items]);
   const held = useMemo(() => keptTrees(shown), [shown]);
   // Preview shows one screen and nothing else. The rest stays as it is drawn, unseen, so going back to editing is at once.
   const only = useMemo(() => (tool === "interact" ? previewed({ items, preview }) : undefined), [tool, items, preview]);
@@ -164,10 +187,14 @@ export function Canvas({ host }: { host: HTMLElement }) {
     <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
       <Grid />
       <div ref={board} className="m-world" style={world}>
-        {ordered.map((item) => (
-          <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
-        ))}
-        <Arrows items={items} selection={chosen} editing={editing} />
+        {inPage.map((item) =>
+          item.type === "arrow" ? (
+            <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} />
+          ) : (
+            <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
+          ),
+        )}
+        <DraftArrow find={find} />
         <Footprint />
         {editing !== null && wording !== null && <WordEditor key={`${editing} ${wording.control} ${wording.x} ${wording.y}`} id={editing} wording={wording} host={host} canvas={ref} />}
       </div>

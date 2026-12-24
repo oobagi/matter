@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, everyBox, footprint, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried, type Measure } from "../src/client/app/items.ts";
-import type { BoxItem, Item } from "../src/shared/board.ts";
+import { inPaintedOrder, type BoxItem, type Item } from "../src/shared/board.ts";
 
 const none = () => undefined;
 const note = (id: string, x: number, y: number): Item => ({ id, type: "note", x, y, w: 100, h: 100, color: "yellow", text: "" });
@@ -38,21 +38,76 @@ describe("sections and frames", () => {
     expect(again.find((item) => item.id === "in")).toMatchObject({ x: 70, y: 50 });
   });
 
-  it("paint behind everything else", () => {
-    expect(paintOrder([note("a", 0, 0), { id: "f", type: "frame", x: 0, y: 0, w: 10, h: 10, title: "F" }, section, note("b", 0, 0)]).map((item) => item.id)).toEqual(["s", "f", "a", "b"]);
+  it("are painted where the file has them, like anything else", () => {
+    const far: Item = { id: "far", type: "section", x: 2000, y: 0, w: 100, h: 100, color: "gray", title: "Far" };
+    const screen: Item = { id: "screen", type: "frame", x: 3000, y: 0, w: 100, h: 100, title: "Screen" };
+    expect(paintOrder([note("a", 0, 0), screen, far, note("b", 50, 50)], none).map((item) => item.id)).toEqual(["a", "screen", "far", "b"]);
+  });
+
+  it("are painted under what they hold, whichever is older", () => {
+    expect(paintOrder([note("a", 0, 0), { id: "f", type: "frame", x: 0, y: 0, w: 10, h: 10, title: "F" }, section, note("b", 0, 0)], none).map((item) => item.id)).toEqual(["s", "a", "f", "b"]);
+    // What a frame in a section holds is painted with the frame, before the next thing the section holds.
+    expect(paintOrder(items, none).map((item) => item.id)).toEqual(["s", "in", "f", "deep", "edge", "out"]);
+  });
+
+  it("hold a connector whose whole line is inside, and paint it at its own place there", () => {
+    const line: Item = { id: "line", type: "arrow", from: { x: 20, y: 20 }, to: { x: 80, y: 80 } };
+    const through: Item = { id: "through", type: "arrow", from: { x: 20, y: 20 }, to: { x: 900, y: 900 } };
+    expect(paintOrder([line, through, section, note("in", 50, 50), note("out", 900, 900)], none).map((item) => item.id)).toEqual(["through", "s", "line", "in", "out"]);
+  });
+
+  it("paint a board from version 1 as that version did: sections, frames, the rest, then connectors", () => {
+    // Nothing here lies across the edge of a section or a frame, which is the only place the two orders can part.
+    const board: Item[] = [
+      note("n1", 2000, 0),
+      { id: "line", type: "arrow", from: "n1", to: "n2" },
+      { id: "f", type: "frame", x: 600, y: 0, w: 400, h: 400, title: "F" },
+      note("inF", 650, 50),
+      section,
+      note("inS", 50, 50),
+      note("n2", 2000, 400),
+    ];
+    const before = ["s", "f", "n1", "inF", "inS", "n2", "line"];
+    expect(inPaintedOrder(board).map((item) => item.id)).toEqual(before);
+    const now = paintOrder(inPaintedOrder(board), none).map((item) => item.id);
+    expect(now).toEqual(["s", "inS", "f", "inF", "n1", "n2", "line"]);
+    // Every two that touch are painted the same way round as before.
+    const touching = [
+      ["s", "inS"],
+      ["f", "inF"],
+      ["n1", "line"],
+      ["n2", "line"],
+    ] as const;
+    for (const [under, over] of touching) expect(now.indexOf(under) < now.indexOf(over)).toBe(before.indexOf(under) < before.indexOf(over));
+  });
+
+  it("part from version 1 only where something lies across an edge", () => {
+    const screen: Item = { id: "screen", type: "frame", x: 0, y: 0, w: 500, h: 500, title: "Screen" };
+    const inner: Item = { id: "inner", type: "section", x: 50, y: 50, w: 200, h: 200, color: "gray", title: "Inner" };
+    const order = (list: Item[]) => paintOrder(inPaintedOrder(list), none).map((item) => item.id);
+    // A section wholly inside a screen was under the screen, and is now over it.
+    expect(order([screen, inner])).toEqual(["screen", "inner"]);
+    // A note in a section, under an older note that lies across the section's edge: it was over that note, and is now under it.
+    expect(order([note("across", 450, 50), section, note("in", 380, 50)])).toEqual(["s", "in", "across"]);
+    // Two sections that overlap, with a note of the first one where they do: the note was over both, and is now under the second.
+    const second: Item = { id: "second", type: "section", x: 400, y: 0, w: 500, h: 500, color: "gray", title: "Second" };
+    expect(order([section, second, note("shared", 390, 50)])).toEqual(["s", "shared", "second"]);
+    // A connector wholly inside a section was over everything, and is now under a note that lies across the edge.
+    const line: Item = { id: "line", type: "arrow", from: { x: 420, y: 60 }, to: { x: 480, y: 120 } };
+    expect(order([section, note("across", 450, 50), line])).toEqual(["s", "line", "across"]);
   });
 
   it("paint one that lies inside another over it, whatever order the file has them in", () => {
     const inner: Item = { id: "inner", type: "section", x: 10, y: 10, w: 100, h: 100, color: "gray", title: "Inner" };
     const outer: Item = { id: "outer", type: "section", x: 0, y: 0, w: 400, h: 400, color: "gray", title: "Outer" };
     const apart: Item = { id: "apart", type: "section", x: 900, y: 0, w: 50, h: 50, color: "gray", title: "Apart" };
-    expect(paintOrder([inner, apart, outer]).map((item) => item.id)).toEqual(["apart", "outer", "inner"]);
+    expect(paintOrder([inner, apart, outer], none).map((item) => item.id)).toEqual(["apart", "outer", "inner"]);
     // So a press inside the inner one is on it.
     expect(itemAt([inner, apart, outer], none, { x: 50, y: 50 })?.id).toBe("inner");
     expect(itemAt([inner, apart, outer], none, { x: 300, y: 300 })?.id).toBe("outer");
     // Two that only overlap keep the file's order.
     const beside: Item = { id: "beside", type: "section", x: 300, y: 300, w: 400, h: 400, color: "gray", title: "Beside" };
-    expect(paintOrder([beside, outer]).map((item) => item.id)).toEqual(["beside", "outer"]);
+    expect(paintOrder([beside, outer], none).map((item) => item.id)).toEqual(["beside", "outer"]);
   });
 
   it("are behind a note when both are under the pointer", () => {
@@ -228,8 +283,8 @@ describe("components held by a page or by another component", () => {
   });
 
   it("are painted by what holds them, and found under a point deepest first", () => {
-    expect(paintOrder(items).map((item) => item.id)).toEqual(["page", "free"]);
-    expect(everyBox(items).map((item) => item.id)).toEqual(["page", "stack", "one", "two", "free"]);
+    expect(paintOrder(items, seen).map((item) => item.id)).toEqual(["page", "free"]);
+    expect(everyBox(items, seen).map((item) => item.id)).toEqual(["page", "stack", "one", "two", "free"]);
     expect(itemAt(items, seen, { x: 120, y: 120 })?.id).toBe("one");
     expect(itemAt(items, seen, { x: 300, y: 120 })?.id).toBe("stack");
     expect(itemAt(items, seen, { x: 300, y: 300 })?.id).toBe("page");

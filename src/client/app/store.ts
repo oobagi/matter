@@ -4,6 +4,7 @@ import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../s
 import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
 import type { PartStep } from "../../shared/parts.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
+import { forgetHolders } from "./items.ts";
 
 /**
  * What the pointer does. Select arranges the board, and a component is a
@@ -357,6 +358,8 @@ export function reportSize(id: string, size: Size | undefined): void {
     if (before && Math.abs(before.w - size.w) < 0.5 && Math.abs(before.h - size.h) < 0.5) return;
     sizes.set(id, size);
   }
+  // What lies wholly inside a section or a frame goes by these sizes.
+  forgetHolders();
   measuredSoon();
 }
 
@@ -375,7 +378,10 @@ export function reportPlaces(root: string, seen: ReadonlyMap<string, HeldPlace> 
     places.set(id, { ...place, root });
     changed = true;
   }
-  if (changed) measuredSoon();
+  if (!changed) return;
+  // A connector joined to one of these is where it is, and what holds a connector goes by its line.
+  forgetHolders();
+  measuredSoon();
 }
 
 /** Keep why a held component could not be drawn, or forget it once it can be. */

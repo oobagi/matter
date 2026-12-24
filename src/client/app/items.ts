@@ -1,6 +1,6 @@
 /** What can be done to a list of items. Pure: every function returns a new list. */
 import { headTrim } from "../../shared/arrow-look.ts";
-import { DEFAULTS, endItem, endPoint, endSide, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type Item, type Line } from "../../shared/board.ts";
+import { DEFAULTS, endItem, endPoint, endSide, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
 import { route, type Place, type Route } from "../../shared/connector.ts";
 import { contains, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
 import { deepOrder, isHeld } from "../../shared/tree.ts";
@@ -113,25 +113,94 @@ export function boundsOfAll(items: readonly Item[], measure: Measure, all: reado
   );
 }
 
-/**
- * What is on the board itself, back to front: sections, then frames, then
- * everything else in file order. What something else holds is drawn inside
- * that, and is not among these.
- */
-export function paintOrder(items: readonly Item[]): BoxItem[] {
-  const boxes = items.filter((item): item is BoxItem => isBox(item) && !isHeld(item));
-  return [...outermostFirst(boxes.filter((item) => item.type === "section")), ...outermostFirst(boxes.filter((item) => item.type === "frame")), ...boxes.filter((item) => item.type !== "section" && item.type !== "frame")];
+/** A section or a frame: a place on the board that holds whatever lies wholly inside it. */
+export type Holder = SectionItem | FrameItem;
+
+export function isHolder(item: Item): item is Holder {
+  return item.type === "section" || item.type === "frame";
+}
+
+/** What holds what, and the paint order that follows from it, for the board they were last worked out for. */
+let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; order?: Item[] } | undefined;
+
+function knownFor(items: readonly Item[], measure: Measure): NonNullable<typeof known> {
+  if (known?.items !== items || known.measure !== measure) known = { items, measure };
+  return known;
+}
+
+/** A size on the screen changed, so what lies wholly inside what may have. */
+export function forgetHolders(): void {
+  known = undefined;
 }
 
 /**
- * Sections, or frames, with one that lies wholly inside another after it,
- * whatever order the file has them in. So the inner one is drawn over the
- * outer one, and a press inside it is on it. The rest keep the file's order.
+ * What each loose thing on the board is in: the smallest section or frame
+ * that wholly holds it, or null for the board itself. A connector counts by
+ * the line it draws. What something holds by name is not among these.
  */
-function outermostFirst<T extends BoxItem & Size>(holders: T[]): T[] {
-  if (holders.length < 2) return holders;
-  const depth = new Map(holders.map((holder) => [holder.id, holders.filter((other) => other !== holder && contains(other, holder)).length]));
-  return holders.toSorted((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0));
+export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap<string, string | null> {
+  const kept = knownFor(items, measure);
+  if (kept.holders) return kept.holders;
+  const at = new Map(items.map((item, index) => [item.id, index]));
+  const place = (item: Item) => at.get(item.id) ?? 0;
+  const holders = items
+    .filter(isHolder)
+    .map((item) => ({ item, rect: boundsOf(item, measure) }))
+    // Smallest first, so the first one found to hold a thing is the innermost. Of two the same size, the one in front.
+    .toSorted((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h || place(b.item) - place(a.item));
+  const find = boxFinder(items);
+  const out = new Map<string, string | null>();
+  for (const item of items) {
+    if (isHeld(item)) continue;
+    const line = isBox(item) ? undefined : arrowRoute(item, find, measure);
+    const rect = isBox(item) ? boundsOf(item, measure) : line && boundsOfLine(line);
+    let parent: string | null = null;
+    if (rect) {
+      const area = rect.w * rect.h;
+      for (const holder of holders) {
+        if (holder.item.id === item.id || !contains(holder.rect, rect)) continue;
+        // Two holders of one size and place: the one behind holds the other, never both ways.
+        if (isHolder(item) && holder.rect.w * holder.rect.h === area && place(holder.item) > place(item)) continue;
+        parent = holder.item.id;
+        break;
+      }
+    }
+    out.set(item.id, parent);
+  }
+  kept.holders = out;
+  return out;
+}
+
+/**
+ * Everything loose on the board, back to front, connectors among the rest.
+ * The order of the file is the order of the paint between things in one
+ * place: on the board itself, or in one section or frame. What a section or
+ * a frame holds is painted right over it, whichever of them is older, so
+ * nothing put in one is ever under it. What something holds by name is
+ * drawn inside that, and is not among these.
+ */
+export function paintOrder(items: readonly Item[], measure: Measure): readonly Item[] {
+  const kept = knownFor(items, measure);
+  if (kept.order) return kept.order;
+  const holders = holdersOf(items, measure);
+  const within = new Map<string | null, Item[]>();
+  for (const item of items) {
+    if (isHeld(item)) continue;
+    const parent = holders.get(item.id) ?? null;
+    const list = within.get(parent);
+    if (list) list.push(item);
+    else within.set(parent, [item]);
+  }
+  const out: Item[] = [];
+  const paint = (parent: string | null) => {
+    for (const item of within.get(parent) ?? []) {
+      out.push(item);
+      if (isHolder(item)) paint(item.id);
+    }
+  };
+  paint(null);
+  kept.order = out;
+  return out;
 }
 
 /** The kinds of item a tool puts down with a click. */
@@ -152,13 +221,13 @@ export function footprint(type: PutType, point: Point): Rect {
 }
 
 /** Everything with a box, back to front: each thing on the board itself, and after it what it holds, the deepest last. */
-export function everyBox(items: readonly Item[]): BoxItem[] {
-  return deepOrder(items, paintOrder(items));
+export function everyBox(items: readonly Item[], measure: Measure): BoxItem[] {
+  return deepOrder(items, paintOrder(items, measure).filter(isBox));
 }
 
 /** The front-most box under a world point: of what is held, the deepest. */
 export function itemAt(items: readonly Item[], measure: Measure, point: { x: number; y: number }): BoxItem | undefined {
-  return everyBox(items).findLast((item) => hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point));
+  return everyBox(items, measure).findLast((item) => hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point));
 }
 
 /**
