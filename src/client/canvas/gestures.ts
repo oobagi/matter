@@ -15,12 +15,13 @@ import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem,
 import { nearestAlong } from "../../shared/connector.ts";
 import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
-import { modKey as deepKey } from "../../shared/platform.ts";
+import { isMenuPress, modKey as deepKey } from "../../shared/platform.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
 import { isHeld, putInto, rootOf, takeOut, topmost } from "../../shared/tree.ts";
 import { textControl } from "../../shared/definitions.ts";
 import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
-import { addArrow, addImages, chooseImage, createAt, emptyImage, isPutTool, linkFor, select, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { addArrow, addImages, chooseImage, createAt, emptyImage, isPutTool, linkFor, select, setTool, startEditing, startWording, stopEditing } from "../app/actions.ts";
+import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
@@ -225,7 +226,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const aimMarks = (over: Overlay["sides"], ...ends: ArrowEnd[]): Pick<Overlay, "targets" | "sides"> => ({ targets: targetsOf(...ends), sides: over });
 
   const onPointerDown = (event: PointerEvent) => {
-    if (gesture) return;
+    // A press that asks for a menu picks nothing up. What it does is in `onContextMenu`.
+    if (gesture || isMenuPress(event)) return;
     const state = get();
     const point = screenPoint(event);
     const path = event.composedPath();
@@ -372,6 +374,51 @@ export function attachGestures(canvas: HTMLElement): () => void {
     settle();
     if (!event.shiftKey) select([]);
     begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: undefined, moved: false });
+  };
+
+  /**
+   * A right-click picks what a click there would, and opens the menu for it. What is already selected stays
+   * selected, with everything selected beside it. On a part, when a click there would pick the part, the menu
+   * is the part's. On the board where nothing is, the selection is let go and the menu is the board's. With
+   * Shift the browser's own menu opens instead, as it does in Preview and where words are typed.
+   */
+  const onContextMenu = (event: MouseEvent) => {
+    const before = get();
+    const path = event.composedPath();
+    if (event.shiftKey || before.tool === "interact" || isTextBox(path[0])) return;
+    // With a tool that puts things down the board takes every press itself, so what is under this one is found by where things are.
+    const under = before.tool === "select" ? undefined : itemAt(before.items, measure, worldPoint(event));
+    const target: Hit = before.tool === "select" ? hitIn(path) : { ...(under ? { id: rootOf(before.items, under.id) } : {}), part: "body" };
+    // What is open keeps the press, and the browser's menu with it.
+    if (before.editing !== null && before.wording === null && target.id !== undefined && rootOf(before.items, before.editing) === target.id && target.part !== "label") return;
+    event.preventDefault();
+    // Under a component's details the board is only looked at, and nothing on its way to the board has a menu. With everything put away there is nowhere to draw one.
+    if (gesture || before.placing || before.details !== null || before.bare) return;
+    settle();
+    if (before.tool !== "select") setTool("select");
+    const state = get();
+    const at = { x: event.clientX, y: event.clientY };
+    const world = worldPoint(event);
+    if (target.id === undefined) {
+      // A handle, an end or a dot is drawn on what is selected, so a press on one is a press on that.
+      if ((target.handle || target.end || target.dot || target.run) && state.selection.length > 0) return openMenu(at, selectedPart(state) ? { kind: "part" } : { kind: "things", at: world });
+      select([]);
+      return openMenu(at, { kind: "canvas", at: world });
+    }
+    // The name of a screen and its Preview button are on the screen, and never on its layout.
+    const holder = target.id;
+    const onName = target.part === "label" || target.part === "edge" || target.part === "play";
+    const inside = onName ? undefined : heldAt(holder, world);
+    const id = inside === undefined ? holder : pickIn(holder, inside, deepKey(event) ? "deepest" : "click");
+    const within = inside ?? holder;
+    if (!onName && (deepKey(event) || selectedPart(state)?.item === within)) {
+      const picks = partUnder(within, world, deepKey(event) ? "deepest" : "click");
+      if (picks && selectPart(within, picks)) return openMenu(at, { kind: "part" });
+    }
+    // Selecting it again lets go of a part of it that was being looked at.
+    if (!state.selection.includes(id)) select([id]);
+    else if (state.part !== null) select(state.selection);
+    openMenu(at, { kind: "things", at: world });
   };
 
   /** Mark the held component under the pointer, so it is plain what a press would pick. */
@@ -877,6 +924,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
   // On the way down, so a linked component never hears its own press.
   for (const type of LINKED) canvas.addEventListener(type, onLinked, true);
   canvas.addEventListener("dblclick", onDoubleClick);
+  canvas.addEventListener("contextmenu", onContextMenu);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("dragstart", onDragStart);
   canvas.addEventListener("dragover", onDragOver);
@@ -895,6 +943,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("pointerleave", onPointerLeave);
     for (const type of LINKED) canvas.removeEventListener(type, onLinked, true);
     canvas.removeEventListener("dblclick", onDoubleClick);
+    canvas.removeEventListener("contextmenu", onContextMenu);
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("dragstart", onDragStart);
     canvas.removeEventListener("dragover", onDragOver);

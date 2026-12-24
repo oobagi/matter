@@ -225,7 +225,8 @@ export function zoomToFit(bounds?: Rect): void {
 function show(name: string, items: Item[], id: string, theme: string | null = null): void {
   history.clear();
   gesture = undefined;
-  set({ boardId: id, name, theme, items, selection: [], editing: null, placing: null, canUndo: false, canRedo: false });
+  // A menu, and a name being typed, were for what the board before this one showed.
+  set({ boardId: id, name, theme, items, selection: [], editing: null, placing: null, menu: null, naming: null, canUndo: false, canRedo: false });
   const url = new URL(location.href);
   url.searchParams.set("board", id);
   window.history.replaceState(null, "", url);

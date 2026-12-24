@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { Search } from "lucide-react";
 import type { InstanceHandle } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { fitScale } from "../../shared/geometry.ts";
 import type { Direction } from "../../shared/layout.ts";
+import { isMenuPress } from "../../shared/platform.ts";
 import { openDetails } from "../app/details.ts";
 import { layoutFor } from "../app/layout.ts";
+import { openMenu } from "../app/menu.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { usePaint } from "../app/page-theme.ts";
 import { cancelPlacing, DRAG_THRESHOLD, dropPlacing, startPlacing } from "../app/place.ts";
@@ -179,7 +181,7 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
   const dragged = useRef(false);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || isMenuPress(event)) return;
     dragged.current = false;
     press.current = { x: event.clientX, y: event.clientY, dragging: false };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -205,16 +207,23 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
     press.current = undefined;
   };
   // A click, or Enter with the keyboard on the tile, opens what there is to know about the component.
-  const onClick = () => {
+  const onClick = (event: MouseEvent) => {
     if (dragged.current) return void (dragged.current = false);
+    if (isMenuPress(event)) return;
     openDetails(definition.id);
+  };
+  /** A right-click opens the tile's menu: the component goes on the board the way the tile shows it. With Shift the browser's own menu opens. */
+  const onContextMenu = (event: MouseEvent) => {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    openMenu({ x: event.clientX, y: event.clientY }, { kind: "component", definition: definition.id, state: way ? undefined : firstState(definition), ...(way ? { values } : {}), details: false });
   };
 
   const paint = usePaint(definition.background, theme);
 
   if (way) {
     return (
-      <Tile label={way.name} grab own current={open} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
+      <Tile label={way.name} grab own current={open} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick} onContextMenu={onContextMenu}>
         <span className="m-tile-bars" data-direction={way.way}>
           <span />
           <span />
@@ -225,7 +234,7 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
   }
 
   return (
-    <Tile label={definition.name} grab wide={isWide(definition)} current={open} paint={paint} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
+    <Tile label={definition.name} grab wide={isWide(definition)} current={open} paint={paint} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick} onContextMenu={onContextMenu}>
       <Picture definition={definition} host={host} page={page} theme={theme} />
     </Tile>
   );

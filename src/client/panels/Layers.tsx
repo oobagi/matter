@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Columns2, Component, Diamond, Image, Monitor, Rows2, SquareDashed, StickyNote, Type } from "lucide-react";
 import type { Item } from "../../shared/board.ts";
 import type { Part } from "../../shared/bridge.ts";
 import type { Layout } from "../../shared/layout.ts";
 import { partRows, RUN_MORE } from "../../shared/parts.ts";
+import { isMenuPress } from "../../shared/platform.ts";
 import { isHeld } from "../../shared/tree.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
 import { containerValues, isContainer, layoutFor, screenBody } from "../app/layout.ts";
 import { canDropLayers, dropTargetAt, looseTargetAt, layerName, layerRows, layerTree, layerWords, shownTree, type DropTarget, type Layer, type LayerDrop } from "../app/layers.ts";
+import { openMenu } from "../app/menu.ts";
 import { takesComponents } from "../app/nesting.ts";
 import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
@@ -79,7 +81,8 @@ export function Layers() {
     const before = drop.before === null ? undefined : now.find((item) => item.id === drop.before);
     return body !== undefined && (before === undefined || isHeld(before)) && allComponents(ids) ? { ...drop, parent: body } : drop;
   };
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const renaming = useStore((state) => state.naming);
+  const setRenaming = (naming: string | null) => set({ naming });
   const [drag, setDrag] = useState<Drag | null>(null);
   const list = useRef<HTMLDivElement>(null);
   /** The press on a row that is still down. `ids` are the layers it is dragging, once it has gone far enough to be a drag. */
@@ -134,7 +137,7 @@ export function Layers() {
   };
 
   const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || isMenuPress(event)) return;
     dragged.current = false;
     press.current = { id, x: event.clientX, y: event.clientY, ids: undefined, givenUp: false };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -172,6 +175,26 @@ export function Layers() {
     start.givenUp = true;
     setDrag(null);
   };
+  /**
+   * A right-click on a row picks what a click on it would, and opens the menu for what is selected. A row that is
+   * selected already stays selected, with everything selected beside it. With Shift the browser's own menu opens.
+   */
+  const onContextMenu = (id: string) => (event: MouseEvent) => {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    const now = get();
+    // Picking it again lets go of a part of it that was being looked at.
+    if (!now.selection.includes(id) || now.part !== null) selectLayer(id);
+    openMenu({ x: event.clientX, y: event.clientY }, { kind: "layers" });
+  };
+  /** On a part's row the menu is the part's. */
+  const onPartMenu = (item: string, path: number[]) => (event: MouseEvent) => {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    if (!selectPart(item, path)) return;
+    showPart(item, path);
+    openMenu({ x: event.clientX, y: event.clientY }, { kind: "part" });
+  };
 
   const row = (layer: Layer) => {
     const { item, depth } = layer;
@@ -199,7 +222,7 @@ export function Layers() {
     const parts = item.type === "component" ? shapeOf(item.id) : [];
     const ownParts = parts.length > 0 && layer.children.length === 0;
     return (
-      <div key={item.id} className="m-list-row" data-layer={item.id} data-drop={mark?.edge} data-moving={drag?.ids.includes(item.id) ?? false} style={mark ? ({ "--m-drop-at": `${LEAD + mark.depth * INDENT}px` } as never) : undefined}>
+      <div key={item.id} className="m-list-row" data-layer={item.id} data-drop={mark?.edge} data-moving={drag?.ids.includes(item.id) ?? false} style={mark ? ({ "--m-drop-at": `${LEAD + mark.depth * INDENT}px` } as never) : undefined} onContextMenu={onContextMenu(item.id)}>
         <ListRow
           grab
           depth={depth}
@@ -218,6 +241,7 @@ export function Layers() {
           onPointerLeave={() => get().hovered === item.id && set({ hovered: null })}
           onClick={(event) => {
             if (dragged.current) return void (dragged.current = false);
+            if (isMenuPress(event)) return;
             selectLayer(item.id, event.shiftKey || event.metaKey || event.ctrlKey);
           }}
           onDoubleClick={() => setRenaming(item.id)}
@@ -249,7 +273,7 @@ export function Layers() {
       const open = partsOpen[key] !== undefined;
       const direction = partDirection(entry.part);
       return [
-        <div key={key} className="m-list-row" data-part-row={key}>
+        <div key={key} className="m-list-row" data-part-row={key} onContextMenu={onPartMenu(item, path)}>
           <ListRow
             locked
             depth={depth}

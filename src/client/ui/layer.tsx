@@ -1,12 +1,15 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { placeFloating, type Align, type Side } from "./floating.ts";
+import { placeFloating, pointBox, type Align, type Side } from "./floating.ts";
 
 /** The element menus and tooltips are drawn in, above everything else in Matter's shadow root. */
 export const LayerContext = createContext<HTMLElement | null>(null);
 
 interface FloatingProps {
-  anchor: RefObject<Element | null>;
+  /** The thing it opens from. */
+  anchor?: RefObject<Element | null>;
+  /** A point of the window it opens at, in place of an anchor, as a menu at the pointer does. */
+  at?: { x: number; y: number } | undefined;
   side?: Side;
   align?: Align;
   gap?: number;
@@ -22,19 +25,22 @@ interface FloatingProps {
   ref?: RefObject<HTMLDivElement | null>;
 }
 
-/** A box placed next to an anchor and kept inside the window. */
-export function Floating({ anchor, side = "bottom", align = "start", gap = 6, className, role, label, size, follow, children, ref }: FloatingProps) {
+/** A box placed next to an anchor, or at a point, and kept inside the window. */
+export function Floating({ anchor, at, side = "bottom", align = "start", gap = 6, className, role, label, size, follow, children, ref }: FloatingProps) {
   const layer = useContext(LayerContext);
   const own = useRef<HTMLDivElement>(null);
   const box = ref ?? own;
   const [style, setStyle] = useState<CSSProperties>({ left: 0, top: 0, visibility: "hidden" });
 
+  const atX = at?.x;
+  const atY = at?.y;
   useLayoutEffect(() => {
-    const target = anchor.current;
+    const target = anchor?.current;
     const floating = box.current;
-    if (!layer || !target || !floating) return;
+    const point = atX === undefined || atY === undefined ? undefined : pointBox(atX, atY);
+    if (!layer || !(target || point) || !floating) return;
     const place = () => {
-      const rect = target.getBoundingClientRect();
+      const rect = point ?? (target as Element).getBoundingClientRect();
       const placed = placeFloating(
         { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         { width: floating.offsetWidth, height: floating.offsetHeight },
@@ -48,7 +54,7 @@ export function Floating({ anchor, side = "bottom", align = "start", gap = 6, cl
     const observer = new ResizeObserver(place);
     observer.observe(floating);
     return () => observer.disconnect();
-  }, [anchor, box, side, align, gap, layer, follow]);
+  }, [anchor, atX, atY, box, side, align, gap, layer, follow]);
 
   if (!layer) return null;
   return createPortal(

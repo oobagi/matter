@@ -12,7 +12,7 @@ import { closeDetails } from "./details.ts";
 import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, type LayerDrop } from "./layers.ts";
-import { slotsFor, takesComponents } from "./nesting.ts";
+import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { setPanel } from "./sidebar.ts";
 import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
@@ -403,8 +403,12 @@ export function copyText(): string | undefined {
   return copied.length > 0 ? JSON.stringify({ [CLIPBOARD_KEY]: copied }) : undefined;
 }
 
-/** Paste clipboard text: items copied from a board land as items, anything else as a text item. */
-export function pasteText(text: string, at?: Point): void {
+/**
+ * Paste clipboard text: items copied from a board land as items, anything else as a text item.
+ * With `at` they land there, and with `drop` too they go where a drop there would put them:
+ * over a screen, components go into its layout.
+ */
+export function pasteText(text: string, at?: Point, drop = false): void {
   let copied: Item[] | undefined;
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
@@ -436,8 +440,14 @@ export function pasteText(text: string, at?: Point): void {
   const dx = bounds && (at || !stillThere) ? target.x - (bounds.x + bounds.w / 2) : 24;
   const dy = bounds && (at || !stillThere) ? target.y - (bounds.y + bounds.h / 2) : 24;
   const clones = cloneWithIds(loose, ids(), dx, dy);
-  change((list) => withCopies(list, clones));
-  set({ selection: outermost(clones.copies), editing: null });
+  const picked = outermost(clones.copies);
+  const allLoose = clones.copies.filter((copy) => picked.includes(copy.id)).every((copy) => copy.type === "component" && copy.parent === undefined);
+  const landing = at && drop && allLoose ? dropUnder(at, new Set())?.place : undefined;
+  change((list) => {
+    const next = withCopies(list, clones);
+    return landing ? putInto(next, picked, landing) : next;
+  });
+  set({ selection: picked, editing: null });
 }
 
 const WEB_PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml"]);

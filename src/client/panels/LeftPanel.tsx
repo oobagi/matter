@@ -1,15 +1,18 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Ellipsis, PanelLeft, Plus } from "lucide-react";
 import { togglePanel } from "../app/actions.ts";
 import { placeAfterMove } from "../../shared/order.ts";
-import { createBoard, deleteBoard, duplicateBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts";
+import { isMenuPress } from "../../shared/platform.ts";
+import { createBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
+import { openMenu } from "../app/menu.ts";
 import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { get, set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
-import { Button, IconButton, ListRow, Menu, MenuItem, Panel, PanelBar, PanelSection, Scroll, Separator, Tabs, TextField } from "../ui/index.ts";
+import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, Scroll, Tabs, TextField } from "../ui/index.ts";
 import { Components } from "./Components.tsx";
 import { Layers } from "./Layers.tsx";
+import { BoardItems } from "./Menus.tsx";
 import { Tokens } from "./Tokens.tsx";
 
 /** How far the pointer travels before a press on a board counts as a drag. The same as in Layers. */
@@ -23,6 +26,8 @@ function Boards() {
   const boards = useStore((state) => state.boards);
   const current = useStore((state) => state.boardId);
   const renaming = useStore((state) => state.renaming);
+  /** The board a right-click menu is open for. */
+  const menuFor = useStore((state) => (state.menu?.on.kind === "board" ? state.menu.on.id : undefined));
   const list = useRef<HTMLDivElement>(null);
   /** The board being dragged, and the board it would go before: the count of them for after the last. Undefined where letting go would move nothing. */
   const [drag, setDrag] = useState<{ id: string; gap: number | undefined } | null>(null);
@@ -45,7 +50,7 @@ function Boards() {
   };
 
   const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || isMenuPress(event)) return;
     dragged.current = false;
     press.current = { id, x: event.clientX, y: event.clientY, moving: false, givenUp: false };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -83,6 +88,12 @@ function Boards() {
     start.givenUp = true;
     setDrag(null);
   };
+  /** A right-click on a board's row opens its menu, and does not open the board. With Shift the browser's own menu opens. */
+  const onContextMenu = (id: string) => (event: MouseEvent) => {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    openMenu({ x: event.clientX, y: event.clientY }, { kind: "board", id });
+  };
 
   return (
     <div ref={list} className="m-list" role="list" aria-label="Boards" data-dragging={drag !== null}>
@@ -100,17 +111,19 @@ function Boards() {
             onCancel={() => set({ renaming: null })}
           />
         ) : (
-          <div key={board.id} className="m-list-row" data-board={board.id} data-moving={drag?.id === board.id} data-drop={drag?.gap === index ? "above" : drag?.gap === boards.length && index === boards.length - 1 ? "below" : undefined}>
+          <div key={board.id} className="m-list-row" data-board={board.id} data-moving={drag?.id === board.id} data-drop={drag?.gap === index ? "above" : drag?.gap === boards.length && index === boards.length - 1 ? "below" : undefined} onContextMenu={onContextMenu(board.id)}>
             <ListRow
               grab
               selected={board.id === current}
+              menu={menuFor === board.id}
               onPointerDown={onPointerDown(board.id)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
               onKeyDown={onKeyDown}
-              onClick={() => {
+              onClick={(event) => {
                 if (dragged.current) return void (dragged.current = false);
+                if (isMenuPress(event)) return;
                 // A board is what was asked for, so a component's details give way to it.
                 closeDetails();
                 void openBoard(board.id);
@@ -118,12 +131,7 @@ function Boards() {
               onDoubleClick={() => set({ renaming: board.id })}
               end={
                 <Menu align="start" trigger={(props) => <IconButton icon={Ellipsis} label="Board options" {...props} />}>
-                  <MenuItem onSelect={() => set({ renaming: board.id })}>Rename</MenuItem>
-                  <MenuItem onSelect={() => void duplicateBoard(board.id)}>Duplicate</MenuItem>
-                  <Separator direction="horizontal" />
-                  <MenuItem danger onSelect={() => void deleteBoard(board.id)}>
-                    Delete
-                  </MenuItem>
+                  <BoardItems id={board.id} />
                 </Menu>
               }
             >

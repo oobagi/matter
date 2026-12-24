@@ -54,7 +54,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
-A project can have as many boards as you like. Changes save by themselves. Boards are listed in the order you put them in: drag one to move it, and a new one goes last. The button at the end of a board's row renames it, duplicates it or deletes it. A deleted board says so in a note with Undo, and its file is kept in `matter/.trash/` either way.
+A project can have as many boards as you like. Changes save by themselves. Boards are listed in the order you put them in: drag one to move it, and a new one goes last. The button at the end of a board's row renames it, duplicates it or deletes it, and so does a right-click on the row. A deleted board says so in a note with Undo, and its file is kept in `matter/.trash/` either way.
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
@@ -69,6 +69,8 @@ A component can be linked to a screen: pick the screen beside **Link to** in the
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
 A click on the empty part of a section or a screen selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
+
+**Right-click** anything for a menu of what can be done with it: a thing on the board, a row in Layers, a board, a component's tile or a picture in its details. It selects what a click there would, and what is already selected stays selected with everything beside it. On the bare board the menu has Paste here, Select all and the zooms. Only what can be done is listed, with its key beside it. Paste here puts things where the pointer was, and a component pasted over a screen goes into the screen's layout. `Shift` with a right-click opens the browser's own menu instead, and so does a right-click where words are typed, on the Tokens tab and all through Preview.
 
 Along the bottom, the tools are in the middle and the zoom, the theme and the shortcuts are in the right corner. `Cmd \` hides everything but the board, and brings it back as it was.
 
@@ -265,6 +267,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
 | Align centers, middles | `Alt H`, `Alt V` |
 | Bring to front, send to back | `]`, `[` |
+| Open the menu for what is selected, or for the row or tile the keyboard is on | `Shift F10`, or the Menu key |
 | Hide everything but the board, and show it again | `Cmd \` |
 | Hide the left panel | `Shift Cmd \` |
 | Show all the shortcuts | `?` |

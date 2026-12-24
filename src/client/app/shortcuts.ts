@@ -5,6 +5,7 @@ import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
+import { openMenuByKey } from "./menu.ts";
 import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
 import { startPreview } from "./preview.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
@@ -71,7 +72,24 @@ function holdSpace(event: KeyboardEvent): void {
   if (!get().spaceHeld) set({ spaceHeld: true });
 }
 
-export function attachShortcuts(): () => void {
+/**
+ * The Menu key, and Shift F10, open the menu a right-click would. With the keyboard on a row or a tile it is that
+ * one's, opened at the middle of it. With the keyboard on the board it is the menu for what is selected.
+ */
+function menuKey(event: KeyboardEvent, host: HTMLElement): void {
+  const target = event.composedPath()[0];
+  const canvas = host.shadowRoot?.querySelector(".m-canvas");
+  if (onBoard(event)) {
+    if (canvas) openMenuByKey(canvas);
+    return;
+  }
+  if (!(target instanceof Element)) return;
+  // What the keyboard is on hears it as it hears a right-click on its middle.
+  const box = target.getBoundingClientRect();
+  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true, clientX: Math.round(box.left + box.width / 2), clientY: Math.round(box.top + box.height / 2) }));
+}
+
+export function attachShortcuts(host: HTMLElement): () => void {
   // What a component on the board itself does with an Escape in Preview is watched as it is for a screen in its own frame.
   const escapes = watchEscape(window);
   const beforeEscape = (event: KeyboardEvent) => {
@@ -82,6 +100,11 @@ export function attachShortcuts(): () => void {
     const key = event.key.toLowerCase();
     const state = get();
     const handled = () => event.preventDefault();
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      // In Preview, where words are typed and inside a component, the key is not Matter's.
+      if (componentsInUse() || isTyping(event) || inComponent(event)) return;
+      return handled(), menuKey(event, host);
+    }
     // With a component's details open the board under them is only looked at: the keys that move the view work, and the ones that change it are off. A key pressed in a component there is the component's.
     // With a component on its way to the board the details are out of its way, and the keys are the board's again.
     if (state.details !== null && state.placing === null) {

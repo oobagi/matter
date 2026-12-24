@@ -1384,6 +1384,10 @@
   .m-row:has(.m-row-end [aria-expanded="true"]) {
     background: var(--m-hover);
   }
+  /* The row a right-click menu is open for stays filled while it is. */
+  .m-row[data-menu="true"]:not([data-selected="true"]) {
+    background: var(--m-hover);
+  }
   .m-row[data-selected="true"] {
     background: var(--m-active);
     font-weight: 500;

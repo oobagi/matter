@@ -569,6 +569,8 @@ Without a mouse, Tab to a picture and press Enter. The component starts in the m
 
 A drag from a tile does the same without opening the details: the component in its tile follows the pointer, drawn as it will be on the board, and goes down where you let go.
 
+A right-click does it without a drag. On a tile the menu has **Add to board** and **Details**, and on a picture in the details it has **Add to board**: the component goes down in the middle of the view, selected, the way that tile or picture shows it. In a text field of your component the right-click is still the browser's own, and so is any right-click with `Shift` held.
+
 ## Parts: looking inside a component
 
 A component on a board is one thing, and Matter still shows what it is built from. Select it and double click, and the selection goes to the **part** under the pointer: another of your components that this one draws, such as the Cards in a Job List, and then the Button in a Card. The same parts are under the component in the Layers list, and each component's details have a **Made of** list of them. A part is read and never changed, since it is set in your code. There is nothing to set up.

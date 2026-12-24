@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
 import { lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
 import { followAddress } from "./app/details.ts";
+import { holdBackMenu } from "./app/menu.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
 import { recallSidebar } from "./app/sidebar.ts";
@@ -13,6 +14,7 @@ import { Canvas } from "./canvas/Canvas.tsx";
 import { Placing } from "./canvas/Placing.tsx";
 import { Details } from "./panels/Details.tsx";
 import { LeftPanel } from "./panels/LeftPanel.tsx";
+import { Menus } from "./panels/Menus.tsx";
 import { Offer } from "./panels/Offer.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
 import { StyleBar } from "./panels/StyleBar.tsx";
@@ -91,18 +93,22 @@ export function App({ host }: { host: HTMLElement }) {
 
   useEffect(() => {
     start().catch((error: unknown) => toast(`Matter could not start: ${error instanceof Error ? error.message : String(error)}`));
-    const detach = attachShortcuts();
+    const detach = attachShortcuts(host);
     const unfollow = followAddress();
+    // After everything in Matter has heard a right-click, so what opened a menu of its own has said so.
+    const root = host.shadowRoot;
+    root?.addEventListener("contextmenu", holdBackMenu as EventListener);
     const flush = () => void saveNow(true);
     window.addEventListener("beforeunload", flush);
     window.addEventListener("pagehide", flush);
     return () => {
       detach();
       unfollow();
+      root?.removeEventListener("contextmenu", holdBackMenu as EventListener);
       window.removeEventListener("beforeunload", flush);
       window.removeEventListener("pagehide", flush);
     };
-  }, []);
+  }, [host]);
 
   return (
     <LayerContext value={layer}>
@@ -119,6 +125,7 @@ export function App({ host }: { host: HTMLElement }) {
         <Toast />
       </div>
       <div className="m-ui m-layer" data-bare={bare || undefined} inert={bare} ref={setLayer} />
+      <Menus />
       <Placing host={host} />
     </LayerContext>
   );

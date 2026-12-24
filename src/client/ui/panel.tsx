@@ -246,14 +246,16 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   locked?: boolean;
   /** True for the row that stands for the rest of a long run of rows. */
   more?: boolean;
+  /** True while a right-click menu is open for the row, which stays filled for as long. */
+  menu?: boolean;
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** One row of a list: a board, a layer. The row is a button; `end` holds its other actions. */
-export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, className, children, ref, ...rest }: ListRowProps) {
+export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, menu = false, className, children, ref, ...rest }: ListRowProps) {
   return (
-    <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} data-part={locked || undefined} data-more={more || undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
+    <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} data-part={locked || undefined} data-more={more || undefined} data-menu={menu || undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
       {fold ? (
         <button type="button" className="m-row-fold m-fold" aria-expanded={fold.open} aria-label={fold.open ? "Fold" : "Unfold"} tabIndex={-1} onClick={fold.onToggle}>
           <ChevronRight size={12} strokeWidth={2} aria-hidden="true" className="m-fold-mark" />

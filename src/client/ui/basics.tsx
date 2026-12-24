@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from "react";
-import { IS_MAC } from "../../shared/platform.ts";
+import { shortcutLabel } from "../../shared/platform.ts";
 import type { Side } from "./floating.ts";
 import { Floating } from "./layer.tsx";
 
@@ -10,22 +10,6 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-
-const MODIFIERS = ["mod", "alt", "shift"];
-
-/**
- * Write a shortcut the way this computer shows it: `mod+shift+z` is ⇧⌘Z on a Mac and Ctrl+Shift+Z elsewhere.
- * What is done with the pointer is written the same way, as a word: `shift+drag`.
- */
-export function shortcutLabel(shortcut: string): string {
-  const keys = shortcut.split("+");
-  const name = keys
-    .filter((key) => !MODIFIERS.includes(key))
-    .map((key) => (key.length === 1 ? key.toUpperCase() : key === "delete" ? (IS_MAC ? "⌫" : "Del") : (key[0]?.toUpperCase() ?? "") + key.slice(1)))
-    .join(" ");
-  if (IS_MAC) return `${keys.includes("alt") ? "⌥" : ""}${keys.includes("shift") ? "⇧" : ""}${keys.includes("mod") ? "⌘" : ""}${name}`;
-  return [keys.includes("mod") ? "Ctrl" : "", keys.includes("alt") ? "Alt" : "", keys.includes("shift") ? "Shift" : "", name].filter(Boolean).join("+");
-}
 
 export function Kbd({ shortcut }: { shortcut: string }) {
   return <kbd className="m-kbd">{shortcutLabel(shortcut)}</kbd>;

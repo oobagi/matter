@@ -7,6 +7,7 @@ import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { madeOf } from "../../shared/parts.ts";
 import { closeDetails, exampleSpan, openDetails } from "../app/details.ts";
+import { openMenu, typesWords } from "../app/menu.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME, usePaint } from "../app/page-theme.ts";
 import { partDirection, partName } from "../app/parts.ts";
@@ -179,7 +180,19 @@ function Stage({ host, definition, look, live, paint, children }: StageProps) {
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
-    return attachPickUp(element, host, (at) => startPlacing(latest.current.definition, latest.current.look, at, true));
+    // A right-click on the picture opens its menu. The component is drawn by the project, so this is a plain listener, as the ones that pick it up are.
+    const onMenu = (event: MouseEvent) => {
+      if (event.shiftKey || typesWords(event.composedPath()[0])) return;
+      event.preventDefault();
+      const { definition: shown, look: as } = latest.current;
+      openMenu({ x: event.clientX, y: event.clientY }, { kind: "component", definition: shown.id, state: as.state, values: as.values, details: true });
+    };
+    element.addEventListener("contextmenu", onMenu);
+    const detach = attachPickUp(element, host, (at) => startPlacing(latest.current.definition, latest.current.look, at, true));
+    return () => {
+      element.removeEventListener("contextmenu", onMenu);
+      detach();
+    };
   }, [host]);
 
   // Picked up with the keyboard and then given up, the keyboard is back on the picture it left.

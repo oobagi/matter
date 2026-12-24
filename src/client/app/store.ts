@@ -73,6 +73,29 @@ export interface Wording {
   y: number;
 }
 
+/** What a right-click menu is a menu for. */
+export type MenuFor =
+  /** What is selected, right-clicked on the board. `at` is the point of the board that was under the pointer, which is where Paste here puts things. */
+  | { kind: "things"; at: Point }
+  /** What is selected, right-clicked on its row in Layers. */
+  | { kind: "layers" }
+  /** The part that is selected, on the board or in Layers. */
+  | { kind: "part" }
+  /** The board itself, where nothing is. */
+  | { kind: "canvas"; at: Point }
+  /** A board, on its row. */
+  | { kind: "board"; id: string }
+  /** A component as its tile shows it, or as one picture in its details does: the way it would go on the board. */
+  | { kind: "component"; definition: string; state: string | undefined; values?: Record<string, unknown> | undefined; details: boolean };
+
+/** The right-click menu that is open. `x` and `y` are where the pointer was in the window, and each one opened has its own `id`. */
+export interface OpenMenu {
+  id: number;
+  x: number;
+  y: number;
+  on: MenuFor;
+}
+
 export interface State {
   info: ProjectInfo | null;
   boards: BoardInfo[];
@@ -100,6 +123,10 @@ export interface State {
   wording: Wording | null;
   /** The board whose name is being typed in the list. */
   renaming: string | null;
+  /** The thing whose name is being typed on its row in Layers. */
+  naming: string | null;
+  /** The right-click menu that is open. There is never more than one. */
+  menu: OpenMenu | null;
   tool: Tool;
   /** What the Shape and Arrow tools make: the shape and the kind of line last picked. */
   draw: { shape: ShapeKind; line: Line };
@@ -205,6 +232,8 @@ let state: State = {
   editing: null,
   wording: null,
   renaming: null,
+  naming: null,
+  menu: null,
   tool: "select",
   draw: { shape: "rectangle", line: "elbow" },
   preview: null,
