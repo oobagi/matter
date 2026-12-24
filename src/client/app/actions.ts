@@ -32,7 +32,8 @@ export function setTool(tool: Tool): void {
   // A tool that puts something down shows its footprint at once, where the pointer already is.
   const pointer = isPutTool(tool) ? pointerAt() : null;
   const ending = get().preview !== null && tool !== "interact";
-  set(tool === "interact" ? { tool, editing: null, placing: null, offer: null, selection: [], pointer } : { tool, editing: null, placing: null, offer: null, pointer });
+  // Nothing is pointed at either: the pointer goes into the screen's own page, and the board would never hear it leave.
+  set(tool === "interact" ? { tool, editing: null, placing: null, offer: null, selection: [], hovered: null, overPart: null, pointer } : { tool, editing: null, placing: null, offer: null, pointer });
   // Preview put the view back as it was before it, which is the one to come back to next time.
   if (ending) rememberCamera();
 }

@@ -1,3 +1,4 @@
+import { watchEscape } from "./escape.ts";
 import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { isHeld } from "../../shared/tree.ts";
@@ -71,6 +72,11 @@ function holdSpace(event: KeyboardEvent): void {
 }
 
 export function attachShortcuts(): () => void {
+  // What a component on the board itself does with an Escape in Preview is watched as it is for a screen in its own frame.
+  const escapes = watchEscape(window);
+  const beforeEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && componentsInUse()) escapes.before();
+  };
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
@@ -100,11 +106,10 @@ export function attachShortcuts(): () => void {
     const inside = inUse && inComponent(event);
 
     if (inUse && key === "escape") {
-      // A component that used the key itself, to shut a menu, say, keeps it.
-      if (event.defaultPrevented) return;
-      // In Preview, the first Escape gives the keyboard back to the board, and the next one goes back to editing.
-      if (inside && document.activeElement instanceof HTMLElement) return document.activeElement.blur();
-      return setTool("select");
+      // One Escape goes back to editing, from a field or a button as much as from the board. A component that used the key itself, to shut a menu, say, keeps it.
+      return escapes.after(event, (used) => {
+        if (!used && get().tool === "interact") setTool("select");
+      });
     }
     if (isTyping(event)) return;
     // Any other key pressed inside a component in use is the component's.
@@ -228,6 +233,7 @@ export function attachShortcuts(): () => void {
     else pasteText(data.getData("text/plain"));
   };
 
+  window.addEventListener("keydown", beforeEscape, true);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
@@ -235,6 +241,8 @@ export function attachShortcuts(): () => void {
   document.addEventListener("cut", onCopy);
   document.addEventListener("paste", onPaste);
   return () => {
+    escapes.stop();
+    window.removeEventListener("keydown", beforeEscape, true);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", onBlur);

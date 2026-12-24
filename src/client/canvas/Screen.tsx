@@ -6,7 +6,7 @@
  * and wrong for using it: a menu put on <body>, a dialog in the browser's
  * top layer, a toast at the bottom of the window and anything `100vw` wide
  * come out where they belong in the window, which is on top of Matter and
- * nowhere near the screen. So under Interact each screen in view is run in a
+ * nowhere near the screen. So in Preview the screen that is shown is run in a
  * frame the size of its device, loaded with the project's own modules. In
  * there the window is the screen, and the frame is scaled with the board
  * like anything else on it. The project's components are not changed.
@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heldIds, ITEM_ATTRIBUTE, PATHS, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ROOT, type MatterRuntime, type TreeCallbacks, type TreeHandle, type TreeProps } from "../../shared/bridge.ts";
 import { linkFor, setTool } from "../app/actions.ts";
+import { watchEscape } from "../app/escape.ts";
 import { LINKED, takeLinked, writeBack } from "../app/play.ts";
 import { watchTokenCss } from "../app/tokens.ts";
 
@@ -22,23 +23,6 @@ const HELD: TreeCallbacks = { onChange: writeBack, onStatus() {} };
 
 /** The keys that change how the board is looked at. They do that with the keyboard anywhere, a text box in a screen included. */
 const VIEW_KEYS: ReadonlySet<string> = new Set(["=", "+", "-", "0"]);
-
-/**
- * What in a page Escape will close by the browser's own doing: a modal
- * dialog, or a popover that is not a manual one. A manual popover (a tooltip,
- * a toast) and a dialog opened beside the page stay open through Escape, so
- * they must not hold the key: it would never leave Interact while one showed.
- * When the screen's own code closes one of those on Escape, the page changes
- * as the key goes through, and that is seen on its own.
- */
-function popupOpen(doc: Document): boolean {
-  try {
-    return doc.querySelector('dialog:modal, :popover-open:not([popover="manual" i])') !== null;
-  } catch {
-    // A browser that knows no popovers has none open.
-    return doc.querySelector("dialog[open]") !== null;
-  }
-}
 
 /** True when the keyboard is on something in the page that takes keys of its own: a field, a button, a link. */
 function hasKeyboard(doc: Document): boolean {
@@ -136,36 +120,19 @@ function run(element: HTMLIFrameElement, props: () => TreeProps, report: (runnin
   };
 
   /**
-   * Escape closes what is open in the screen first, and leaves Interact only
-   * when it did nothing there. Whether it did is seen, not guessed: the
-   * browser had a dialog or a popover open, the screen said the key was its
-   * own, or something in the page changed as the key went through.
+   * One Escape goes back to editing, with the keyboard in a field or on a
+   * button as much as anywhere, since nothing typed in Preview is kept. Only
+   * an Escape the screen used itself stays: one that shut a dialog, a menu or
+   * a popover, or that the screen said was its own (see `watchEscape`).
    */
-  let open = false;
-  let changed = false;
-  let watching: MutationObserver | undefined;
+  const escapes = watchEscape(view);
   const beforeEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    open = popupOpen(doc);
-    changed = false;
-    watching?.disconnect();
-    watching = new MutationObserver(() => {
-      changed = true;
-    });
-    watching.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "hidden", "aria-expanded", "aria-hidden", "data-state", "class", "style"] });
+    if (event.key === "Escape") escapes.before();
   };
   const afterEscape = (event: KeyboardEvent) => {
-    const wasOpen = open;
-    // After the screen's own listeners, whichever of them were added later than this one.
-    view.setTimeout(() => {
-      watching?.disconnect();
-      watching = undefined;
-      if (stopped || event.defaultPrevented || wasOpen || changed) return;
-      // Out of a field first, and then out of Interact.
-      const active = doc.activeElement as HTMLElement | null;
-      if (hasKeyboard(doc) && typeof active?.blur === "function") return active.blur();
-      setTool("select");
-    }, 0);
+    escapes.after(event, (used) => {
+      if (!stopped && !used) setTool("select");
+    });
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") return afterEscape(event);
@@ -203,7 +170,7 @@ function run(element: HTMLIFrameElement, props: () => TreeProps, report: (runnin
     view.removeEventListener("keydown", onKeyDown);
     view.removeEventListener("keyup", onKeyUp);
     for (const type of LINKED) doc.removeEventListener(type, onLinked, true);
-    watching?.disconnect();
+    escapes.stop();
     unwatch();
     unsubscribe();
     handle?.unmount();

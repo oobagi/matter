@@ -336,6 +336,9 @@ export function Overlay() {
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
 
+  // Preview draws no line, tag or grip of any kind: what is shown is the screen as the app would show it.
+  if (tool === "interact") return null;
+
   return (
     <div className="m-ui m-overlay" data-taking={taking || undefined}>
       {laid.map((item) => (
