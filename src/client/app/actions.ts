@@ -14,6 +14,7 @@ import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, type LayerDrop } from "./layers.ts";
 import { slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
+import { setPanel } from "./sidebar.ts";
 import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -615,14 +616,7 @@ export function dropLayersAt(targets: readonly string[], drop: LayerDrop): void 
 }
 
 export function togglePanel(side: "left" | "right"): void {
-  const { panels } = get();
-  const next = { ...panels, [side]: !panels[side] };
-  set({ panels: next });
-  try {
-    localStorage.setItem("matter:panels", JSON.stringify(next));
-  } catch {
-    // Not worth a message.
-  }
+  setPanel(side, !get().panels[side]);
 }
 
 /** Put away everything of Matter's over the canvas, or bring it back as it was. Nothing is kept: a reload shows it all again. */

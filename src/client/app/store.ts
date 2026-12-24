@@ -388,20 +388,38 @@ export function reportProblem(id: string, problem: string | undefined): void {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastCount = 0;
+/** What the Undo of the toast that is up does, when that is not the board's own undo. */
+let toastUndo: (() => void) | undefined;
 
 /**
  * Say one short thing at the bottom of the screen for a few seconds. With
  * `undo` it tells of a big change to the board and ends in an Undo button:
  * it stays a little longer, and goes at the next change to the board, so
- * that Undo always means this one thing.
+ * that Undo always means this one thing. Given a function, Undo does that
+ * in place of the board's own undo.
  */
-export function toast(text: string, { once = false, undo = false }: { once?: boolean; undo?: boolean } = {}): void {
+export function toast(text: string, { once = false, undo = false }: { once?: boolean; undo?: boolean | (() => void) } = {}): void {
   // Said again while it is still up, as by a key held down, the one that is there stays.
   if (once && state.toast?.text === text) return;
   clearTimeout(toastTimer);
   toastCount += 1;
+  toastUndo = typeof undo === "function" ? undo : undefined;
   set({ toast: { id: toastCount, text, ...(undo ? { undo: true as const } : {}) } });
   toastTimer = setTimeout(() => set({ toast: null }), undo ? 8000 : 5000);
+}
+
+/**
+ * What the toast's Undo does when it is not the board's own undo, as for a
+ * board that was deleted. Taking it takes the toast away, so it is done once.
+ */
+export function takeToastUndo(): (() => void) | undefined {
+  const own = toastUndo;
+  toastUndo = undefined;
+  if (own) {
+    clearTimeout(toastTimer);
+    set({ toast: null });
+  }
+  return own;
 }
 
 /** Take away the toast that offers to undo the last change: the board has changed again. */

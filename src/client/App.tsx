@@ -6,7 +6,7 @@ import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme
 import { startRuntime } from "./app/runtime.ts";
 import { recallSidebar } from "./app/sidebar.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
-import { get, set, toast, useStore } from "./app/store.ts";
+import { get, set, takeToastUndo, toast, useStore } from "./app/store.ts";
 import { currentBoardTheme } from "./app/themes.ts";
 import { loadTokens } from "./app/tokens.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
@@ -66,7 +66,7 @@ function Toast() {
     <div key={message.id} role="status" className="m-ui m-toast">
       {message.text}
       {message.undo && (
-        <Button variant="ghost" onClick={undo}>
+        <Button variant="ghost" onClick={() => (takeToastUndo() ?? undo)()}>
           Undo
         </Button>
       )}

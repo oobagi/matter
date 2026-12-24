@@ -38,6 +38,7 @@ const MAX_UPLOAD = 40 * 1024 * 1024;
 const SETTLE_MS = 40;
 /** The name the token stylesheets wait under. No board can have it. */
 const TOKENS_TIMER = "\u0000tokens";
+const ORDER_TIMER = "\u0000order";
 
 function pageHtml(project: string): string {
   const title = project.replace(/[<&]/g, "");
@@ -173,6 +174,18 @@ export function matterPlugin(options: MatterOptions): Plugin {
     );
   };
 
+  /** The order of the boards changed on disk, by Matter or by hand. */
+  const onOrderFile = () => {
+    clearTimeout(timers.get(ORDER_TIMER));
+    timers.set(
+      ORDER_TIMER,
+      setTimeout(() => {
+        timers.delete(ORDER_TIMER);
+        void (async () => broadcast({ type: "boards", boards: await store.list() }))();
+      }, SETTLE_MS),
+    );
+  };
+
   /** A board file was added, changed or removed on disk. */
   const onBoardFile = (id: string) => {
     clearTimeout(timers.get(id));
@@ -206,8 +219,21 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     if (route === "boards" && method === "GET") return send(response, 200, await store.list());
     if (route === "boards" && method === "POST") {
-      const body = JSON.parse((await readBody(request, 10_000)).toString("utf8") || "{}") as { name?: unknown };
+      const body = JSON.parse((await readBody(request, 10_000)).toString("utf8") || "{}") as { name?: unknown; from?: unknown; trashed?: unknown; at?: unknown };
+      // A copy of a board, a board brought back from the trash, or a new one.
+      if (typeof body.from === "string") {
+        const copy = await store.duplicate(body.from);
+        return copy ? send(response, 200, copy) : send(response, 404, "There is no such board to copy.");
+      }
+      if (typeof body.trashed === "string") {
+        const back = await store.restore(body.trashed, typeof body.at === "number" ? body.at : Number.MAX_SAFE_INTEGER);
+        return back ? send(response, 200, back) : send(response, 404, "That board is no longer in the trash.");
+      }
       return send(response, 200, await store.create(typeof body.name === "string" ? body.name : ""));
+    }
+    if (route === "boards" && method === "PUT") {
+      const body = JSON.parse((await readBody(request, 100_000)).toString("utf8") || "{}") as { order?: unknown };
+      return send(response, 200, await store.order(Array.isArray(body.order) ? body.order.filter((id): id is string => typeof id === "string") : []));
     }
 
     if (route.startsWith("boards/")) {
@@ -231,8 +257,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
         return send(response, 200, await store.rename(id, typeof body.name === "string" ? body.name : ""));
       }
       if (method === "DELETE") {
-        await store.remove(id);
-        return send(response, 200, { ok: true });
+        return send(response, 200, { ok: true, ...(await store.remove(id)) });
       }
     }
 
@@ -343,6 +368,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
       server.watcher.on("all", (_event, file) => {
         const id = store.boardIdOf(file);
         if (id) return onBoardFile(id);
+        if (file === store.orderFile) return onOrderFile();
         if (config.tokens.some((source) => source.file === file)) return onTokenFile();
         if (file !== config.file) return;
         // The config changed: read it again and start the page over.

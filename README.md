@@ -54,7 +54,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
-A project can have as many boards as you like. Changes save by themselves.
+A project can have as many boards as you like. Changes save by themselves. Boards are listed in the order you put them in: drag one to move it, and a new one goes last. The button at the end of a board's row renames it, duplicates it or deletes it. A deleted board says so in a note with Undo, and its file is kept in `matter/.trash/` either way.
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
@@ -216,6 +216,7 @@ The whole format is in [docs/components.md](docs/components.md). There is nothin
 your-project/
   matter/
     boards/inbox-ideas.json
+    boards.json
     assets/screenshot.png
 ```
 
@@ -231,7 +232,7 @@ your-project/
 }
 ```
 
-One item per line, so a diff reads well. Commit the folder or ignore it, as you like.
+One item per line, so a diff reads well. `boards.json` is the order the boards are listed in, and is written once you move, make or copy one. Commit the folder or ignore it, as you like.
 
 Matter watches these files. Edit one by hand, or have an agent write one, and the open browser shows the change at once. Opening a board never rewrites its file: one laid out by hand stays as it is until something on the board changes. The format is in [docs/board-format.md](docs/board-format.md).
 

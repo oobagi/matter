@@ -192,7 +192,7 @@ export function Layers() {
     const parts = item.type === "component" ? shapeOf(item.id) : [];
     const ownParts = parts.length > 0 && layer.children.length === 0;
     return (
-      <div key={item.id} className="m-layer-row" data-layer={item.id} data-drop={mark?.edge} data-moving={drag?.ids.includes(item.id) ?? false} style={mark ? { "--m-drop-depth": mark.depth } as never : undefined}>
+      <div key={item.id} className="m-list-row" data-layer={item.id} data-drop={mark?.edge} data-moving={drag?.ids.includes(item.id) ?? false} style={mark ? ({ "--m-drop-at": `${LEAD + mark.depth * INDENT}px` } as never) : undefined}>
         <ListRow
           grab
           depth={depth}
@@ -230,7 +230,7 @@ export function Layers() {
     return partRows(parts, (run) => partsOpen[runKey(holder, run)] ?? 0, keep).flatMap((entry) => {
       if (entry.kind === "more") {
         return [
-          <div key={runKey(holder, entry.run)} className="m-layer-row">
+          <div key={runKey(holder, entry.run)} className="m-list-row">
             <ListRow more depth={depth} onClick={() => showMoreParts(runKey(holder, entry.run), RUN_MORE)}>
               {entry.count} more
             </ListRow>
@@ -242,7 +242,7 @@ export function Layers() {
       const open = partsOpen[key] !== undefined;
       const direction = partDirection(entry.part);
       return [
-        <div key={key} className="m-layer-row" data-part-row={key}>
+        <div key={key} className="m-list-row" data-part-row={key}>
           <ListRow
             locked
             depth={depth}
@@ -275,7 +275,7 @@ export function Layers() {
   };
 
   return (
-    <div ref={list} className="m-layers" role="list" aria-label="Layers" data-dragging={drag !== null}>
+    <div ref={list} className="m-list" role="list" aria-label="Layers" data-dragging={drag !== null}>
       {tree.flatMap(branch)}
     </div>
   );

@@ -121,7 +121,59 @@ describe("BoardStore", () => {
     await store.create("Notes");
     expect(await store.rename("inbox-ai-draft", "Notes")).toEqual({ id: "notes-2", name: "Notes" });
     expect(await store.rename("notes-2", "NOTES 2")).toEqual({ id: "notes-2", name: "NOTES 2" });
-    expect((await store.list()).map((board) => board.id)).toEqual(["notes", "notes-2"]);
+    // A renamed board keeps its place in the list.
+    expect((await store.list()).map((board) => board.id)).toEqual(["notes-2", "notes"]);
+  });
+
+  const ids = async () => (await store.list()).map((board) => board.id);
+
+  it("lists boards in the order they were put in, and a new one last", async () => {
+    await store.create("Zebra");
+    await store.create("Apple");
+    await store.create("Mango");
+    expect(await ids()).toEqual(["zebra", "apple", "mango"]);
+    expect((await store.order(["mango", "zebra", "apple"])).map((board) => board.id)).toEqual(["mango", "zebra", "apple"]);
+    expect(JSON.parse(await readFile(store.orderFile, "utf8"))).toEqual({ order: ["mango", "zebra", "apple"] });
+    // A board left out of the order asked for stays, after the ones named. One that is not there is passed over.
+    expect((await store.order(["apple", "nobody"])).map((board) => board.id)).toEqual(["apple", "mango", "zebra"]);
+  });
+
+  it("lists a file made by hand after the ones in order, by its file name", async () => {
+    await store.create("Zebra");
+    await store.write("by-hand", `{ "items": [] }`);
+    await store.write("a-hand", `{ "items": [] }`);
+    expect(await ids()).toEqual(["zebra", "a-hand", "by-hand"]);
+    // An order file that cannot be read is the same as none.
+    await writeFile(store.orderFile, "{ nope");
+    expect(await ids()).toEqual(["a-hand", "by-hand", "zebra"]);
+  });
+
+  it("copies a board to the place under it", async () => {
+    await store.create("Checkout");
+    await store.create("Notes");
+    await store.write("checkout", `{ "name": "Checkout", "items": [{ "id": "n", "type": "note", "text": "Keep me" }] }`);
+    expect(await store.duplicate("checkout")).toEqual({ id: "checkout-copy", name: "Checkout copy" });
+    expect(await store.duplicate("checkout")).toEqual({ id: "checkout-copy-2", name: "Checkout copy 2" });
+    expect(await ids()).toEqual(["checkout", "checkout-copy-2", "checkout-copy", "notes"]);
+    expect(JSON.parse((await store.read("checkout-copy")) ?? "")).toMatchObject({ name: "Checkout copy", items: [{ id: "n", text: "Keep me" }] });
+    expect(await store.duplicate("nobody")).toBeUndefined();
+  });
+
+  it("brings a deleted board back to its place", async () => {
+    await store.create("One");
+    await store.create("Two");
+    await store.create("Three");
+    await store.write("two", `{ "name": "Two", "items": [{ "id": "n", "type": "note", "text": "Keep me" }] }`);
+    const gone = await store.remove("two");
+    expect(gone?.at).toBe(1);
+    expect(await ids()).toEqual(["one", "three"]);
+    expect(await store.restore(gone?.trashed ?? "", gone?.at ?? 0)).toEqual({ id: "two", name: "Two" });
+    expect(await ids()).toEqual(["one", "two", "three"]);
+    expect(JSON.parse((await store.read("two")) ?? "")).toMatchObject({ items: [{ id: "n", text: "Keep me" }] });
+    // Nothing outside the trash is ever brought in, and a file that is gone is no board.
+    expect(await store.restore("../boards/one.json", 0)).toBeUndefined();
+    expect(await store.restore(gone?.trashed ?? "", 0)).toBeUndefined();
+    expect(await store.remove("nobody")).toBeUndefined();
   });
 
   it("moves a deleted board to the trash folder", async () => {

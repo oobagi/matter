@@ -18,7 +18,14 @@ export const api = {
   create: async (name: string): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
   /** Rename a board. Its file is renamed with it, so the answer carries the board's new id. */
   rename: async (id: string, name: string): Promise<BoardInfo> => (await request(`boards/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
-  remove: (id: string) => request(`boards/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** A copy of a board, listed under the one it was made from. */
+  duplicate: async (from: string): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ from }) })).json() as Promise<BoardInfo>,
+  /** Put the boards in this order. The answer is the list as it now is. */
+  order: async (order: readonly string[]): Promise<BoardInfo[]> => (await request("boards", { method: "PUT", body: JSON.stringify({ order }) })).json() as Promise<BoardInfo[]>,
+  /** Delete a board. Its file goes to the project's trash, and the answer says what `restore` needs to bring it back. */
+  remove: async (id: string): Promise<{ trashed?: string; at?: number }> => (await request(`boards/${encodeURIComponent(id)}`, { method: "DELETE" })).json() as Promise<{ trashed?: string; at?: number }>,
+  /** Bring a deleted board back to the place in the list it had. */
+  restore: async (trashed: string, at: number): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ trashed, at }) })).json() as Promise<BoardInfo>,
   /** Save a picture in the project and get back the `src` a board uses for it. */
   async upload(file: Blob, name: string): Promise<string> {
     const response = await request(`assets?name=${encodeURIComponent(name)}`, { method: "POST", body: file });

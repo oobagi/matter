@@ -9,6 +9,7 @@ your-project/
   matter/
     boards/
       inbox-ideas.json     one file per board
+    boards.json            the order the boards are listed in
     assets/
       screenshot.png       pictures used by any board
     .trash/                boards deleted in the app, kept in case
@@ -17,6 +18,19 @@ your-project/
 The file name is the board's id: lowercase letters, digits and dashes. The app shows the `name` inside the file. Renaming a board in the app renames its file to match.
 
 The folder is `matter/` next to your `matter.config.ts`, or in the folder you started Matter on. The config's `dir` option moves it.
+
+## The order of boards
+
+```json
+{
+  "order": [
+    "inbox-ideas",
+    "plan"
+  ]
+}
+```
+
+`matter/boards.json` lists board ids in the order the app shows them, one to a line. Matter writes it when a board is moved, made, copied, renamed or brought back, and reads it again whenever it changes. It is forgiving: a board the list leaves out comes after the ones it names, by file name, and an id with no file is passed over. With no `boards.json` at all, boards are listed by file name. A board file dropped into `boards/` by hand or by a script needs no line here.
 
 ## A board
 

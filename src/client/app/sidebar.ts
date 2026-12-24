@@ -82,6 +82,26 @@ export function recallSidebar(): void {
   }
 }
 
+/** Open a side panel or put it away. It is kept for the browser, the same in every project. */
+export function setPanel(side: PanelSide, open: boolean): void {
+  const { panels } = get();
+  if (panels[side] === open) return;
+  const next = { ...panels, [side]: open };
+  set({ panels: next });
+  try {
+    localStorage.setItem("matter:panels", JSON.stringify(next));
+  } catch {
+    // Not worth a message.
+  }
+}
+
+/** Bring the list of boards into sight: the left panel open, on Layers, with Boards unfolded. */
+export function showBoards(): void {
+  setPanel("left", true);
+  setLeftTab("layers");
+  toggleFold("boards", false);
+}
+
 export function setLeftTab(tab: LeftTab): void {
   if (tab === get().leftTab) return;
   set({ leftTab: tab });
@@ -95,6 +115,7 @@ export function layerFoldKey(id: string): string {
 
 /** Fold a section shut, or open it again. */
 export function toggleFold(id: string, shut = !get().folded[id]): void {
+  if (shut === (get().folded[id] === true)) return;
   const { [id]: _was, ...rest } = get().folded;
   const folded = shut ? { ...rest, [id]: true as const } : rest;
   set({ folded });

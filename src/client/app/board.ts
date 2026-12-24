@@ -2,10 +2,11 @@
 import { BOARD_VERSION, parseBoard, serializeBoard, type Item } from "../../shared/board.ts";
 import type { BoardInfo, ServerEvent } from "../../shared/bridge.ts";
 import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
+import { moved } from "../../shared/order.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll } from "./items.ts";
-import { panelReach } from "./sidebar.ts";
+import { panelReach, showBoards } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
 import { dropUndoToast, get, measure, set, toast } from "./store.ts";
@@ -262,12 +263,62 @@ function uniqueName(boards: BoardInfo[], base: string): string {
   for (let count = 2; ; count += 1) if (!names.has(`${base} ${count}`)) return `${base} ${count}`;
 }
 
+/** The boards as the project has them, with the open one after them when it has no file yet: it is still a board. */
+function listed(boards: BoardInfo[]): BoardInfo[] {
+  const { boardId, name } = get();
+  return boardId && !boards.some((board) => board.id === boardId) ? [...boards, { id: boardId, name }] : boards;
+}
+
+/** Write the open board as it is on screen, so its file holds all of it before that file is copied or put away. */
+async function writeOpen(): Promise<void> {
+  clearTimeout(saveTimer);
+  const { boardId } = get();
+  if (!boardId) return;
+  const text = currentText();
+  await api.write(boardId, text);
+  fileHolds(text);
+}
+
+/** A new board goes last in the list, opens, and is ready to be named. */
 export async function createBoard(): Promise<void> {
   await saveNow();
   const board = await api.create(uniqueName(get().boards, "Untitled"));
   set({ boards: [...get().boards.filter((other) => other.id !== board.id), board] });
+  showBoards();
   await openBoard(board.id);
   set({ renaming: board.id });
+}
+
+/** A copy of a board with everything on it. It is listed under the one it was made from, and opens. */
+export async function duplicateBoard(id: string): Promise<void> {
+  let copy: BoardInfo;
+  try {
+    if (id === get().boardId) await writeOpen();
+    copy = await api.duplicate(id);
+  } catch (error) {
+    toast(`Could not duplicate the board: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  set({ boards: listed(await api.boards()) });
+  showBoards();
+  await openBoard(copy.id);
+}
+
+/** Put a board at another place in the list. `to` is the place it has once it is there. */
+export async function moveBoard(id: string, to: number): Promise<void> {
+  const { boards } = get();
+  const from = boards.findIndex((board) => board.id === id);
+  const at = Math.max(0, Math.min(boards.length - 1, to));
+  if (from === -1 || at === from) return;
+  const next = moved(boards, from, at);
+  // The list changes at once, and the project is told after.
+  set({ boards: next });
+  try {
+    await api.order(next.map((board) => board.id));
+  } catch (error) {
+    toast(`Could not move the board: ${error instanceof Error ? error.message : String(error)}`);
+    set({ boards: listed(await api.boards()) });
+  }
 }
 
 export async function renameBoard(id: string, name: string): Promise<void> {
@@ -295,19 +346,52 @@ export async function renameBoard(id: string, name: string): Promise<void> {
     window.history.replaceState(null, "", url);
     rememberCamera();
   }
-  set({ boards: await api.boards() });
+  set({ boards: listed(await api.boards()) });
 }
 
+/**
+ * Delete a board. Its file goes to the project's trash, and for a few
+ * seconds Undo brings it back to its place in the list. The board's own
+ * undo does not: that is the history of what is on the open board.
+ */
 export async function deleteBoard(id: string): Promise<void> {
-  const rest = get().boards.filter((board) => board.id !== id);
-  if (id === get().boardId) {
-    clearTimeout(saveTimer);
-    fileHolds(currentText());
+  const before = get().boards;
+  const at = before.findIndex((board) => board.id === id);
+  const gone = before[at];
+  if (!gone) return;
+  const wasOpen = id === get().boardId;
+  let kept: { trashed?: string; at?: number };
+  try {
+    // The file that is put away holds everything that is on screen.
+    if (wasOpen) await writeOpen();
+    kept = await api.remove(id);
+  } catch (error) {
+    toast(`Could not delete the board: ${error instanceof Error ? error.message : String(error)}`);
+    return;
   }
-  await api.remove(id);
+  const rest = get().boards.filter((board) => board.id !== id);
   const boards = rest.length > 0 ? rest : [{ id: "untitled", name: "Untitled" }];
-  set({ boards });
-  if (id === get().boardId) await openBoard((boards[0] as BoardInfo).id);
+  set({ boards, ...(get().renaming === id ? { renaming: null } : {}) });
+  // The board that takes its place in the list opens, or the one over it when it was the last.
+  if (wasOpen) await openBoard((boards[Math.min(at, boards.length - 1)] as BoardInfo).id);
+  const { trashed } = kept;
+  if (trashed === undefined) return;
+  toast(`Deleted ${gone.name}`, {
+    undo: () => void restoreBoard(trashed, kept.at ?? at, wasOpen),
+  });
+}
+
+async function restoreBoard(trashed: string, at: number, open: boolean): Promise<void> {
+  let back: BoardInfo;
+  try {
+    back = await api.restore(trashed, at);
+  } catch (error) {
+    toast(`Could not bring the board back: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  if (open) await openBoard(back.id);
+  // The board made to stand in for the last one goes with it, unless something was put on it.
+  set({ boards: listed(await api.boards()) });
 }
 
 /** A board file changed on disk, or the list of boards did. */
@@ -321,10 +405,7 @@ export function onServerEvent(event: ServerEvent): void {
     return;
   }
   if (event.type === "boards") {
-    const { boardId, name } = get();
-    // A board that has no file yet is still a board.
-    const open = boardId && !event.boards.some((board) => board.id === boardId) ? [{ id: boardId, name }] : [];
-    set({ boards: [...event.boards, ...open] });
+    set({ boards: listed(event.boards) });
     return;
   }
   if (event.id !== get().boardId || event.text === savedText) return;

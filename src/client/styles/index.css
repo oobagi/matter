@@ -1455,12 +1455,6 @@
     width: 18px;
     height: 28px;
   }
-  /* A board being renamed: the field is where its row was, and its words where the name was. */
-  .m-panel-section > .m-field {
-    width: auto;
-    margin-inline: calc(-1 * var(--m-overhang));
-    padding-inline: var(--m-overhang);
-  }
   /* A row being renamed: its icon and its name stay where they were, with the field around them. */
   .m-row-edit {
     display: block;
@@ -1469,51 +1463,57 @@
     color: var(--m-text-2);
   }
 
-  /* Layers: the rows of what is on the board, and the mark that shows where a dragged one would go. */
-  .m-layers {
+  /* The Boards list and the Layers list are one kind of list, so they share the mark that shows where a dragged row would go. `m-list` holds, `m-list-row` is one in it. */
+  .m-list {
     display: flex;
     flex-direction: column;
     gap: 2px;
     margin-inline: calc(-1 * var(--m-overhang));
   }
-  .m-layers .m-row {
+  .m-list .m-row {
     margin-inline: 0;
   }
-  .m-layer-row {
+  /* A board being renamed: the field is where its row was, and its words where the name was. */
+  .m-list > .m-field {
+    width: auto;
+    padding-inline: var(--m-overhang);
+  }
+  .m-list-row {
     position: relative;
     display: block;
   }
-  .m-layer-row[data-moving="true"] {
+  .m-list-row[data-moving="true"] {
     opacity: 0.5;
   }
-  .m-layers[data-dragging="true"] .m-row-label {
+  .m-list[data-dragging="true"] .m-row-label {
     cursor: grabbing;
   }
-  .m-layer-row[data-drop="into"] > .m-row {
+  .m-list-row[data-drop="into"] > .m-row {
     background: var(--m-accent-soft);
     box-shadow: inset 0 0 0 1.5px var(--m-accent);
   }
-  .m-layer-row:is([data-drop="above"], [data-drop="below"])::after {
+  /* The line starts where the names of its level do: 6 in for a list with one level, and past the folding mark for one with more. */
+  .m-list-row:is([data-drop="above"], [data-drop="below"])::after {
     content: "";
     position: absolute;
-    left: calc(18px + var(--m-drop-depth, 0) * 18px);
+    left: var(--m-drop-at, var(--m-overhang));
     right: 8px;
     height: 2px;
     border-radius: 1px;
     background: var(--m-accent);
     pointer-events: none;
   }
-  .m-layer-row[data-drop="above"]::after {
+  .m-list-row[data-drop="above"]::after {
     top: -2px;
   }
-  .m-layer-row[data-drop="below"]::after {
+  .m-list-row[data-drop="below"]::after {
     bottom: -2px;
   }
   .m-row:has(> .m-row-label:focus-visible) {
     box-shadow: inset 0 0 0 2px var(--m-accent);
   }
   /* While a row is dragged the only line is the one that shows where it would go. */
-  .m-layers[data-dragging="true"] .m-layer-row:not([data-drop="into"]) > .m-row {
+  .m-list[data-dragging="true"] .m-list-row:not([data-drop="into"]) > .m-row {
     box-shadow: none;
   }
   .m-row-end {
@@ -1524,6 +1524,10 @@
   .m-row:hover .m-row-end,
   .m-row:focus-within .m-row-end,
   .m-row-end:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  /* The open board always shows its button, so what can be done with a board is never only under the pointer. */
+  .m-row[data-selected="true"] > .m-row-end {
     opacity: 1;
   }
   .m-row[data-grab="true"] .m-row-label {

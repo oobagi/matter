@@ -1,56 +1,138 @@
-import { Ellipsis, PanelLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Ellipsis, PanelLeft, Plus } from "lucide-react";
 import { togglePanel } from "../app/actions.ts";
-import { createBoard, deleteBoard, openBoard, renameBoard } from "../app/board.ts";
+import { placeAfterMove } from "../../shared/order.ts";
+import { createBoard, deleteBoard, duplicateBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth, toggleFold } from "../app/sidebar.ts";
-import { set, useStore, type LeftTab } from "../app/store.ts";
+import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
+import { get, set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
-import { Button, IconButton, ListRow, Menu, MenuItem, Panel, PanelBar, PanelSection, Scroll, Tabs, TextField } from "../ui/index.ts";
+import { Button, IconButton, ListRow, Menu, MenuItem, Panel, PanelBar, PanelSection, Scroll, Separator, Tabs, TextField } from "../ui/index.ts";
 import { Components } from "./Components.tsx";
 import { Layers } from "./Layers.tsx";
 import { Tokens } from "./Tokens.tsx";
 
+/** How far the pointer travels before a press on a board counts as a drag. The same as in Layers. */
+const DRAG_THRESHOLD = 3;
+
+/**
+ * The project's boards, in the order they were put in. A click opens one, a
+ * double click renames it, and a drag moves it to another place in the list.
+ */
 function Boards() {
   const boards = useStore((state) => state.boards);
   const current = useStore((state) => state.boardId);
   const renaming = useStore((state) => state.renaming);
-  return boards.map((board) =>
-    renaming === board.id ? (
-      <TextField
-        key={board.id}
-        label="Board name"
-        value={board.name}
-        autoFocus
-        onChange={(name) => {
-          set({ renaming: null });
-          void renameBoard(board.id, name);
-        }}
-        onCancel={() => set({ renaming: null })}
-      />
-    ) : (
-      <ListRow
-        key={board.id}
-        selected={board.id === current}
-        onClick={() => {
-          // A board is what was asked for, so a component's details give way to it.
-          closeDetails();
-          void openBoard(board.id);
-        }}
-        onDoubleClick={() => set({ renaming: board.id })}
-        end={
-          <Menu align="start" trigger={(props) => <IconButton icon={Ellipsis} label="Board options" {...props} />}>
-            <MenuItem icon={Pencil} onSelect={() => set({ renaming: board.id })}>
-              Rename
-            </MenuItem>
-            <MenuItem icon={Trash2} danger onSelect={() => void deleteBoard(board.id)}>
-              Delete
-            </MenuItem>
-          </Menu>
-        }
-      >
-        {board.name}
-      </ListRow>
-    ),
+  const list = useRef<HTMLDivElement>(null);
+  /** The board being dragged, and the board it would go before: the count of them for after the last. Undefined where letting go would move nothing. */
+  const [drag, setDrag] = useState<{ id: string; gap: number | undefined } | null>(null);
+  /** The press on a row that is still down. */
+  const press = useRef<{ id: string; x: number; y: number; moving: boolean; givenUp: boolean } | undefined>(undefined);
+  /** The press that just ended was a drag, so the click that follows it opens nothing. */
+  const dragged = useRef(false);
+
+  /** The board the pointer would let go before, by which half of a row it is over. */
+  const gapAt = (id: string, y: number): number | undefined => {
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-board]") ?? [])];
+    const from = rows.findIndex((row) => row.dataset.board === id);
+    if (from === -1) return undefined;
+    const over = rows.findIndex((row) => {
+      const box = row.getBoundingClientRect();
+      return y < box.top + box.height / 2;
+    });
+    const gap = over === -1 ? rows.length : over;
+    return placeAfterMove(from, gap, rows.length) === undefined ? undefined : gap;
+  };
+
+  const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    dragged.current = false;
+    press.current = { id, x: event.clientX, y: event.clientY, moving: false, givenUp: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const start = press.current;
+    if (!start || start.givenUp) return;
+    if (!start.moving) {
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
+      start.moving = true;
+      dragged.current = true;
+    }
+    setDrag({ id: start.id, gap: gapAt(start.id, event.clientY) });
+  };
+  const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    const start = press.current;
+    press.current = undefined;
+    if (!start?.moving || start.givenUp) return;
+    const gap = gapAt(start.id, event.clientY);
+    setDrag(null);
+    const from = get().boards.findIndex((board) => board.id === start.id);
+    const to = gap === undefined ? undefined : placeAfterMove(from, gap, get().boards.length);
+    if (to !== undefined) void moveBoard(start.id, to);
+  };
+  const onPointerCancel = () => {
+    press.current = undefined;
+    setDrag(null);
+  };
+  /** Escape gives a drag up: nothing moves, and the row stays where it was until the button is let go. */
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const start = press.current;
+    if (event.key !== "Escape" || !start?.moving || start.givenUp) return;
+    event.stopPropagation();
+    event.preventDefault();
+    start.givenUp = true;
+    setDrag(null);
+  };
+
+  return (
+    <div ref={list} className="m-list" role="list" aria-label="Boards" data-dragging={drag !== null}>
+      {boards.map((board, index) =>
+        renaming === board.id ? (
+          <TextField
+            key={board.id}
+            label="Board name"
+            value={board.name}
+            autoFocus
+            onChange={(name) => {
+              set({ renaming: null });
+              void renameBoard(board.id, name);
+            }}
+            onCancel={() => set({ renaming: null })}
+          />
+        ) : (
+          <div key={board.id} className="m-list-row" data-board={board.id} data-moving={drag?.id === board.id} data-drop={drag?.gap === index ? "above" : drag?.gap === boards.length && index === boards.length - 1 ? "below" : undefined}>
+            <ListRow
+              grab
+              selected={board.id === current}
+              onPointerDown={onPointerDown(board.id)}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
+              onKeyDown={onKeyDown}
+              onClick={() => {
+                if (dragged.current) return void (dragged.current = false);
+                // A board is what was asked for, so a component's details give way to it.
+                closeDetails();
+                void openBoard(board.id);
+              }}
+              onDoubleClick={() => set({ renaming: board.id })}
+              end={
+                <Menu align="start" trigger={(props) => <IconButton icon={Ellipsis} label="Board options" {...props} />}>
+                  <MenuItem onSelect={() => set({ renaming: board.id })}>Rename</MenuItem>
+                  <MenuItem onSelect={() => void duplicateBoard(board.id)}>Duplicate</MenuItem>
+                  <Separator direction="horizontal" />
+                  <MenuItem danger onSelect={() => void deleteBoard(board.id)}>
+                    Delete
+                  </MenuItem>
+                </Menu>
+              }
+            >
+              {board.name}
+            </ListRow>
+          </div>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -67,11 +149,7 @@ function LayersTab() {
             icon={Plus}
             label="New board"
             tooltipSide="bottom"
-            onClick={() => {
-              // The new board shows in the list, so the list is opened for it.
-              toggleFold("boards", false);
-              void createBoard();
-            }}
+            onClick={() => void createBoard()}
           />
         }
       >

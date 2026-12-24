@@ -31,6 +31,8 @@ export class BoardStore {
   readonly dir: string;
   readonly boardsDir: string;
   readonly assetsDir: string;
+  /** The order the boards are listed in. A board it does not name comes after the ones it does, by its file name. */
+  readonly orderFile: string;
   /** The text Matter itself last wrote to each board, so its own saves are not mistaken for outside edits. */
   private readonly written = new Map<string, string>();
 
@@ -38,6 +40,7 @@ export class BoardStore {
     this.dir = dir;
     this.boardsDir = path.join(dir, "boards");
     this.assetsDir = path.join(dir, "assets");
+    this.orderFile = path.join(dir, "boards.json");
   }
 
   boardFile(id: string): string {
@@ -59,9 +62,42 @@ export class BoardStore {
       return [];
     }
     const ids = names.map((name) => this.boardIdOf(path.join(this.boardsDir, name))).filter((id) => id !== undefined);
+    const there = new Set(ids);
+    const placed = (await this.readOrder()).filter((id) => there.has(id));
+    const rest = ids.filter((id) => !placed.includes(id)).toSorted((a, b) => a.localeCompare(b));
     const boards: BoardInfo[] = [];
-    for (const id of ids.toSorted((a, b) => a.localeCompare(b))) boards.push({ id, name: (await this.nameOf(id)) ?? id });
+    for (const id of [...placed, ...rest]) boards.push({ id, name: (await this.nameOf(id)) ?? id });
     return boards;
+  }
+
+  private async readOrder(): Promise<string[]> {
+    try {
+      const value = JSON.parse(await readFile(this.orderFile, "utf8")) as { order?: unknown };
+      return Array.isArray(value.order) ? [...new Set(value.order.filter((id): id is string => typeof id === "string" && isBoardId(id)))] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Keep the order the boards are in, one to a line, so a change reads well in a diff. */
+  private async writeOrder(ids: readonly string[]): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    const lines = ids.map((id) => `    ${JSON.stringify(id)}`);
+    const text = `{\n  "order": ${lines.length > 0 ? `[\n${lines.join(",\n")}\n  ]` : "[]"}\n}\n`;
+    const temporary = path.join(this.dir, `.boards.${randomBytes(4).toString("hex")}.tmp`);
+    await writeFile(temporary, text, "utf8");
+    await rename(temporary, this.orderFile);
+  }
+
+  /** Change the list as it stands now, and keep the result. */
+  private async reorder(change: (ids: string[]) => string[]): Promise<void> {
+    await this.writeOrder(change((await this.list()).map((board) => board.id)));
+  }
+
+  /** Put the boards in this order. A board that is left out keeps its place after the ones that are named. */
+  async order(ids: readonly string[]): Promise<BoardInfo[]> {
+    await this.reorder((now) => [...ids.filter((id) => now.includes(id)), ...now.filter((id) => !ids.includes(id))]);
+    return this.list();
   }
 
   private async nameOf(id: string): Promise<string | undefined> {
@@ -97,13 +133,38 @@ export class BoardStore {
     return this.written.get(id) === text;
   }
 
-  async create(name: string): Promise<BoardInfo> {
-    const clean = name.trim() || "Untitled";
-    const base = slugify(clean);
+  /** A file name for a board of this name that no board has yet. */
+  private freeId(name: string): string {
+    const base = slugify(name);
     let id = base;
     for (let count = 2; existsSync(this.boardFile(id)); count += 1) id = `${base}-${count}`;
+    return id;
+  }
+
+  /** A new board goes last in the list. */
+  async create(name: string): Promise<BoardInfo> {
+    const clean = name.trim() || "Untitled";
+    const before = (await this.list()).map((board) => board.id);
+    const id = this.freeId(clean);
     await this.write(id, serializeBoard({ version: BOARD_VERSION, name: clean, items: [] }));
+    await this.writeOrder([...before, id]);
     return { id, name: clean };
+  }
+
+  /** A copy of a board, with everything on it, listed right under the one it was made from. */
+  async duplicate(id: string): Promise<BoardInfo | undefined> {
+    const text = await this.read(id);
+    if (text === undefined) return undefined;
+    const before = (await this.list()).map((board) => board.id);
+    const { board } = parseBoard(text, id);
+    const taken = new Set(await Promise.all(before.map(async (other) => (await this.nameOf(other)) ?? other)));
+    let name = `${board.name} copy`;
+    for (let count = 2; taken.has(name); count += 1) name = `${board.name} copy ${count}`;
+    const copy = this.freeId(name);
+    await this.write(copy, serializeBoard({ ...board, name }));
+    const at = before.indexOf(id);
+    await this.writeOrder([...before.slice(0, at + 1), copy, ...before.slice(at + 1)]);
+    return { id: copy, name };
   }
 
   /**
@@ -118,21 +179,47 @@ export class BoardStore {
     const base = slugify(clean);
     let next = base;
     for (let count = 2; next !== id && existsSync(this.boardFile(next)); count += 1) next = `${base}-${count}`;
+    const before = (await this.list()).map((other) => other.id);
     await this.write(next, serializeBoard({ ...board, name: clean }));
     if (next !== id) {
       this.written.delete(id);
       await rm(this.boardFile(id), { force: true });
+      // It keeps its place in the list under its new file name.
+      await this.writeOrder(before.map((other) => (other === id ? next : other)));
     }
     return { id: next, name: clean };
   }
 
-  /** A deleted board is moved to `matter/.trash/`, so one wrong click loses nothing. */
-  async remove(id: string): Promise<void> {
-    if (!isBoardId(id) || !existsSync(this.boardFile(id))) return;
+  /**
+   * A deleted board is moved to `matter/.trash/`, so one wrong click loses
+   * nothing. The answer names the file it became, which `restore` takes to
+   * put the board back.
+   */
+  async remove(id: string): Promise<{ trashed: string; at: number } | undefined> {
+    if (!isBoardId(id) || !existsSync(this.boardFile(id))) return undefined;
+    const before = (await this.list()).map((board) => board.id);
     const trash = path.join(this.dir, ".trash");
     await mkdir(trash, { recursive: true });
     this.written.delete(id);
-    await rename(this.boardFile(id), path.join(trash, `${id}-${Date.now()}.json`));
+    const trashed = `${id}-${Date.now()}.json`;
+    await rename(this.boardFile(id), path.join(trash, trashed));
+    if (existsSync(this.orderFile)) await this.writeOrder(before.filter((other) => other !== id));
+    return { trashed, at: before.indexOf(id) };
+  }
+
+  /** Bring a deleted board back from the trash, to the place in the list it had. */
+  async restore(trashed: string, at: number): Promise<BoardInfo | undefined> {
+    const file = path.join(this.dir, ".trash", trashed);
+    const named = /^(.+)-\d+\.json$/.exec(trashed)?.[1];
+    if (path.dirname(file) !== path.join(this.dir, ".trash") || named === undefined || !isBoardId(named) || !existsSync(file)) return undefined;
+    const before = (await this.list()).map((board) => board.id);
+    let id = named;
+    for (let count = 2; existsSync(this.boardFile(id)); count += 1) id = `${named}-${count}`;
+    await mkdir(this.boardsDir, { recursive: true });
+    await rename(file, this.boardFile(id));
+    const place = Math.max(0, Math.min(before.length, Math.round(at)));
+    await this.writeOrder([...before.slice(0, place), id, ...before.slice(place)]);
+    return { id, name: (await this.nameOf(id)) ?? id };
   }
 
   /**
