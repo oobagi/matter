@@ -1,10 +1,12 @@
 import { watchEscape } from "./escape.ts";
 import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
+import { groupAround } from "../../shared/groups.ts";
 import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
+import { groupSelection, ungroupSelection } from "./groups.ts";
 import { openMenuByKey } from "./menu.ts";
 import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
 import { startPreview } from "./preview.ts";
@@ -144,6 +146,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
       if (key === "y") return handled(), redo();
       if (key === "a") return inUse ? undefined : (handled(), selectAll());
       if (key === "d") return inUse ? undefined : (handled(), partIsReadOnly() || duplicateSelection());
+      // Command G keeps what is selected together, and with Shift takes a selected group apart. With nothing selected the key is the browser's own.
+      if (key === "g" && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (event.shiftKey ? ungroupSelection() : groupSelection());
       if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
       return;
     }
@@ -190,9 +194,15 @@ export function attachShortcuts(host: HTMLElement): () => void {
         // Shift Enter goes out to what holds the selection, and Enter on something that holds others goes in to the first of them, as in Figma.
         if (event.shiftKey) {
           if (stepOutOfPart()) return handled();
-          if (!only || !isHeld(only)) return;
+          if (!(only && isHeld(only)) && groupAround(state.items, state.selection) === undefined) return;
           handled();
           return stepOutSelection();
+        }
+        // On a group it goes in, to the one in front.
+        if (only?.type === "group") {
+          handled();
+          stepInSelection();
+          return;
         }
         // On a component it goes in: to the first thing put in it, or else to the first part it draws. One with neither stays as it is: a component is used under Interact.
         if (only?.type === "component") {

@@ -19,6 +19,17 @@ function mirrored(children: ReactNode): IconType {
 
 export const ParallelogramGlyph = glyph(<path d="M8.6 5h11.2a1.2 1.2 0 0 1 1.14 1.58l-3.6 11.4A1.5 1.5 0 0 1 15.9 19H4.2a1.2 1.2 0 0 1-1.14-1.58l3.6-11.4A1.5 1.5 0 0 1 8.6 5z" />);
 
+/** A group: four corners around one thing. Lucide's own closes up at the size of a row in Layers. */
+export const GroupGlyph = glyph(
+  <>
+    <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8" />
+    <path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8" />
+    <path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16" />
+    <path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+    <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" />
+  </>,
+);
+
 export const StraightLineGlyph = glyph(
   <>
     <path d="M4 20 20 4" />

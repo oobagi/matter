@@ -6,7 +6,7 @@
  * How those are laid out is the project's own doing: a stack is one of its
  * components, not something of Matter's.
  */
-import { parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
+import { isBox, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
 
 /** One component in a tree the project's React draws, with what it holds in each of its slots. */
 export interface TreeNode {
@@ -416,7 +416,7 @@ export function dropAt(items: readonly Item[], point: { x: number; y: number }, 
   if (!under) return undefined;
   let holder: BoxItem | undefined = under;
   let beside: HeldItem | undefined;
-  const above = isHeld(under) ? items.find((item): item is BoxItem => item.id === under.parent && item.type !== "arrow") : undefined;
+  const above = isHeld(under) ? items.find((item): item is BoxItem => item.id === under.parent && isBox(item)) : undefined;
   if (!world.slotsOf(under)) {
     if (!isHeld(under)) return undefined;
     beside = under;

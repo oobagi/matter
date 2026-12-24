@@ -91,6 +91,20 @@ describe("what a menu lists for the selection", () => {
     expect(listed(["n1", "n2"], true).rename).toBeUndefined();
   });
 
+  it("loose things at one level can be grouped, and a group can be taken apart and named", () => {
+    expect(listed(["n1", "n2", "a1"]).group).toBe(true);
+    expect(listed(["n1"]).group).toBe(false);
+    // Two loose components list both ways to keep them together, and two that a row holds only Wrap.
+    expect(listed(["loose", "loose2"])).toMatchObject({ group: true, wrap: true });
+    expect(listed(["b2", "b3"])).toMatchObject({ group: false, wrap: true });
+    const grouped: Item[] = [{ id: "g", type: "group" }, { ...note("n1"), group: "g" }, { ...note("n2"), group: "g" }, note("n3")];
+    const on = (selection: string[]) => listedFor(grouped, selection, layout, false, holds);
+    expect(on(["g"])).toMatchObject({ order: true, group: false, ungroup: true, rename: "g" });
+    expect(on(["g", "n3"])).toMatchObject({ group: true, ungroup: true, rename: undefined });
+    expect(on(["n1", "n2"])).toMatchObject({ group: true, ungroup: false });
+    expect(on(["n1", "n3"]).group).toBe(false);
+  });
+
   it("lists nothing more for nothing", () => {
     expect(names([])).toBe("");
   });

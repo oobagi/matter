@@ -3,13 +3,14 @@ import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type Arrow
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { resolveLayout } from "../../shared/layout.ts";
+import { groupAround, membersOf, withMembers } from "../../shared/groups.ts";
 import { placeNew } from "../../shared/placement.ts";
 import { layoutBodyOf, stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
 import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, slotOf, topmost, withHeld, type Place } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
+import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, isUnit, moveBy, removeItems, reorder, withCarried, type AlignTo, type Clones, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, type LayerDrop } from "./layers.ts";
 import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
@@ -57,15 +58,17 @@ export function select(selection: string[]): void {
   set({ selection });
 }
 
-/** Everything on the board itself. What those things hold goes wherever they go. */
+/** Everything on the board itself, a group as one thing. What those things hold goes wherever they go. */
 export function selectAll(): void {
-  set({ selection: get().items.filter((item) => !isHeld(item)).map((item) => item.id), editing: null });
+  set({ selection: get().items.filter((item) => !isHeld(item) && item.group === undefined).map((item) => item.id), editing: null });
 }
 
-/** Escape, and Shift Enter: from the one thing selected to what holds it. From something on the board itself, to nothing. */
+/** Escape, and Shift Enter: from the one thing selected to what holds it, and from what is in a group to the group. From something on the board itself, to nothing. */
 export function stepOutSelection(): void {
   const { items, selection } = get();
   const out = selection.length === 1 ? stepOut(items, selection[0] as string) : undefined;
+  const around = out === undefined ? groupAround(items, selection) : undefined;
+  if (around !== undefined) return select([around]);
   const above = out === undefined ? undefined : stepOut(items, out);
   select(out === undefined ? [] : [above !== undefined && screenLayout(items, above) === out ? above : out]);
 }
@@ -76,11 +79,11 @@ function screenLayout(items: readonly Item[], screen: string): string | undefine
   return layoutBodyOf(items, screen, takesComponents, resolveLayout(info?.layout, runtime.definitions)?.component);
 }
 
-/** Enter on something that holds others goes in, to the first of them. Says whether it did. */
+/** Enter on something that holds others goes in, to the first of them: of a group, the one in front. Says whether it did. */
 export function stepInSelection(): boolean {
   const { items, selection } = get();
   const only = selection.length === 1 ? (selection[0] as string) : undefined;
-  const first = only === undefined ? undefined : stepIn(items, screenLayout(items, only) ?? only);
+  const first = only === undefined ? undefined : (membersOf(items, only).at(-1)?.id ?? stepIn(items, screenLayout(items, only) ?? only));
   if (first === undefined) return false;
   select([first]);
   return true;
@@ -288,10 +291,10 @@ export function deleteSelection(): void {
   const { selection } = get();
   if (selection.length === 0) return;
   const { items } = get();
-  // What a thing holds goes with it.
-  const gone = withHeld(items, selection);
+  // What a thing holds goes with it, and so does what is in a group.
+  const gone = withHeld(items, withMembers(items, selection));
   const picked = items.filter((item) => selection.includes(item.id));
-  change((list) => removeItems(list, withHeld(list, selection)));
+  change((list) => removeItems(list, withHeld(list, withMembers(list, selection))));
   set({ selection: [], editing: null });
   // A lot went at one press: say what, with the way straight back.
   const only = picked.length === 1 ? picked[0] : undefined;
@@ -319,12 +322,12 @@ function withCopies(list: Item[], { copies, from }: Clones): Item[] {
 /** The copies that are picked once they are on the board: not the ones that only came along inside another. */
 function outermost(copies: readonly Item[]): string[] {
   const made = new Set(copies.map((copy) => copy.id));
-  return copies.filter((copy) => !(copy.type === "component" && copy.parent !== undefined && made.has(copy.parent))).map((copy) => copy.id);
+  return copies.filter((copy) => !(copy.type === "component" && copy.parent !== undefined && made.has(copy.parent)) && !(copy.group !== undefined && made.has(copy.group))).map((copy) => copy.id);
 }
 
 export function duplicateSelection(): void {
   const { items, selection } = get();
-  const clones = cloneWithIds(copyable(items, withHeld(items, selection)), ids(), 24, 24);
+  const clones = cloneWithIds(copyable(items, withHeld(items, withMembers(items, selection))), ids(), 24, 24);
   if (clones.copies.length === 0) return;
   change((list) => withCopies(list, clones));
   set({ selection: outermost(clones.copies) });
@@ -362,16 +365,17 @@ export function nudge(dx: number, dy: number): void {
   // What something else holds has no place to nudge: an arrow key moves it among its neighbors there, along the way they run.
   const held = items.filter((item) => selection.includes(item.id)).every(isHeld);
   if (held) return change((list) => stepHeld(list, selection, dx > 0 || dy > 0, dx !== 0), { merge: "nudge" });
-  change((list) => moveBy(list, list, new Set(selection), dx, dy), { merge: "nudge" });
+  // A group goes with what is in it, and a section or a screen with what lies in it, as in a drag.
+  change((list) => moveBy(list, list, withCarried(list, selection, measure), dx, dy), { merge: "nudge" });
 }
 
 export function align(to: AlignTo): void {
-  if (selectedBoxes().length < 2) return;
+  if (selectedUnits() < 2) return;
   change((list) => alignItems(list, new Set(get().selection), to, measure));
 }
 
 export function distribute(axis: "x" | "y"): void {
-  if (selectedBoxes().length < 3) return;
+  if (selectedUnits() < 3) return;
   change((list) => distributeItems(list, new Set(get().selection), axis, measure));
 }
 
@@ -381,7 +385,8 @@ export function bringTo(where: "front" | "back"): void {
   change((list) => {
     const held = topmost(list, selection).filter((id) => list.some((item) => item.id === id && isHeld(item)));
     const free = new Set(selection.filter((id) => !held.includes(id) && !list.some((item) => item.id === id && isHeld(item))));
-    let next = free.size > 0 ? reorder(list, free, where) : list;
+    // A group goes with what is in it, in the order that had.
+    let next = free.size > 0 ? reorder(list, withMembers(list, free), where) : list;
     // Something held has no front or back: it goes last among its neighbors, or first.
     for (const id of where === "front" ? held : held.toReversed()) {
       const item = next.find((other) => other.id === id);
@@ -397,7 +402,7 @@ export function bringTo(where: "front" | "back"): void {
 /** The selection as clipboard text. */
 export function copyText(): string | undefined {
   const { items, selection } = get();
-  const picked = withHeld(items, selection);
+  const picked = withHeld(items, withMembers(items, selection));
   // Something held is copied with where it was drawn, so that pasted on its own it has a place to go.
   const copied = copyable(items, picked).map((item) => (item.type === "component" && isHeld(item) && !picked.has(item.parent) && hasPlace(item, measure) ? { ...item, x: Math.round(boundsOf(item, measure).x), y: Math.round(boundsOf(item, measure).y) } : item));
   return copied.length > 0 ? JSON.stringify({ [CLIPBOARD_KEY]: copied }) : undefined;
@@ -427,7 +432,10 @@ export function pasteText(text: string, at?: Point, drop = false): void {
   const within = new Set(copied.map((item) => item.id));
   // Something held that was copied without its holder goes back beside the one it was copied from, when that is still here. Anywhere else it lands on the board itself.
   const beside = (item: Item) => item.type === "component" && item.parent !== undefined && !within.has(item.parent) && !at && board.some((other) => other.id === item.id && other.type === "component" && other.parent === item.parent);
-  const loose = copied.map((item): Item => {
+  const loose = copied.map((copy): Item => {
+    // What was copied out of a group goes back into it, unless it is put somewhere by hand.
+    const { group, ...apart } = copy;
+    const item = (group !== undefined && at && !within.has(group) ? apart : copy) as Item;
     if (item.type !== "component" || item.parent === undefined || within.has(item.parent) || beside(item)) return item;
     const { parent: _parent, slot: _slot, ...own } = item;
     return own;
@@ -638,10 +646,10 @@ export function toggleBare(): void {
   set(bare ? { bare: false } : { bare: true, help: false });
 }
 
-/** The selected boxes, in file order. */
-export function selectedBoxes(): BoxItem[] {
+/** How many things are selected as lining up and spacing count them: a group is one, and what something holds is none. */
+export function selectedUnits(): number {
   const { items, selection } = get();
-  return items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id));
+  return items.filter((item) => isUnit(item) && selection.includes(item.id)).length;
 }
 
 export { boundsOf };

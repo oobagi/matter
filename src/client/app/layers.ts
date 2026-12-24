@@ -7,20 +7,22 @@
  * same rule a drag and a theme go by, so moving a layer into or out of one
  * is a move on the board. A component in a page, or in another component,
  * is the exception: the file says what holds it, and what it comes after.
+ * A group is the other: the file says what is in it, so moving a layer into
+ * or out of one moves nothing on the board.
  */
-import { endItem, isBox, type ArrowItem, type BoxItem, type Item, type ShapeKind } from "../../shared/board.ts";
+import { endItem, isBox, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
 import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
 import { contains, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
 import { layoutValues, type Layout } from "../../shared/layout.ts";
 import { NEW_ITEM_GAP, placeNew } from "../../shared/placement.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
-import { boundsOf, holdersOf, isHolder, moveBy, withCarried, type Holder, type Measure } from "./items.ts";
+import { boundsOf, boundsOfAll, holdersOf, isHolder, moveBy, withCarried, type Measure } from "./items.ts";
 
 export interface Layer {
   item: Item;
-  /** How many sections and frames it is inside. */
+  /** How many sections, frames and groups it is inside. */
   depth: number;
-  /** The id of the section or frame that holds it, or null on the board itself. */
+  /** The id of the section, frame or group that holds it, or null on the board itself. */
   parent: string | null;
   /** What it holds. First what floats over it, front first, and then the components put in it, in their own order. */
   children: Layer[];
@@ -125,12 +127,14 @@ export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo
       const name = definition?.name ?? item.component;
       return item.state ? `${name} · ${item.state}` : name;
     }
+    case "group":
+      return "Group";
     case "arrow": {
       // A connector goes by what it joins, so a board with many of them does not list the same word over and over.
       const end = (at: ArrowItem["from"]) => {
         const id = endItem(at);
         const found = id === undefined ? undefined : items.find((other) => other.id === id);
-        return found && found.type !== "arrow" ? layerName(found, definitions) : undefined;
+        return found && isBox(found) ? layerName(found, definitions) : undefined;
       };
       const from = end(item.from);
       const to = end(item.to);
@@ -179,7 +183,7 @@ export function renameLayer(items: readonly Item[], id: string, name: string): I
 
 /** Where a dragged layer is let go. */
 export interface LayerDrop {
-  /** The section or frame it goes into, or null for the board itself. */
+  /** The section, frame or group it goes into, or null for the board itself. */
   parent: string | null;
   /** The layer it goes just above in that list, or null for the bottom of it. */
   before: string | null;
@@ -241,6 +245,8 @@ interface Plan {
   moving: Layer[];
   /** How far each moved layer goes on the board, by id. Left out, it stays where it is. */
   shifts: Map<string, Point>;
+  /** The group each moved layer is in from now on, by id: null for none. Left out, it stays in the one it is in. */
+  groups: Map<string, string | null>;
   /** The place the moved components go among what a page or a component holds, when that is where they were dropped. */
   into?: Place;
   /** Where each moved component that something held is taken out to, before it is moved on the board. */
@@ -252,13 +258,14 @@ function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop,
   const moving = outermost(tree, ids);
   if (moving.length === 0) return undefined;
   const target = drop.parent === null ? undefined : find(tree, drop.parent);
-  if (drop.parent !== null && (!target || !(isHolder(target.item) || target.takes))) return undefined;
+  if (drop.parent !== null && (!target || !(isHolder(target.item) || target.takes || target.item.type === "group"))) return undefined;
   // Nothing goes into itself, or into something it holds.
   if (target && moving.some((node) => node === target || holds(node, target.item.id))) return undefined;
   if (drop.before !== null && moving.some((node) => node.item.id === drop.before)) return undefined;
 
   const movingIds = new Set(moving.map((node) => node.item.id));
   const shifts = new Map<string, Point>();
+  const groups = new Map<string, string | null>();
   const out = new Map<string, Point>();
   // Among what floats over a screen, a thing is let go as one more of those, and not put into the screen's layout.
   const beside = drop.before === null ? undefined : find(tree, drop.before);
@@ -271,30 +278,57 @@ function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop,
     const before = drop.before === null ? undefined : (held.find((node) => node.item.id === drop.before) ?? held[0]);
     const near = before ?? held.at(-1);
     const slot = near?.item.type === "component" ? near.item.slot : undefined;
-    return { moving, shifts, out, into: { parent: target.item.id, ...(slot ? { slot } : {}), ...(before ? { before: before.item.id } : {}) } };
+    return { moving, shifts, groups, out, into: { parent: target.item.id, ...(slot ? { slot } : {}), ...(before ? { before: before.item.id } : {}) } };
   }
   // A component only goes into another by name.
-  if (target && !isHolder(target.item)) return undefined;
-  const rect = (item: BoxItem) => boundsOf(item, measure);
-  const staying = (list: readonly Layer[]) => list.filter((node) => !movingIds.has(node.item.id) && isBox(node.item)).map((node) => rect(node.item as BoxItem));
-  const taken = staying(target ? target.children : tree);
+  if (target && !isHolder(target.item) && target.item.type !== "group") return undefined;
+  const all = layerRows(tree).map((node) => node.item);
+  const rect = (item: Item): Rect | undefined => (isBox(item) ? boundsOf(item, measure) : boundsOfAll([item], measure, all));
+  /** The section or frame a layer is drawn in: the nearest one over it in the list, past any groups. */
+  const placeOf = (node: Layer | undefined): Layer | undefined => {
+    for (let up = node?.parent ?? null; up !== null; ) {
+      const above = find(tree, up);
+      if (!above || isHolder(above.item)) return above;
+      up = above.parent;
+    }
+    return undefined;
+  };
+  /** The nearest group over a layer in the list, or the layer when it is one. */
+  const groupAt = (node: Layer | undefined): string | null => {
+    for (let at = node; at; at = at.parent === null ? undefined : find(tree, at.parent)) if (at.item.type === "group") return at.item.id;
+    return null;
+  };
+  // A group is no place on the board: it is in the section or frame it is drawn in.
+  const place = target === undefined || isHolder(target.item) ? target : placeOf(target);
+  const group = groupAt(target);
+  const room = place ? rect(place.item) : undefined;
+  if (place && !room) return undefined;
+  const staying = (list: readonly Layer[]) => list.filter((node) => !movingIds.has(node.item.id) && node.item.type !== "arrow").flatMap((node) => rect(node.item) ?? []);
+  const taken = staying(place ? place.children : tree);
   for (const node of moving) {
-    // What a screen's layout held and is let go among the loose things of that screen becomes loose where it is drawn.
-    const freed = isHeld(node.item) && isBox(node.item) && target !== undefined && contains(rect(target.item as Holder), rect(node.item));
-    if (node.parent === drop.parent && !isHeld(node.item)) continue;
-    // An arrow is where its ends are, so it changes places only by being moved on the board.
-    if (!isBox(node.item)) return undefined;
+    // A component a page or another component holds is laid out by that, and is never in a group.
+    if (isHeld(node.item) && target?.item.type === "group") return undefined;
     const box = rect(node.item);
+    // What a screen's layout held and is let go among the loose things of that screen becomes loose where it is drawn.
+    const freed = isHeld(node.item) && box !== undefined && room !== undefined && contains(room, box);
+    // Dropped in a group, it is in that group. Dropped in a section or a frame, or on the board, it stays in its own group when that is around there too, and in no group when it was in none.
+    const own = node.item.group ?? null;
+    const now = target?.item.type === "group" || !groupsOver(tree, target, own) ? group : own;
+    if (!isHeld(node.item) && now !== own) groups.set(node.item.id, now);
+    // Into a group, nothing moves on the board: a thing is in a group wherever it is.
+    if (target?.item.type === "group") continue;
+    if (placeOf(node) === place && !isHeld(node.item)) continue;
+    // An arrow is where its ends are, so it changes places only by being moved on the board.
+    if (node.item.type === "arrow" || !box) return undefined;
     if (isHeld(node.item)) out.set(node.item.id, { x: box.x, y: box.y });
     let spot: Point;
     if (freed) {
       spot = { x: box.x, y: box.y };
-    } else if (target) {
-      const room = rect(target.item as Holder);
+    } else if (room) {
       if (box.w > room.w || box.h > room.h) return undefined;
       spot = placeInside({ w: box.w, h: box.h }, room, taken);
     } else {
-      // Out on the board, beside the outermost section or frame it was in.
+      // Out on the board, beside the outermost section, frame or group it was in.
       let outer = node;
       for (let parent = node.parent; parent !== null; ) {
         const up = find(tree, parent);
@@ -302,13 +336,20 @@ function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop,
         outer = up;
         parent = up.parent;
       }
-      const from = isBox(outer.item) ? rect(outer.item) : box;
+      const from = rect(outer.item) ?? box;
       spot = placeNew({ w: box.w, h: box.h }, { x: from.x + from.w + NEW_ITEM_GAP + box.w / 2, y: from.y + box.h / 2 }, taken);
     }
     taken.push({ ...box, ...spot });
     shifts.set(node.item.id, { x: spot.x - box.x, y: spot.y - box.y });
   }
-  return { moving, shifts, out };
+  return { moving, shifts, groups, out };
+}
+
+/** True when `group` is one of the groups over `node` in the list, or `node` itself. With no group, always. */
+function groupsOver(tree: readonly Layer[], node: Layer | undefined, group: string | null): boolean {
+  if (group === null) return true;
+  for (let at = node; at; at = at.parent === null ? undefined : find(tree, at.parent)) if (at.item.id === group) return true;
+  return false;
 }
 
 /** True when the layers `ids` can be let go at `drop`. */
@@ -332,7 +373,7 @@ export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerD
   const tree = layerTree(items, measure, takes);
   const planned = plan(tree, ids, drop, measure);
   if (!planned) return items;
-  const { moving, shifts, out, into } = planned;
+  const { moving, shifts, groups, out, into } = planned;
   if (into) {
     return putInto(
       items,
@@ -345,6 +386,14 @@ export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerD
   for (const [id, by] of shifts) {
     if (by.x === 0 && by.y === 0) continue;
     next = moveBy(next, next, withCarried(next, [id], measure), by.x, by.y);
+  }
+  if (groups.size > 0) {
+    next = next.map((item) => {
+      const group = groups.get(item.id);
+      if (group === undefined || (item.group ?? null) === group) return item;
+      const { group: _group, ...rest } = item;
+      return (group === null ? rest : { ...rest, group }) as Item;
+    });
   }
 
   const movingIds = new Set(moving.map((node) => node.item.id));
@@ -417,8 +466,8 @@ export interface DropTarget {
 export function dropTargetAt(rows: readonly Layer[], index: number, part: number, depth: number): DropTarget | undefined {
   const row = rows[index];
   if (!row) return undefined;
-  const holder = isHolder(row.item) || row.takes;
-  // Into a section or a frame is in front of what it holds. Into something that takes components is after the last of them, where the next one would be put.
+  const holder = isHolder(row.item) || row.takes || row.item.type === "group";
+  // Into a section, a frame or a group is in front of what it holds. Into something that takes components is after the last of them, where the next one would be put.
   if (holder && part >= 0.25 && part <= 0.75) return { drop: { parent: row.item.id, before: row.takes ? null : (row.children[0]?.item.id ?? null) }, row: index, edge: "into", depth: row.depth + 1 };
   if (part < 0.5) return { drop: { parent: row.parent, before: row.item.id }, row: index, edge: "above", depth: row.depth };
   const next = rows[index + 1];
@@ -445,8 +494,8 @@ export function dropTargetAt(rows: readonly Layer[], index: number, part: number
 export function looseTargetAt(rows: readonly Layer[], target: DropTarget): DropTarget {
   const rowOf = (id: string | null) => (id === null ? undefined : rows.find((row) => row.item.id === id));
   let screen = rowOf(target.drop.parent);
-  // Into a section or a frame is a place of its own, shown on its row.
-  if (!screen || (target.edge === "into" && isHolder(screen.item))) return target;
+  // Into a section, a frame or a group is a place of its own, shown on its row.
+  if (!screen || (target.edge === "into" && (isHolder(screen.item) || screen.item.type === "group"))) return target;
   const inside = isHeld(screen.item);
   while (screen && isHeld(screen.item)) screen = rowOf(screen.parent);
   if (!screen || !isHolder(screen.item)) return target;

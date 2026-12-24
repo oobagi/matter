@@ -6,6 +6,7 @@
 import type { Item } from "../../shared/board.ts";
 import { startSize } from "../../shared/definitions.ts";
 import { rectToScreen, toWorld, type Point } from "../../shared/geometry.ts";
+import { groupable } from "../../shared/groups.ts";
 import type { Layout } from "../../shared/layout.ts";
 import { layoutBodyOf } from "../../shared/pick.ts";
 import { shortcutLabel } from "../../shared/platform.ts";
@@ -19,6 +20,7 @@ import { takesComponents } from "./nesting.ts";
 import { selectedPart, selectedPartBox } from "./parts.ts";
 import type { Look } from "./place.ts";
 import { boardSize } from "./sizing.ts";
+import { setLeftTab, setPanel } from "./sidebar.ts";
 import { get, measure, set, toast, type MenuFor } from "./store.ts";
 
 let opened = 0;
@@ -59,6 +61,10 @@ export interface Listed {
   preview: string | undefined;
   /** Bring to front and Send to back. */
   order: boolean;
+  /** Two or more loose things at one level, which can be kept together. */
+  group: boolean;
+  /** A group is selected. */
+  ungroup: boolean;
   wrap: boolean;
   unwrap: boolean;
   /** The one older frame that has no layout yet. */
@@ -73,9 +79,9 @@ export interface Listed {
 
 /**
  * What can be done with the selection, and so what its menu lists. On the
- * board a name is typed on a screen or a section, which draw theirs. On a
- * row in Layers anything can be named, since every row has one. `holds`
- * says what components can be put in.
+ * board a name is typed on a screen or a section, which draw theirs, and a
+ * group is named on its row. On a row in Layers anything can be named, since
+ * every row has one. `holds` says what components can be put in.
  */
 export function listedFor(items: readonly Item[], selection: readonly string[], layout: Layout | undefined, inLayers = false, holds: (item: Item) => boolean = takesComponents): Listed {
   const picked = items.filter((item) => selection.includes(item.id));
@@ -88,11 +94,13 @@ export function listedFor(items: readonly Item[], selection: readonly string[], 
     preview: only?.type === "frame" ? only.id : undefined,
     // What a row or a column holds has no front or back: it has a place among its neighbors.
     order: picked.length > 0 && picked.every((item) => !isHeld(item)),
+    group: groupable(items, selection) !== undefined,
+    ungroup: picked.some((item) => item.type === "group"),
     wrap: layout !== undefined && together,
     unwrap: layout !== undefined && picked.some((item) => isContainer(item, layout) && items.some((other) => other.type === "component" && other.parent === item.id)),
     addLayout,
     code: only?.type === "frame" && only.page === true ? only.id : undefined,
-    rename: only && (inLayers || only.type === "frame" || only.type === "section") ? only.id : undefined,
+    rename: only && (inLayers || only.type === "frame" || only.type === "section" || only.type === "group") ? only.id : undefined,
     details: only?.type === "component",
   };
 }
@@ -126,9 +134,14 @@ export async function pasteFromMenu(at?: Point): Promise<void> {
   pasteText(text, at, at !== undefined);
 }
 
-/** Type a new name for the one thing selected: on the board where it draws its name, or on its row in Layers. */
+/** Type a new name for the one thing selected: on the board where it draws its name, or on its row in Layers. A group draws no name, so its row is brought into sight to type it on. */
 export function renameSelected(id: string, inLayers: boolean): void {
-  if (inLayers) set({ naming: id });
+  const group = get().items.some((item) => item.id === id && item.type === "group");
+  if (group && !inLayers) {
+    setPanel("left", true);
+    setLeftTab("layers");
+  }
+  if (inLayers || group) set({ naming: id });
   else startEditing(id);
 }
 

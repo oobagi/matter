@@ -1,5 +1,5 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Info, PanelRight, Ungroup } from "lucide-react";
-import { isBox, linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type Item, type SectionItem } from "../../shared/board.ts";
+import { isBox, linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type GroupItem, type Item, type SectionItem } from "../../shared/board.ts";
 import type { Part } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
@@ -11,8 +11,10 @@ import { childrenOf, isHeld, rootOf, slotOf, type HeldItem } from "../../shared/
 import { SIZED_SIDES } from "../../shared/size.ts";
 import { words } from "../../shared/words.ts";
 import { useMemo, type ReactNode } from "react";
-import { align, chooseImage, distribute, patchItems, togglePanel } from "../app/actions.ts";
+import { align, chooseImage, distribute, patchItems, renameItem, togglePanel } from "../app/actions.ts";
+import { change as changeBoard } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
+import { canGroup, groupSelection, ungroupSelection } from "../app/groups.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { addLayout, containerValues, isContainer, layerTitle, layoutFor, setControl, setLayout, sizingOf, unwrapSelection } from "../app/layout.ts";
 import { slotsFor, takesComponents } from "../app/nesting.ts";
@@ -20,12 +22,13 @@ import { openPartDetails, partName, partWhere, selectedPart, shapeOf } from "../
 import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { sizesOf } from "../app/size.ts";
 import { boardSize } from "../app/sizing.ts";
-import { boundsOf } from "../app/items.ts";
+import { boundsOf, boundsOfAll, isUnit, moveBy, withCarried } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
+import { GroupGlyph } from "../ui/glyphs.tsx";
 import { SizeRows } from "./SizeRows.tsx";
 import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, Panel, PanelSection, Property, Scroll, SegmentedControl, Select, Switch, TextField, usePresence } from "../ui/index.ts";
 
-const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", shape: "Shape", image: "Image", section: "Section", frame: "Screen", component: "Component", arrow: "Connector" };
+const TYPE_NAMES: Readonly<Record<Item["type"], string>> = { note: "Note", text: "Text", shape: "Shape", image: "Image", section: "Section", frame: "Screen", component: "Component", arrow: "Connector", group: "Group" };
 /** The value the state picker uses for a component that follows its controls. */
 const LIVE = "\u0000live";
 /** The value the theme picker uses for a section or frame that follows the board. */
@@ -81,6 +84,36 @@ function Position({ item }: { item: BoxItem }) {
         <NumberField label="Y" lead="Y" value={item.y} onChange={setNumber(item.id, "y")} />
       </Property>
     </PanelSection>
+  );
+}
+
+/** A group: what it is called, and where its top left corner is. It has no size or look of its own, and moving it moves everything in it. */
+function GroupProperties({ item }: { item: GroupItem }) {
+  const items = useStore((state) => state.items);
+  useStore((state) => state.measured);
+  const box = boundsOfAll([item], measure, items);
+  const moveTo = (axis: "x" | "y") => (value: number | undefined) => {
+    if (value === undefined || !box) return;
+    const by = Math.round(value) - Math.round(box[axis]);
+    if (by !== 0) changeBoard((list) => moveBy(list, list, withCarried(list, [item.id], measure), axis === "x" ? by : 0, axis === "y" ? by : 0));
+  };
+  return (
+    <>
+      <PanelSection>
+        <Property label="Name">
+          {/* With no name of its own it goes by what it is, and an empty field hands the name back. */}
+          <TextField label="Name" value={item.name ?? TYPE_NAMES.group} onChange={(name) => renameItem(item.id, name)} />
+        </Property>
+      </PanelSection>
+      {box && (
+        <PanelSection>
+          <Property label="Position">
+            <NumberField label="X" lead="X" value={Math.round(box.x)} onChange={moveTo("x")} />
+            <NumberField label="Y" lead="Y" value={Math.round(box.y)} onChange={moveTo("y")} />
+          </Property>
+        </PanelSection>
+      )}
+    </>
   );
 }
 
@@ -441,8 +474,10 @@ function PartProperties({ item, path, part }: { item: string; path: readonly num
 /** Lining several items up with each other, and spacing three or more evenly. */
 function Arrange({ count }: { count: number }) {
   const folded = useStore((state) => state.folded);
+  // Things that can be kept together have the way to do it here, where they are lined up.
+  const groups = useStore((state) => canGroup(state));
   return (
-    <PanelSection title="Arrange" fold={foldOf(folded, "arrange")}>
+    <PanelSection title="Arrange" fold={foldOf(folded, "arrange")} actions={groups ? <IconButton icon={GroupGlyph} label="Group" shortcut="mod+g" onClick={groupSelection} /> : undefined}>
       <Property label="Align">
         <IconButton icon={AlignStartVertical} label="Align left" shortcut="alt+a" onClick={() => align("left")} />
         <IconButton icon={AlignCenterVertical} label="Align centers" shortcut="alt+h" onClick={() => align("center")} />
@@ -471,7 +506,7 @@ export function RightPanel() {
   const part = useStore((state) => state.part);
   // A part is read from what the project drew, so it is read again when that changes.
   useStore((state) => state.drawn);
-  const picked = useMemo(() => items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id)), [items, selection]);
+  const picked = useMemo(() => items.filter((item): item is BoxItem | GroupItem => (isBox(item) || item.type === "group") && selection.includes(item.id)), [items, selection]);
   // What was last selected is kept for a moment after it is let go, so the panel is seen going.
   const shown = usePresence(picked.length > 0 ? picked : null);
 
@@ -480,7 +515,7 @@ export function RightPanel() {
 
   const only = chosen.length === 1 ? chosen[0] : undefined;
   // What something else holds is laid out by that: it has no place or size of its own to set, and nothing to line up.
-  const free = chosen.filter((item) => !isHeld(item));
+  const free = chosen.filter(isUnit);
   const definition = only?.type === "component" ? definitions.find((candidate) => candidate.id === only.component) : undefined;
   // With a part of the component selected, the panel is the part's: its name, and what there is to read about it.
   const looking = only ? selectedPart({ selection, part }) : undefined;
@@ -500,6 +535,7 @@ export function RightPanel() {
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}
           {definition && !looked && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
+          {only?.type === "group" && <IconButton icon={Ungroup} label="Ungroup" shortcut="mod+shift+g" tooltipSide="bottom" onClick={ungroupSelection} />}
           <IconButton icon={PanelRight} label={open ? "Hide properties" : "Show properties"} tooltipSide="bottom" onClick={() => togglePanel("right")} />
         </>
       }
@@ -508,9 +544,11 @@ export function RightPanel() {
         {only && looking && looked ? (
           <PartProperties item={only.id} path={looking.path} part={looked} />
         ) : only ? (
-          <>
+          only.type === "group" ? (
+            <GroupProperties item={only} />
+          ) : (
             <ItemProperties item={only} />
-          </>
+          )
         ) : (
           free.length > 1 && <Arrange count={free.length} />
         )}

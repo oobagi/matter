@@ -20,6 +20,8 @@ interface Placed {
   id: string;
   /** What the Layers list calls it. Left out, it goes by what it is: its words, its component, its file. */
   name?: string;
+  /** The id of the group it is in. Something a page or a component holds is in none. */
+  group?: string;
   x: number;
   y: number;
 }
@@ -152,6 +154,8 @@ export interface ArrowItem {
   id: string;
   /** What the Layers list calls it. */
   name?: string;
+  /** The id of the group it is in. */
+  group?: string;
   type: "arrow";
   from: ArrowEnd;
   to: ArrowEnd;
@@ -172,8 +176,22 @@ export interface ArrowItem {
   labelAt?: number;
 }
 
+/**
+ * Things kept together, to be picked, moved, copied and deleted as one. It
+ * has no place and no size: it is where its members are, and each of those
+ * says it is in the group with `group`. Only loose things are grouped.
+ */
+export interface GroupItem {
+  id: string;
+  /** What the Layers list calls it. Left out, "Group". */
+  name?: string;
+  type: "group";
+  /** The id of the group this one is in. */
+  group?: string;
+}
+
 export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem | ShapeItem;
-export type Item = BoxItem | ArrowItem;
+export type Item = BoxItem | ArrowItem | GroupItem;
 export type ItemType = Item["type"];
 
 export interface Board {
@@ -198,7 +216,7 @@ export const DEFAULTS = {
 const OLD_NOTE = 220;
 
 export function isBox(item: Item): item is BoxItem {
-  return item.type !== "arrow";
+  return item.type !== "arrow" && item.type !== "group";
 }
 
 /** The id of what holds an item, when something does. */
@@ -392,6 +410,8 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       if (!from || !to) return "an arrow needs `from` and `to`, each the id of an item or a point with `x` and `y`";
       return { id, type: "arrow", from, to, ...arrowLook(raw) };
     }
+    case "group":
+      return { id, type: "group" };
     default:
       return `unknown type ${JSON.stringify(raw.type)}`;
   }
@@ -442,7 +462,8 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     taken.add(id);
     // A section or a frame goes by its title.
     const name = item.type === "section" || item.type === "frame" ? undefined : str(record.name)?.trim();
-    items.push(name ? { ...item, name } : item);
+    const group = str(record.group)?.trim();
+    items.push({ ...item, ...(name ? { name } : {}), ...(group ? { group } : {}) });
   });
 
   const freed = freeStrays(items, problems);
@@ -461,11 +482,74 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     return rest;
   });
 
+  // A group is two or more loose things, and what is in one says the id of a group that is on the board.
+  const grouped = tidyGroups(linked);
+  if (grouped !== linked) {
+    const left = new Set(grouped.map((item) => item.id));
+    const groups = new Set(linked.filter((item) => item.type === "group").map((item) => item.id));
+    for (const item of linked) {
+      if (!left.has(item.id)) problems.push(`Group "${item.id}" was skipped: a group needs two or more things in it.`);
+      else if (item.group !== undefined && !groups.has(item.group)) problems.push(`"${item.id}" was taken out of "${item.group}", which is not a group on this board.`);
+      else if (item.group !== undefined && parentOf(item) !== undefined) problems.push(`"${item.id}" was taken out of "${item.group}": "${parentOf(item)}" holds it, and only loose things are grouped.`);
+    }
+  }
+
   const name = str(file.name)?.trim() || fallbackName;
   const theme = str(file.theme)?.trim();
   // A board from before the order of the file was the order of the paint is put in the order it was painted in.
   const version = typeof file.version === "number" ? file.version : 1;
-  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: version < 2 ? inPaintedOrder(linked) : linked }, problems };
+  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: version < 2 ? inPaintedOrder(grouped) : grouped }, problems };
+}
+
+/**
+ * The same items with their groups put right, which every change to a board
+ * ends with. What is in a group says the id of a group that is on the
+ * board, is loose, and is never in itself. A group left with one thing in
+ * it, or none, is taken away, and the one thing takes its place in whatever
+ * group that one was in. Hands back the list it was given when nothing
+ * needed putting right.
+ */
+export function tidyGroups(items: Item[]): Item[] {
+  if (!items.some((item) => item.type === "group" || item.group !== undefined)) return items;
+  const groups = new Set(items.filter((item) => item.type === "group").map((item) => item.id));
+  // The group each thing is in, once what cannot be is left out.
+  const up = new Map<string, string | undefined>();
+  for (const item of items) up.set(item.id, item.group !== undefined && groups.has(item.group) && item.group !== item.id && parentOf(item) === undefined ? item.group : undefined);
+  for (const id of groups) {
+    const seen = new Set([id]);
+    for (let at = up.get(id); at !== undefined; at = up.get(at)) {
+      if (seen.has(at)) {
+        up.set(id, undefined);
+        break;
+      }
+      seen.add(at);
+    }
+  }
+  const gone = new Set<string>();
+  for (;;) {
+    const count = new Map<string, number>();
+    for (const [id, to] of up) if (to !== undefined && !gone.has(id)) count.set(to, (count.get(to) ?? 0) + 1);
+    const small = [...groups].filter((id) => !gone.has(id) && (count.get(id) ?? 0) < 2);
+    if (small.length === 0) break;
+    for (const id of small) {
+      gone.add(id);
+      const outer = up.get(id);
+      for (const [member, to] of up) if (to === id) up.set(member, outer);
+    }
+  }
+  let changed = false;
+  const next = items.flatMap((item): Item[] => {
+    if (gone.has(item.id)) {
+      changed = true;
+      return [];
+    }
+    const to = up.get(item.id);
+    if (to === item.group) return [item];
+    changed = true;
+    const { group: _group, ...rest } = item;
+    return [(to === undefined ? rest : { ...rest, group: to }) as Item];
+  });
+  return changed ? next : items;
 }
 
 /**
@@ -528,10 +612,10 @@ export function sameEnd(a: ArrowEnd, b: ArrowEnd): boolean {
 
 function isPlace(items: Item[], end: ArrowEnd): boolean {
   const id = endItem(end);
-  return id === undefined || items.some((item) => item.id === id && item.type !== "arrow");
+  return id === undefined || items.some((item) => item.id === id && isBox(item));
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

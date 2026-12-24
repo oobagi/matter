@@ -63,7 +63,7 @@ Matter writes one item per line with the keys in a fixed order, so changes show 
 
 Every item has an `id` and a `type`. The id must be unique on its board and should stay the same for the life of the item, because connectors point at ids. Any string works; Matter makes ids like `note-k3f9x2`.
 
-Every item but a connector, or a component [held by another](#pages-and-components-inside-others), has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
+Every item but a connector, a [group](#groups), or a component [held by another](#pages-and-components-inside-others), has `x` and `y`: its top left corner on the board, in pixels at 100% zoom. `x` grows to the right and `y` grows downward. Positions are always measured from the board's own origin, never from a section or a frame.
 
 | `type` | Fields | Notes |
 |---|---|---|
@@ -75,6 +75,7 @@ Every item but a connector, or a component [held by another](#pages-and-componen
 | `frame` | `x`, `y`, `w`, `h`, `title`, and `theme`, `page` | A screen. Default 1440 x 900. With `"page": true` it is a page. See below. |
 | `component` | `x`, `y`, `component`, and `state`, `values`, `link`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
 | `arrow` | `from`, `to`, and `line`, `bend`, `fromHead`, `toHead`, `color`, `thickness`, `dashed`, `label`, `labelAt` | A connector. Each end is attached to an item or left at a point `{ "x", "y" }` on the board. See below. |
+| `group` | none of its own | Things kept together. Each thing in it names it with `group`. See [Groups](#groups). |
 
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
 
@@ -175,11 +176,33 @@ The Layers list in the app reads the same rule: an item is listed under the inne
 
 A component with a `parent` is the one exception. It is in what its `parent` names, whatever its rectangle, and goes wherever that goes.
 
+## Groups
+
+A group keeps things together, to be picked, moved, copied and deleted as one.
+
+```json
+{ "id": "steps", "type": "group", "name": "Address steps" },
+{ "id": "ask", "type": "note", "group": "steps", "x": 0, "y": 0, "w": 220, "h": 220, "color": "yellow", "text": "Ask for the address" },
+{ "id": "found", "type": "shape", "shape": "diamond", "group": "steps", "x": 300, "y": 54, "w": 176, "h": 112, "text": "Found?" },
+{ "id": "then", "type": "arrow", "group": "steps", "from": "ask", "to": "found" }
+```
+
+| | |
+|---|---|
+| An item of type `group` | A line of its own, with an `id` and, if it was given one, a `name`. It has no position and no size: it is where the things in it are. |
+| `group` on an item | The id of the group the item is in. Anything on the board itself can be in one: a note, a text, a shape, a picture, a connector, a section, a frame, a loose component, or another group. |
+
+A group has two or more things in it. A component with a `parent` is never in one: what holds it lays it out. What a grouped section or frame holds goes along with it, as it always does, and is not in the group itself. A connector is in a group only when it says so, and its ends stay attached either way.
+
+In the Layers list a group is one row with its things under it. It is listed under a section or a frame when everything in it lies inside that.
+
 ## Paint order
 
 The order of `items` is the order they are painted in: a later item covers an earlier one. That goes for every kind of item, so a section can be in front of a note and a connector behind one.
 
 One thing comes before the order of the file: what a section or a frame holds is always painted over it, right after it, whichever of the two comes first in the file. So nothing you put in a section is ever hidden under it, and the order of the file only decides between things that are in the same place: both on the board itself, or both in the same section or frame.
+
+A group is painted as one thing, at the place of its own line among the items around it. The things in it are painted there in the order of their lines, wherever in the file those are.
 
 The Layers list shows the same order from the front to the back. Dragging a row there moves the item in the file.
 
@@ -189,7 +212,7 @@ What a page or a component holds is drawn inside it, in layout order, and the La
 
 ## Matter is forgiving
 
-When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. A connector attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A setting it does not know, such as a color that is not one of the six, counts as left out. A component whose `parent` cannot hold it is put on the board on its own. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. A connector attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A setting it does not know, such as a color that is not one of the six, counts as left out. A component whose `parent` cannot hold it is put on the board on its own. A `group` that names no group on the board is dropped, and a group left with fewer than two things is taken away and the one thing stays. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
 
 ## Live changes
 

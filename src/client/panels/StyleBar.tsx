@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ALargeSmall, TextAlignCenter, TextAlignEnd, TextAlignStart, Type } from "lucide-react";
 import { DEFAULTS, HEADS, isBox, type Align, type ArrowItem, type Head, type Item, type Line, type NoteColor, type NoteItem, type SectionItem, type ShapeItem, type TextItem, type TextSize, type Thickness } from "../../shared/board.ts";
 import { rectToScreen } from "../../shared/geometry.ts";
+import { withMembers } from "../../shared/groups.ts";
 import { patchItems, startEditing } from "../app/actions.ts";
 import { freeArea } from "../app/board.ts";
 import { ATTACHES, boundsOfAll } from "../app/items.ts";
@@ -242,7 +243,9 @@ export function StyleBar() {
   const selection = useStore((state) => state.selection);
   const hidden = useStore((state) => state.tool !== "select" || state.dragging || state.overlay.panning || state.overlay.marquee !== null || state.placing !== null || state.offer !== null || state.wording !== null);
   if (hidden || selection.length === 0) return null;
-  const chosen = items.filter((item) => selection.includes(item.id));
+  // A group has no look of its own: the bar is for what is in it, when that is all one kind.
+  const picked = withMembers(items, selection);
+  const chosen = items.filter((item) => item.type !== "group" && picked.has(item.id));
   const kind = kindOf(chosen);
   if (!kind) return null;
   // A new selection is a new bar: whatever row was open on the last one is gone.

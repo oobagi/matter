@@ -15,9 +15,10 @@ import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, s
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
 import { ListRow, TextField, type IconType } from "../ui/index.ts";
+import { GroupGlyph } from "../ui/glyphs.tsx";
 import { LINE_ICONS, SHAPE_ICONS } from "./kinds.ts";
 
-const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component };
+const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component, group: GroupGlyph };
 
 /** A shape and a connector show which kind they are, and a container which way it lays out: two things one under the other, or side by side. */
 function iconOf(item: Item, layout: Layout | undefined): IconType {
@@ -227,8 +228,8 @@ export function Layers() {
           grab
           depth={depth}
           icon={iconOf(item, layout)}
-          // A row or a column says what is in it, each kind once. One that was given a name goes by that alone.
-          note={isContainer(item, layout) ? (item.name ? undefined : [...new Set(layer.children.filter((child) => isHeld(child.item)).map((child) => layerName(child.item, definitions, items, layout)))].join(", ") || undefined) : layerWords(item, definitions)}
+          // A row or a column says what is in it, each kind once, and so does a group, which leaves out its connectors. One that was given a name goes by that alone.
+          note={isContainer(item, layout) || item.type === "group" ? (item.name ? undefined : [...new Set(layer.children.filter((child) => (item.type === "group" ? child.item.type !== "arrow" : isHeld(child.item))).map((child) => layerName(child.item, definitions, items, layout)))].join(", ") || undefined) : layerWords(item, definitions)}
           // With one of its parts selected, the part's row is the one that is marked.
           selected={selection.includes(item.id) && looking?.item !== item.id}
           {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : ownParts ? { fold: { open: partsOpen[partsKey(item.id)] !== undefined, onToggle: () => toggleParts(partsKey(item.id)) } } : {})}

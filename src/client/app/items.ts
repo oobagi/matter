@@ -3,6 +3,7 @@ import { headTrim } from "../../shared/arrow-look.ts";
 import { DEFAULTS, endItem, endPoint, endSide, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
 import { route, type Place, type Route } from "../../shared/connector.ts";
 import { contains, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
+import { groupItems, insideGroup, withMembers } from "../../shared/groups.ts";
 import { deepOrder, isHeld } from "../../shared/tree.ts";
 
 /**
@@ -101,16 +102,24 @@ export function boundsOfLine(line: Route): Rect {
   return { x: left, y: top, w: Math.max(...points.map((point) => point.x)) - left, h: Math.max(...points.map((point) => point.y)) - top };
 }
 
-/** The box around `items`. An arrow counts by the line it draws among `all` the items on the board. */
+/** The box around `items`. An arrow counts by the line it draws among `all` the items on the board, and a group by what is in it there. */
 export function boundsOfAll(items: readonly Item[], measure: Measure, all: readonly Item[] = items): Rect | undefined {
   const find = boxFinder(all);
-  return union(
-    items.flatMap((item) => {
-      if (isBox(item)) return hasPlace(item, measure) ? [boundsOf(item, measure)] : [];
-      const line = arrowRoute(item, find, measure);
-      return line ? [boundsOfLine(line)] : [];
-    }),
-  );
+  const rects = (item: Item): Rect[] => {
+    if (isBox(item)) return hasPlace(item, measure) ? [boundsOf(item, measure)] : [];
+    if (item.type === "group") {
+      const inside = insideGroup(all, item.id);
+      return all.filter((other) => other.type !== "group" && inside.has(other.id)).flatMap(rects);
+    }
+    const line = arrowRoute(item, find, measure);
+    return line ? [boundsOfLine(line)] : [];
+  };
+  return union(items.flatMap(rects));
+}
+
+/** True for what is lined up, spaced and counted as one thing: a box on the board itself, or a group. */
+export function isUnit(item: Item): boolean {
+  return item.type === "group" || (isBox(item) && !isHeld(item));
 }
 
 /** A section or a frame: a place on the board that holds whatever lies wholly inside it. */
@@ -136,37 +145,87 @@ export function forgetHolders(): void {
 /**
  * What each loose thing on the board is in: the smallest section or frame
  * that wholly holds it, or null for the board itself. A connector counts by
- * the line it draws. What something holds by name is not among these.
+ * the line it draws, and a group by the box around what is in it. What
+ * something holds by name is not among these.
+ *
+ * What is in a group stays in it. It is in a section or a frame only when
+ * that one is in the group too, and otherwise in the group itself. So a
+ * group is one thing in the place it is in, and what a grouped section
+ * holds is still painted over the section.
  */
 export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap<string, string | null> {
   const kept = knownFor(items, measure);
   if (kept.holders) return kept.holders;
   const at = new Map(items.map((item, index) => [item.id, index]));
   const place = (item: Item) => at.get(item.id) ?? 0;
+  const byId = new Map(items.map((item) => [item.id, item]));
   const holders = items
     .filter(isHolder)
     .map((item) => ({ item, rect: boundsOf(item, measure) }))
     // Smallest first, so the first one found to hold a thing is the innermost. Of two the same size, the one in front.
     .toSorted((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h || place(b.item) - place(a.item));
   const find = boxFinder(items);
-  const out = new Map<string, string | null>();
+  const members = new Map<string, Item[]>();
   for (const item of items) {
-    if (isHeld(item)) continue;
-    const line = isBox(item) ? undefined : arrowRoute(item, find, measure);
-    const rect = isBox(item) ? boundsOf(item, measure) : line && boundsOfLine(line);
-    let parent: string | null = null;
+    if (item.group === undefined || isHeld(item)) continue;
+    const list = members.get(item.group);
+    if (list) list.push(item);
+    else members.set(item.group, [item]);
+  }
+  const rects = new Map<string, Rect | undefined>();
+  const rectOf = (item: Item): Rect | undefined => {
+    if (rects.has(item.id)) return rects.get(item.id);
+    // Set first, so a group that a broken file puts inside itself ends there.
+    rects.set(item.id, undefined);
+    let rect: Rect | undefined;
+    if (isBox(item)) rect = boundsOf(item, measure);
+    else if (item.type === "group") rect = union((members.get(item.id) ?? []).flatMap((member) => rectOf(member) ?? []));
+    else {
+      const line = arrowRoute(item, find, measure);
+      rect = line && boundsOfLine(line);
+    }
+    rects.set(item.id, rect);
+    return rect;
+  };
+  /** The group a thing says it is in, when that is a group on the board. */
+  const groupOf = (item: Item): string | undefined => (item.group !== undefined && byId.get(item.group)?.type === "group" ? item.group : undefined);
+  const out = new Map<string, string | null>();
+  /** The groups a section or a frame is inside: the ones it is in itself, and the ones whatever holds it is inside. */
+  const around = new Map<string, ReadonlySet<string>>();
+  const aroundOf = (holder: Holder): ReadonlySet<string> => {
+    const found = around.get(holder.id);
+    if (found) return found;
+    const all = new Set<string>();
+    around.set(holder.id, all);
+    for (let group = groupOf(holder); group !== undefined && !all.has(group); group = groupOf(byId.get(group) as Item)) all.add(group);
+    const up = byId.get(parentFor(holder) ?? "");
+    if (up && isHolder(up)) for (const group of aroundOf(up)) all.add(group);
+    return all;
+  };
+  const parentFor = (item: Item): string | null => {
+    const found = out.get(item.id);
+    if (found !== undefined) return found;
+    const own = groupOf(item);
+    let parent: string | null = own ?? null;
+    const rect = rectOf(item);
     if (rect) {
       const area = rect.w * rect.h;
       for (const holder of holders) {
         if (holder.item.id === item.id || !contains(holder.rect, rect)) continue;
         // Two holders of one size and place: the one behind holds the other, never both ways.
         if (isHolder(item) && holder.rect.w * holder.rect.h === area && place(holder.item) > place(item)) continue;
+        const groups = own !== undefined || item.type === "group" ? aroundOf(holder.item) : undefined;
+        // A group is never in something that is in the group.
+        if (item.type === "group" && groups?.has(item.id)) continue;
+        if (own !== undefined && !groups?.has(own)) continue;
         parent = holder.item.id;
         break;
       }
     }
     out.set(item.id, parent);
-  }
+    return parent;
+  };
+  for (const item of items) if (!isHeld(item)) parentFor(item);
   kept.holders = out;
   return out;
 }
@@ -194,13 +253,43 @@ export function paintOrder(items: readonly Item[], measure: Measure): readonly I
   const out: Item[] = [];
   const paint = (parent: string | null) => {
     for (const item of within.get(parent) ?? []) {
-      out.push(item);
-      if (isHolder(item)) paint(item.id);
+      // A group paints nothing itself: what is in it is painted at the group's place.
+      if (item.type !== "group") out.push(item);
+      if (isHolder(item) || item.type === "group") paint(item.id);
     }
   };
   paint(null);
   kept.order = out;
   return out;
+}
+
+/**
+ * `ids` in a new group with the id `id`, painted where the one of them
+ * furthest forward was: the group's line goes right after whatever is beside
+ * it now and was painted before that one. So a thing on a section is still
+ * over the section once it is grouped with something beside the section.
+ * Hands back the list it was given when they cannot be grouped.
+ */
+export function groupInPlace(items: Item[], ids: readonly string[], id: string, measure: Measure): Item[] {
+  const made = groupItems(items, ids, id);
+  if (made === items) return items;
+  const painted = new Map(paintOrder(items, measure).map((item, index) => [item.id, index]));
+  const frontOf = (members: Iterable<string>) => Math.max(-1, ...[...members].map((member) => painted.get(member) ?? -1));
+  const inside = insideGroup(made, id);
+  const front = frontOf(inside);
+  const holders = holdersOf(made, measure);
+  const level = holders.get(id) ?? null;
+  const beside = made.filter((item) => item.id !== id && !isHeld(item) && !inside.has(item.id) && (holders.get(item.id) ?? null) === level);
+  const behind = beside.findLast((item) => (item.type === "group" ? frontOf(insideGroup(made, item.id)) : (painted.get(item.id) ?? -1)) < front);
+  const ahead = beside[behind ? beside.indexOf(behind) + 1 : 0];
+  const at = (item: Item | undefined) => (item ? made.indexOf(item) : -1);
+  const line = made.findIndex((item) => item.id === id);
+  // Already there: after the one behind it, and before the next one beside it.
+  if (line > at(behind) && (!ahead || line < at(ahead))) return made;
+  const moving = made.filter((item) => item.id === id || inside.has(item.id));
+  const rest = made.filter((item) => item.id !== id && !inside.has(item.id));
+  const to = behind ? rest.indexOf(behind) + 1 : 0;
+  return [...rest.slice(0, to), ...moving, ...rest.slice(to)];
 }
 
 /** The kinds of item a tool puts down with a click. */
@@ -231,13 +320,14 @@ export function itemAt(items: readonly Item[], measure: Measure, point: { x: num
 }
 
 /**
- * Everything that moves when `ids` are dragged: the items themselves, plus
- * whatever sits wholly inside a section or frame among them. An arrow goes
- * along when each of its ends does: an end left at a point inside one of
- * those sections or frames, or an end attached to something that is moving.
+ * Everything that moves when `ids` are dragged: the items themselves, what
+ * is in a group among them, plus whatever sits wholly inside a section or
+ * frame among those. An arrow goes along when each of its ends does: an end
+ * left at a point inside one of those sections or frames, or an end
+ * attached to something that is moving.
  */
 export function withCarried(items: readonly Item[], ids: readonly string[], measure: Measure): Set<string> {
-  const moving = new Set(ids);
+  const moving = withMembers(items, ids);
   const holders = items.filter((item): item is BoxItem => moving.has(item.id) && (item.type === "section" || item.type === "frame")).map((holder) => boundsOf(holder, measure));
   for (const outer of holders) {
     for (const item of items) {
@@ -331,9 +421,15 @@ function sized(item: BoxItem, box: Rect, handle: Handle): BoxItem {
   }
 }
 
-/** The box a resize of `ids` starts from, and the limits it keeps to. One item has its own; a group keeps its shape. */
+/** The boxes a resize of `ids` sizes: those among them, and the ones in a group among them. */
+function resized(origin: readonly Item[], ids: readonly string[]): BoxItem[] {
+  const all = withMembers(origin, ids);
+  return origin.filter((item): item is BoxItem => isBox(item) && all.has(item.id));
+}
+
+/** The box a resize of `ids` starts from, and the limits it keeps to. One item has its own; several, or a group, keep their shape. */
 export function resizeStart(origin: readonly Item[], ids: readonly string[], measure: Measure): { from: Rect; options: ResizeOptions } | undefined {
-  const start = origin.filter((item): item is BoxItem => isBox(item) && ids.includes(item.id));
+  const start = resized(origin, ids);
   const only = start.length === 1 ? start[0] : undefined;
   if (only) {
     const min = MIN_SIZE[only.type];
@@ -345,7 +441,7 @@ export function resizeStart(origin: readonly Item[], ids: readonly string[], mea
 
 /** Drag one grip of the selection by (dx, dy), measured from where the drag began. */
 export function resizeItems(items: readonly Item[], origin: readonly Item[], ids: readonly string[], handle: Handle, dx: number, dy: number, measure: Measure): Item[] {
-  const start = origin.filter((item): item is BoxItem => isBox(item) && ids.includes(item.id));
+  const start = resized(origin, ids);
   const begin = resizeStart(origin, ids, measure);
   if (!begin) return [...items];
   const { from, options } = begin;
@@ -406,9 +502,12 @@ export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>
   }
   const copies: Item[] = [];
   const from = new Map<string, string>();
+  // A copy is in the copy of the group it was in, or in the same group when that was not copied.
+  const regroup = (item: Item) => (item.group === undefined ? {} : { group: ids.get(item.group) ?? item.group });
   for (const item of source) {
     const id = ids.get(item.id) as string;
-    if (item.type === "arrow") {
+    if (item.type === "group") copies.push({ ...item, id, ...regroup(item) });
+    else if (item.type === "arrow") {
       const end = (was: ArrowEnd): ArrowEnd | undefined => {
         const at = endPoint(was);
         if (at) return { x: Math.round(at.x + dx), y: Math.round(at.y + dy) };
@@ -419,12 +518,12 @@ export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>
       const start = end(item.from);
       const to = end(item.to);
       if (!start || !to) continue;
-      copies.push({ ...item, id, from: start, to, ...(item.bend ? { bend: shiftedBend(item.bend, dx, dy) } : {}) } satisfies ArrowItem);
+      copies.push({ ...item, id, from: start, to, ...(item.bend ? { bend: shiftedBend(item.bend, dx, dy) } : {}), ...regroup(item) } satisfies ArrowItem);
     } else if (item.type === "component") {
       const link = item.link === undefined ? {} : { link: ids.get(item.link) ?? item.link };
       if (item.parent !== undefined) copies.push({ ...item, ...link, id, parent: ids.get(item.parent) ?? item.parent });
-      else copies.push({ ...item, ...link, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
-    } else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy) });
+      else copies.push({ ...item, ...link, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy), ...regroup(item) });
+    } else copies.push({ ...item, id, x: Math.round(item.x + dx), y: Math.round(item.y + dy), ...regroup(item) });
     from.set(id, item.id);
   }
   return { copies, from };
@@ -459,14 +558,22 @@ function moveEach(items: readonly Item[], moves: ReadonlyMap<string, Point>, mea
   });
 }
 
-/** Line the chosen boxes up along one edge or the middle of the box around them all. */
+/** The chosen things that are lined up and spaced, each with its box. A group is one of them, with the box around what is in it. */
+function unitsOf(items: readonly Item[], ids: ReadonlySet<string>, measure: Measure): { id: string; box: Rect }[] {
+  return items.flatMap((item) => {
+    const box = ids.has(item.id) && isUnit(item) ? boundsOfAll([item], measure, items) : undefined;
+    return box ? [{ id: item.id, box }] : [];
+  });
+}
+
+/** Line the chosen things up along one edge or the middle of the box around them all. */
 export function alignItems(items: readonly Item[], ids: ReadonlySet<string>, to: AlignTo, measure: Measure): Item[] {
-  const chosen = items.filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id));
-  const around = union(chosen.map((item) => boundsOf(item, measure)));
+  const chosen = unitsOf(items, ids, measure);
+  const around = union(chosen.map((unit) => unit.box));
   if (!around || chosen.length < 2) return [...items];
   const moves = new Map<string, Point>();
   for (const item of chosen) {
-    const box = boundsOf(item, measure);
+    const box = item.box;
     const dx = to === "left" ? around.x - box.x : to === "center" ? around.x + around.w / 2 - (box.x + box.w / 2) : to === "right" ? around.x + around.w - (box.x + box.w) : 0;
     const dy = to === "top" ? around.y - box.y : to === "middle" ? around.y + around.h / 2 - (box.y + box.h / 2) : to === "bottom" ? around.y + around.h - (box.y + box.h) : 0;
     moves.set(item.id, { x: Math.round(dx), y: Math.round(dy) });
@@ -474,13 +581,10 @@ export function alignItems(items: readonly Item[], ids: ReadonlySet<string>, to:
   return moveEach(items, moves, measure);
 }
 
-/** Space three or more chosen boxes evenly along an axis. The first and the last stay where they are. */
+/** Space three or more chosen things evenly along an axis. The first and the last stay where they are. */
 export function distributeItems(items: readonly Item[], ids: ReadonlySet<string>, axis: "x" | "y", measure: Measure): Item[] {
   const length = axis === "x" ? "w" : "h";
-  const chosen = items
-    .filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id))
-    .map((item) => ({ id: item.id, box: boundsOf(item, measure) }))
-    .toSorted((a, b) => a.box[axis] - b.box[axis] || a.box[axis] + a.box[length] - (b.box[axis] + b.box[length]));
+  const chosen = unitsOf(items, ids, measure).toSorted((a, b) => a.box[axis] - b.box[axis] || a.box[axis] + a.box[length] - (b.box[axis] + b.box[length]));
   const first = chosen[0];
   const last = chosen.at(-1);
   if (!first || !last || chosen.length < 3) return [...items];

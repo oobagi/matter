@@ -274,6 +274,14 @@ A connector (an item of type `arrow`) has two ends, and each is attached to an i
 
 What a note, a text, a shape, a connector or a section looks like is set in one place, the style bar over the selection (`panels/StyleBar.tsx`), and nowhere in the right panel.
 
+### Groups
+
+A group is an item with no place and no size (`type: "group"`), and each thing in it names it with `group` (`shared/groups.ts`). So the list stays flat, a group is where its things are, and nothing has to be kept in step as they move. Only things on the board itself are grouped: what a page or a component holds is laid out by that, and is kept together by wrapping it. Every change to a board ends with `tidyGroups` (`shared/board.ts`, called from `change`), which takes away a group left with fewer than two things and any `group` that cannot be, so no action has to clean up after itself.
+
+For paint and for the Layers list a group is one thing at the place of its line (`holdersOf` in `app/items.ts`). What is in a group stays in it: it is listed under a section or a frame only when that one is in the group too. The group itself is in a section or a frame when the box around everything in it lies inside. `groupInPlace` puts a new group where the one of its things furthest forward was painted, so grouping a note on a section with one beside it leaves the note over the section.
+
+A press picks among the groups a thing is in by the rules a press already has for what a page holds (`groupPick`, over `clickPick` and `drillPick` in `shared/pick.ts`): the outermost group first, a double click one level in, and from then on the things at that level. `Cmd` or `Ctrl` goes straight to the thing. A box drawn from inside the edge of the group the person is in picks among what is in it (`pickAtLevel`). The line around a group stands 4 clear of what is in it at any zoom and is drawn in the overlay (`groupRect` in `canvas/overlay.tsx`): solid with four corners when it is selected, thin under the pointer, and dashed for the group the person is in.
+
 ### Pictures
 
 The Image tool puts down an empty picture: a click for 360 x 240, a drag for any size. It is an `image` item with no `src`, so it is saved like anything else and can wait as long as it likes. Matter asks for a file only when it is asked to: the Choose image button on the empty picture, the same button in the right panel, a double click, Enter, a file dropped on it, or a paste while it alone is selected. The picture is then shown whole inside the box that was drawn, as large as fits and never larger than it is, and the item takes the picture's shape, so a picture's box is always the picture. A file dropped or pasted anywhere else still lands as a picture of its own.
@@ -282,7 +290,7 @@ The Image tool puts down an empty picture: a click for 360 x 240, a drag for any
 
 See [docs/board-format.md](docs/board-format.md). The choices behind it:
 
-- **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent. A component inside a page or another component is still an entry in that list: it names its `parent` and has no position, because the project's layout decides where it is.
+- **One flat list** with absolute positions. Easy to write by hand or by script, nothing to keep consistent. A component inside a page or another component is still an entry in that list: it names its `parent` and has no position, because the project's layout decides where it is. A group is an entry too, and what is in it names it with `group`.
 - **One item per line**, keys in a fixed order, so diffs are small and merges are sane.
 - **Ids are stable** and only attached connector ends refer to them.
 - **Forgiving to read, strict to write.** Matter fills in what a hand-written file leaves out and writes it back complete.

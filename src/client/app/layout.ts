@@ -220,7 +220,9 @@ export function wrapSelection(): void {
   const along = direction === "row" ? "x" : "y";
   const order = isHeld(first) ? chosen : chosen.toSorted((a, b) => boundsOf(a, measure)[along] - boundsOf(b, measure)[along]);
   const corner = union(boxes) ?? { x: first.x, y: first.y };
-  const container = newContainer(layout, taken(), direction ? { direction } : {}, corner);
+  // Pieces of one group are wrapped inside it: the container is in the group in their place.
+  const group = chosen.every((item) => item.group === first.group) ? first.group : undefined;
+  const container = { ...newContainer(layout, taken(), direction ? { direction } : {}, corner), ...(group === undefined ? {} : { group }) };
   change((list) => wrapIn(list, order.map((item) => item.id), container));
   if (get().items.some((item) => item.id === container.id)) set({ selection: [container.id], editing: null });
 }
@@ -239,7 +241,11 @@ export function unwrapSelection(): void {
     for (const id of chosen) {
       // On the board itself each piece stays where it was drawn.
       const places = new Map(childrenOf(next, id).flatMap((child) => (hasPlace(child, measure) ? [[child.id, boundsOf(child, measure)] as const] : [])));
+      // What a container in a group held is in that group once it is on the board itself.
+      const group = next.find((item) => item.id === id)?.group;
+      const inside = new Set(childrenOf(next, id).map((child) => child.id));
       next = removeItems(unwrap(next, id, places), new Set([id]));
+      if (group !== undefined) next = next.map((item) => (inside.has(item.id) && !isHeld(item) ? { ...item, group } : item));
     }
     return next;
   });

@@ -7,6 +7,7 @@ import type { Layout } from "../../shared/layout.ts";
 import { words as plainWords } from "../../shared/words.ts";
 import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
+import { groupIn, membersOf } from "../../shared/groups.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
 import type { Part } from "../../shared/bridge.ts";
 import { partAt } from "../../shared/parts.ts";
@@ -16,7 +17,7 @@ import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
-import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn, type FindBox } from "../app/items.ts";
+import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, handlesFor, hasPlace, type Drawn, type FindBox } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
@@ -24,6 +25,31 @@ import { Sizers } from "./Sizers.tsx";
 
 function boxStyle(rect: Rect) {
   return { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
+}
+
+/** How far the line around a group stands clear of what is in it, at any zoom. */
+const GROUP_CLEAR = 4;
+/** How much room the name of a screen takes over it, at any zoom. The line around a group goes clear of that too. */
+const NAME_ROOM = 22;
+const CORNERS: readonly Handle[] = ["nw", "ne", "se", "sw"];
+
+/** Where the line around a group is on screen: clear of everything in it, a group in it counted by its own line. Nothing, for a group with nothing to show. */
+function groupRect(items: readonly Item[], id: string, camera: Camera, find: FindBox): Rect | undefined {
+  const around = union(
+    membersOf(items, id).flatMap((member): Rect[] => {
+      if (member.type === "group") {
+        const inner = groupRect(items, member.id, camera, find);
+        return inner ? [inner] : [];
+      }
+      if (member.type === "arrow") {
+        const line = arrowRoute(member, find, measure);
+        return line ? [rectToScreen(camera, boundsOfLine(line))] : [];
+      }
+      const rect = rectToScreen(camera, boundsOf(member, measure));
+      return [member.type === "frame" ? { x: rect.x, y: rect.y - NAME_ROOM, w: rect.w, h: rect.h + NAME_ROOM } : rect];
+    }),
+  );
+  return around && { x: around.x - GROUP_CLEAR, y: around.y - GROUP_CLEAR, w: around.w + GROUP_CLEAR * 2, h: around.h + GROUP_CLEAR * 2 };
 }
 
 /** The part of a stretch that is a little inside another, so a line there does not run into the outline around it. */
@@ -294,7 +320,19 @@ export function Overlay() {
   // Something held that has not been drawn has no box to put a line around.
   const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
-  const group = union(rects);
+  // A selected group has one line around it all, and what is in it has none of its own.
+  const groups =
+    placing || sizing
+      ? []
+      : items.flatMap((item) => {
+          const rect = item.type === "group" && selection.includes(item.id) ? groupRect(items, item.id, camera, find) : undefined;
+          return rect ? [{ id: item.id, rect }] : [];
+        });
+  const several = chosen.length + groups.length > 1;
+  const group = union([...rects, ...groups.map((entry) => entry.rect)]);
+  // The group the person is in shows its edge, around whatever in it is selected.
+  const inside = placing || sizing ? undefined : groupIn(items, selection);
+  const edge = inside === undefined ? undefined : groupRect(items, inside, camera, find);
   // While something would take what is dragged, the grips, the size and the name tag give way to the marks that show where it goes.
   const taking = overlay.taking;
   // A part of a component is looked at and never changed: the component around it has a dashed purple line, and nothing to drag.
@@ -302,10 +340,10 @@ export function Overlay() {
   const looked = looking ? partAt(partsOf(looking.item), looking.path) : undefined;
   const pointedPart = overPart && !placing && !dragging && !(looking?.item === overPart.item && looking.path.length === overPart.path.length && looking.path.every((index, level) => index === overPart.path[level])) ? partAt(partsOf(overPart.item), overPart.path) : undefined;
   const quiet = editing !== null || tool !== "select" || looking !== undefined;
-  const handles = quiet || taking ? [] : handlesFor(chosen);
+  const handles = quiet || taking ? [] : groups.length > 0 ? (chosen.some(isHeld) ? [] : CORNERS) : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
   // A size is worth reading on things that are sized by hand: not on a note, a shape or a line of text.
-  const sized = !quiet && !taking && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && item.type !== "shape" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
+  const sized = !quiet && !taking && groups.length === 0 && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && item.type !== "shape" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
   // One arrow chosen on its own shows its two ends, to be dragged somewhere else, and the stretches of it that can be moved.
   const only = selection.length === 1 && !placing ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
@@ -335,6 +373,8 @@ export function Overlay() {
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
+  // A group the pointer is over, there or on the board, when a press would pick it.
+  const pointedGroup = hovered !== null && !selection.includes(hovered) && items.some((item) => item.id === hovered && item.type === "group") ? groupRect(items, hovered, camera, find) : undefined;
 
   // Preview draws no line, tag or grip of any kind: what is shown is the screen as the app would show it.
   if (tool === "interact") return null;
@@ -345,12 +385,17 @@ export function Overlay() {
         <span key={item.id} className="m-outline" data-part="held" style={boxStyle(screenBox(item))} />
       ))}
       {rects.map((rect, index) => (
-        <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} data-look={looking ? "around" : undefined} data-lifts={chosen[index]?.type === "component" || undefined} style={boxStyle(rect)} />
+        <span key={chosen[index]?.id} className="m-outline" data-quiet={several} data-look={looking ? "around" : undefined} data-lifts={chosen[index]?.type === "component" || undefined} style={boxStyle(rect)} />
+      ))}
+      {edge && <span className="m-outline" data-part="group" data-inside="true" style={boxStyle(edge)} />}
+      {groups.map((entry) => (
+        <span key={entry.id} className="m-outline" data-part="group" data-quiet={several} style={boxStyle(entry.rect)} />
       ))}
       {pointedPart && <PartMark look="over" part={pointedPart} camera={camera} />}
       {looked && <PartMark look="part" part={looked} camera={camera} />}
-      {group && chosen.length > 1 && <span className="m-outline" data-lifts={chosen.every((item) => item.type === "component") || undefined} style={boxStyle(group)} />}
+      {group && several && <span className="m-outline" data-lifts={(groups.length === 0 && chosen.every((item) => item.type === "component")) || undefined} style={boxStyle(group)} />}
       {pointed && <span className="m-outline" data-pointed="true" data-kind={pointed.type} style={boxStyle(screenBox(pointed))} />}
+      {pointedGroup && <span className="m-outline" data-part="group" data-pointed="true" style={boxStyle(pointedGroup)} />}
       {targets.map((target) => (
         <span key={target.id} className="m-outline" data-target={taking ? "drop" : "true"} style={boxStyle(target.rect)} />
       ))}

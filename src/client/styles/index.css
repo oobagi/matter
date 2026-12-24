@@ -1988,6 +1988,14 @@
   .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
     outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
   }
+  /* Over something in a group, a press picks the group. The group has the line, and the thing under the pointer has none. */
+  .m-canvas[data-tool="select"][data-over-group="true"] :is(.m-note, .m-text, .m-image, .m-shape):hover,
+  .m-canvas[data-tool="select"][data-over-group="true"] .m-component:hover > .m-live {
+    outline: none;
+  }
+  .m-canvas[data-tool="select"][data-over-group="true"] .m-arrow:not([data-selected="true"]):hover > .m-arrow-band {
+    stroke: none;
+  }
 
   /* What is typed into: a note's or a text's words. The hidden copy gives the box its size. */
   .m-words,
@@ -2585,6 +2593,21 @@
   /* A component the pointer is over has the thinner line it has on the board, so one inside a page reads apart from the one that is selected. */
   .m-outline[data-pointed="true"][data-kind="component"] {
     box-shadow: 0 0 0 1px var(--m-accent);
+  }
+  /* The line around a group, 4 clear of what is in it, so it reads apart from the line around one thing. */
+  .m-outline[data-part="group"] {
+    border-radius: 4px;
+  }
+  /* Under the pointer, or under its row in Layers. */
+  .m-outline[data-part="group"][data-pointed="true"] {
+    box-shadow: 0 0 0 1px var(--m-accent);
+  }
+  /* The edge of the group the person is inside. */
+  .m-outline[data-part="group"][data-inside="true"] {
+    box-shadow: none;
+    outline: 1px dashed var(--m-accent);
+    outline-offset: 0;
+    opacity: 0.6;
   }
   /* What an arrow end would attach to. */
   .m-outline[data-target="true"] {

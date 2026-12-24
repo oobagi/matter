@@ -10,7 +10,7 @@ import type { FrameItem, Item } from "../../shared/board.ts";
 import { clampZoom, contains, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
-import { boundsOf } from "./items.ts";
+import { boundsOf, boundsOfAll } from "./items.ts";
 import { get, measure, set, type State } from "./store.ts";
 
 /** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
@@ -43,11 +43,9 @@ export function screenToPreview(state: Pick<State, "items" | "selection" | "came
     const root = items.find((other) => other.id === rootOf(items, id));
     if (root?.type === "frame") return root.id;
     // Something loose on the board is in the smallest screen that wholly holds it.
-    if (root && root.type !== "arrow") {
-      const box = boundsOf(root, measure);
-      const holder = all.filter((screen) => contains(boundsOf(screen, measure), box)).toSorted((a, b) => a.w * a.h - b.w * b.h)[0];
-      if (holder) return holder.id;
-    }
+    const box = root && root.type !== "arrow" ? boundsOfAll([root], measure, items) : undefined;
+    const holder = box && all.filter((screen) => contains(boundsOf(screen, measure), box)).toSorted((a, b) => a.w * a.h - b.w * b.h)[0];
+    if (holder) return holder.id;
   }
   const x = (viewport.w / 2 - camera.x) / camera.z;
   const y = (viewport.h / 2 - camera.y) / camera.z;

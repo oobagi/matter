@@ -53,6 +53,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { group: "Arrange", label: "Align left, right", keys: "alt+a,alt+d" },
   { group: "Arrange", label: "Align top, bottom", keys: "alt+w,alt+s" },
   { group: "Arrange", label: "Align centers, middles", keys: "alt+h,alt+v" },
+  { group: "Arrange", label: "Group", keys: "mod+g" },
+  { group: "Arrange", label: "Ungroup", keys: "mod+shift+g" },
   { group: "Arrange", label: "Wrap", keys: "shift+a" },
   { group: "Arrange", label: "Unwrap", keys: "alt+shift+a" },
   { group: "Arrange", label: "Bring to front", keys: "]" },

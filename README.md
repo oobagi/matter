@@ -58,7 +58,7 @@ A project can have as many boards as you like. Changes save by themselves. Board
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a screen nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -69,6 +69,8 @@ A component can be linked to a screen: pick the screen beside **Link to** in the
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
 A click on the empty part of a section or a screen selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
+
+**Group** two or more things with `Cmd G`. A click on any of them then picks the whole group, which moves, copies, deletes and sizes from its corners as one. Double click, or press `Enter`, to go in and work on one thing, and `Escape` to come back out. `Cmd` click picks the thing itself. `Shift Cmd G` takes the group apart. In Layers a group is one row with its things under it, and dragging a row into or out of it moves nothing on the board. Things in a screen's layout are kept together with Wrap instead.
 
 **Right-click** anything for a menu of what can be done with it: a thing on the board, a row in Layers, a board, a component's tile or a picture in its details. It selects what a click there would, and what is already selected stays selected with everything beside it. On the bare board the menu has Paste here, Select all and the zooms. Only what can be done is listed, with its key beside it. Paste here puts things where the pointer was, and a component pasted over a screen goes into the screen's layout. `Shift` with a right-click opens the browser's own menu instead, and so does a right-click where words are typed, on the Tokens tab and all through Preview.
 
@@ -261,6 +263,7 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Open the details of the selected component, or of the selected part's component | `Alt O` |
 | Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
 | Wrap the selection in a row or column, unwrap one | `Shift A`, `Alt Shift A` |
+| Group the selection, ungroup | `Cmd G`, `Shift Cmd G` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Leave a dragged component on the board, over a screen or a row or column | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |

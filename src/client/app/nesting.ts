@@ -4,7 +4,7 @@
  * `shared/tree.ts` has the rules; this is the part that reads the board and
  * the screen.
  */
-import { isPage, type Item } from "../../shared/board.ts";
+import { isBox, isPage, type Item } from "../../shared/board.ts";
 import type { Point } from "../../shared/geometry.ts";
 import { hasPoint } from "../../shared/geometry.ts";
 import { clickPick, drillPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
@@ -38,7 +38,7 @@ export function takesComponents(item: Item): boolean {
 export function heldAt(root: string, point: Point): string | undefined {
   const { items } = get();
   const top = items.find((item) => item.id === root);
-  if (!top || top.type === "arrow") return undefined;
+  if (!top || !isBox(top)) return undefined;
   return deepOrder(items, [top]).findLast((item) => item.id !== root && hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point))?.id;
 }
 

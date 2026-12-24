@@ -125,6 +125,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const runs = useStore((state) => state.runs);
   // A part of a component is selected or pointed at: its purple line is the only one the component shows.
   const looking = useStore((state) => state.part !== null || state.overPart !== null);
+  // Over something in a group a press picks the group, so the thing under the pointer shows no line of its own.
+  const overGroup = useStore((state) => state.hovered !== null && state.items.some((item) => item.id === state.hovered && item.type === "group"));
   // What a section or frame holds goes by sizes read from the screen, so the order things are painted in, and each item's theme, are asked for again when one changes.
   useStore((state) => state.measured);
 
@@ -184,11 +186,11 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : details ? (panning ? "grabbing" : "look") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
+    <div ref={ref} className="m-canvas" data-tool={tool} data-over-group={overGroup || undefined} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
       <Grid />
       <div ref={board} className="m-world" style={world}>
         {inPage.map((item) =>
-          item.type === "arrow" ? (
+          item.type === "group" ? null : item.type === "arrow" ? (
             <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} />
           ) : (
             <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />

@@ -14,6 +14,7 @@
 import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem, type Item, type Side } from "../../shared/board.ts";
 import { nearestAlong } from "../../shared/connector.ts";
 import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
+import { groupIn, groupPick, groupsOf, pickAtLevel, withMembers } from "../../shared/groups.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
 import { isMenuPress, modKey as deepKey } from "../../shared/platform.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
@@ -25,7 +26,7 @@ import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
+import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { screenBody } from "../app/layout.ts";
 import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
@@ -44,6 +45,8 @@ const SNAP_DISTANCE = 6;
 const PIXELS_PER_LINE = 16;
 /** How near the middle of a side, on screen, an arrow end must come to be fixed to that side. */
 const SIDE_REACH = 14;
+/** How far outside what is in a group, on screen, its edge is drawn. */
+const GROUP_EDGE = 4;
 
 type Gesture =
   | { kind: "pan"; start: Point; cameraX: number; cameraY: number }
@@ -54,8 +57,8 @@ type Gesture =
   /** A drag of components that something holds: to another place in it, into something else, or out onto the board. Nothing changes until they are let go. */
   | { kind: "carry"; start: Point; ids: string[]; moved: boolean; pressed: string; narrowOnClick: boolean; boxes: Map<string, Rect> }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
-  /** `pressed` is the section or frame the drag started on the empty part of. Let go with no drag, that is what the press picked. */
-  | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean }
+  /** `pressed` is the section or frame the drag started on the empty part of. Let go with no drag, that is what the press picked. `level` is the group the box was begun in, when the person was in one: it picks among what is in that. */
+  | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean; level: string | undefined }
   /** `at` is where on the canvas it started, to tell a drag from a click. */
   | { kind: "draw"; start: Point; at: Point; what: PutType; moved: boolean }
   /** `offer` is true for one drawn off the side of what is selected: let go on empty board, what goes at its end is offered. */
@@ -103,6 +106,23 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const { items } = get();
     const top = items.find((item) => item.id === holder);
     return top && picked === screenBody(items, top) ? holder : picked;
+  };
+
+  /** The group a press on `id`, a thing on the board itself, picks: the outermost one it is in, until the person is in that. Nothing, when the press goes on to the thing. */
+  const groupOver = (state: State, id: string, how: "click" | "drill"): string | undefined => {
+    const picked = groupPick(state.items, state.selection, id, how);
+    return picked.stays ? picked.id : undefined;
+  };
+  /** The group a box drawn from `world` picks in: the one the person is in, or one around that, when the box is begun inside its edge. */
+  const levelAt = (state: State, world: Point): string | undefined => {
+    const around = groupIn(state.items, state.selection);
+    if (around === undefined) return undefined;
+    // The edge is drawn a little clear of what is in the group, and inside it counts from there.
+    const clear = GROUP_EDGE / state.camera.z;
+    return [around, ...groupsOf(state.items, around)].find((id) => {
+      const box = boundsOfAll(state.items.filter((item) => item.id === id), measure, state.items);
+      return box !== undefined && hasPoint({ x: box.x - clear, y: box.y - clear, w: box.w + clear * 2, h: box.h + clear * 2 }, world);
+    });
   };
 
   /** What of Matter's a press landed on. Elements of the project's own are looked through. */
@@ -301,8 +321,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       beginGesture();
       set({ dragging: true });
       // Sizes are read once, as the drag starts. Read live, a note that grows as it is dragged would feed its own growth.
-      const seen = new Map(state.selection.map((id) => [id, measure(id)]));
-      return begin(event, { kind: "resize", start: world, origin: state.items, ids: state.selection, handle: target.handle, sizes: (id) => seen.get(id), ...begun, others: snapTargets(state, new Set(state.selection)) });
+      const sized = withMembers(state.items, state.selection);
+      const seen = new Map([...sized].map((id) => [id, measure(id)]));
+      return begin(event, { kind: "resize", start: world, origin: state.items, ids: state.selection, handle: target.handle, sizes: (id) => seen.get(id), ...begun, others: snapTargets(state, sized) });
     }
     if (target.end) {
       const id = state.selection[0];
@@ -324,10 +345,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // A page, or a component that holds others, is one element on the canvas. Which of the things in it was pressed is read from where they are:
       // the outer layer first, then by levels, as a click picks in Figma. With Command or Control, the deepest thing there.
       const holder = id;
-      const under = target.part === "label" || target.part === "edge" ? undefined : heldAt(holder, world);
+      // Something in a group is picked as the group, until the person is in it. With Command or Control, the thing itself.
+      const whole = deepKey(event) ? undefined : groupOver(state, holder, "click");
+      const under = whole !== undefined || target.part === "label" || target.part === "edge" ? undefined : heldAt(holder, world);
       const picked = under === undefined ? holder : pickIn(holder, under, deepKey(event) ? "deepest" : "click");
       const deep = picked === holder ? undefined : picked;
       let inside: string | undefined;
+      if (whole !== undefined) id = whole;
       if (deep) {
         // A press inside a page that is selected is on the page, so it can be dragged by what it holds. A click there, with no drag, goes in to what was pressed.
         const outer = !event.shiftKey && !deepKey(event) && state.selection.includes(holder) && state.items.find((item) => item.id === holder)?.type === "frame";
@@ -345,7 +369,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
           return begin(event, { kind: "part", start: point, told: false });
         }
       }
-      if (target.part === "tag") {
+      if (target.part === "tag" && whole === undefined) {
         // The words on an arrow: a press picks the arrow, and a drag moves them along its line.
         settle();
         if (!state.selection.includes(id)) select(event.shiftKey ? [...state.selection, id] : [id]);
@@ -359,8 +383,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // One with nothing in it has nothing to sweep up, so it is picked up by a drag like any other thing.
       const place = deep === undefined && target.part !== "label" && (pressed?.type === "section" || pressed?.type === "frame");
       if (!chosen && place && (withCarried(state.items, [id], measure).size > 1 || state.items.some((item) => parentOf(item) === id))) {
+        const level = levelAt(state, world);
         if (!event.shiftKey) select([]);
-        return begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: id, moved: false });
+        return begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: id, moved: false, level });
       }
       let selection = state.selection;
       if (event.shiftKey) selection = chosen ? selection.filter((other) => other !== id) : [...selection, id];
@@ -372,8 +397,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
 
     settle();
+    const level = levelAt(state, world);
     if (!event.shiftKey) select([]);
-    begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: undefined, moved: false });
+    begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: undefined, moved: false, level });
   };
 
   /**
@@ -408,10 +434,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // The name of a screen and its Preview button are on the screen, and never on its layout.
     const holder = target.id;
     const onName = target.part === "label" || target.part === "edge" || target.part === "play";
-    const inside = onName ? undefined : heldAt(holder, world);
-    const id = inside === undefined ? holder : pickIn(holder, inside, deepKey(event) ? "deepest" : "click");
+    // In a group it is the group's menu, or the thing's own once the person is in the group.
+    const whole = deepKey(event) ? undefined : groupOver(state, holder, "click");
+    const inside = onName || whole !== undefined ? undefined : heldAt(holder, world);
+    const id = whole ?? (inside === undefined ? holder : pickIn(holder, inside, deepKey(event) ? "deepest" : "click"));
     const within = inside ?? holder;
-    if (!onName && (deepKey(event) || selectedPart(state)?.item === within)) {
+    if (!onName && whole === undefined && (deepKey(event) || selectedPart(state)?.item === within)) {
       const picks = partUnder(within, world, deepKey(event) ? "deepest" : "click");
       if (picks && selectPart(within, picks)) return openMenu(at, { kind: "part" });
     }
@@ -455,6 +483,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
       pointAtPart(null);
       return mark(null);
     }
+    // Over something in a group, the group is what a press would pick, until the person is in it.
+    const whole = target.id === undefined || deep ? undefined : groupOver(state, target.id, "click");
+    if (whole !== undefined) {
+      pointAtPart(null);
+      return mark(whole);
+    }
     const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge" && target.part !== "action";
     const under = inRoom ? heldAt(target.id as string, worldPoint(at)) : undefined;
     const picked = under === undefined || target.id === undefined ? undefined : pickIn(target.id, under, deep ? "deepest" : "click");
@@ -467,10 +501,18 @@ export function attachGestures(canvas: HTMLElement): () => void {
     lastOver = { clientX: event.clientX, clientY: event.clientY };
     hoverOn(hitIn(event.composedPath()), lastOver, deepKey(event));
   };
-  /** What is marked is what a press would pick, so it changes the moment Command or Control goes down or comes up. */
+  /** Mark again where the pointer rests: what a press would pick there goes by what is selected, and that just changed. */
+  const remark = (deep: boolean) => {
+    if (!lastOver || gesture) return;
+    hoverOn(hitAt(lastOver.clientX, lastOver.clientY), lastOver, deep);
+  };
+  /**
+   * What is marked is what a press would pick, so it changes the moment Command or Control goes down or comes up.
+   * Any other key may have changed what is selected, Enter into a group or Escape out of one, so it is marked again when the key comes up.
+   */
   const onDeepKey = (event: KeyboardEvent) => {
-    if ((event.key !== "Meta" && event.key !== "Control") || !lastOver || gesture) return;
-    hoverOn(hitAt(lastOver.clientX, lastOver.clientY), lastOver, deepKey(event));
+    if (event.type === "keydown" && event.key !== "Meta" && event.key !== "Control") return;
+    remark(deepKey(event));
   };
 
   /** Where the pointer is over the canvas is kept, and shown to a tool that puts something down, which draws its footprint there. */
@@ -573,6 +615,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const area = fromPoints(toWorld(state.camera, gesture.start), world);
         const find = boxFinder(state.items);
         const inside = state.items.filter((item) => {
+          // A group is picked by what is in it.
+          if (item.type === "group") return false;
           if (!isBox(item)) {
             const line = arrowRoute(item, find, measure);
             return line !== undefined && line.flat.some((corner, index) => index > 0 && lineTouches(area, line.flat[index - 1] as Point, corner));
@@ -583,7 +627,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
           // A section or frame is chosen only when all of it is inside, so a drag across one picks what it holds.
           return item.type === "section" || item.type === "frame" ? contains(area, box) : intersects(area, box);
         });
-        set({ overlay: { ...NO_OVERLAY, marquee }, selection: [...new Set([...gesture.base, ...inside.map((item) => item.id)])] });
+        // What is in a group is picked as the group. Begun in a group, the box picks among what is in that one.
+        const { level } = gesture;
+        const picked = inside.flatMap((item) => pickAtLevel(state.items, item.id, level) ?? []);
+        set({ overlay: { ...NO_OVERLAY, marquee }, selection: [...new Set([...gesture.base, ...picked])] });
         break;
       }
       case "draw":
@@ -744,6 +791,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // A section or a frame picked by its empty part is brought out only from under the press itself.
     const within = gesture?.kind === "marquee" && gesture.pressed !== undefined && !gesture.moved ? screenPoint(event).x : undefined;
     finish(event, false);
+    // A click changed what is selected with the pointer still where it was.
+    if (clicked) remark(deepKey(event));
     // Wait a frame, so the click itself still lands where it was aimed.
     if ((clicked || within !== undefined) && event.button === 0) requestAnimationFrame(() => revealSelection(within));
   };
@@ -834,6 +883,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const target = hitAt(event.clientX, event.clientY);
     // Inside something that is open for use, a double click is the component's own.
     if (state.editing !== null && state.wording === null && target.id !== undefined && rootOf(state.items, state.editing) === target.id) return;
+    // In a group it goes one level in: from the group to what is under the pointer in it. Only from there does it go on, into the thing itself.
+    const whole = target.id === undefined || deepKey(event) ? undefined : groupOver(state, target.id, "drill");
+    if (whole !== undefined) {
+      if (!(state.selection.length === 1 && state.selection[0] === whole)) select([whole]);
+      return remark(false);
+    }
     const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge";
     const under = inRoom ? heldAt(target.id as string, worldPoint(event)) : undefined;
     // It goes one level further in than what is selected, toward the pointer, and with Command or Control straight to the deepest thing there.

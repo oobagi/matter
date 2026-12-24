@@ -2,6 +2,7 @@ import type { Point } from "../../shared/geometry.ts";
 import { bringTo, deleteSelection, duplicateSelection, selectAll, zoomTo } from "../app/actions.ts";
 import { deleteBoard, duplicateBoard, zoomToFit } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
+import { groupSelection, ungroupSelection } from "../app/groups.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { addLayout, currentLayout, unwrapSelection, wrapSelection } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
@@ -58,6 +59,16 @@ function ThingItems({ at }: { at?: Point }) {
         )}
       </MenuGroup>
       <MenuGroup>
+        {listed.group && (
+          <MenuItem shortcut="mod+g" onSelect={groupSelection}>
+            Group
+          </MenuItem>
+        )}
+        {listed.ungroup && (
+          <MenuItem shortcut="mod+shift+g" onSelect={ungroupSelection}>
+            Ungroup
+          </MenuItem>
+        )}
         {listed.wrap && (
           <MenuItem shortcut="shift+a" onSelect={wrapSelection}>
             Wrap
