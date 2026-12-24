@@ -2,6 +2,9 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock } from "lucide-react";
 import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
 import { DEFAULTS, endItem, isBox, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
+import type { DefinitionInfo } from "../../shared/definitions.ts";
+import type { Layout } from "../../shared/layout.ts";
+import { words as plainWords } from "../../shared/words.ts";
 import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
@@ -10,7 +13,8 @@ import { partAt } from "../../shared/parts.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
 import { childrenOf, isHeld } from "../../shared/tree.ts";
 import { patchItems } from "../app/actions.ts";
-import { isContainer, layoutFor } from "../app/layout.ts";
+import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
+import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
 import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boxFinder, handlesFor, hasPlace, type Drawn } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
@@ -245,6 +249,23 @@ function PartMark({ look, part, camera }: { look: "part" | "over"; part: Part; c
   );
 }
 
+/**
+ * What the thing that would take a dragged component goes by. A screen by
+ * its name, also where it is the row or column filling it that takes the
+ * component. A row or column by that word. Any other component by its name,
+ * with the slot where it has more than one: "Card, Footer".
+ */
+function takerName(items: readonly Item[], id: string, slot: string | null, definitions: readonly DefinitionInfo[], layout: Layout | undefined): string | undefined {
+  const item = items.find((candidate) => candidate.id === id);
+  if (!item) return undefined;
+  const holder = isHeld(item) ? items.find((candidate) => candidate.id === item.parent) : undefined;
+  if (holder?.type === "frame" && screenBody(items, holder, layout) === id) return holder.title;
+  const name = layerName(item, definitions, items, layout);
+  const slots = item.type === "component" ? (definitions.find((definition) => definition.id === item.component)?.slots ?? []) : [];
+  const into = slot ?? slots[0];
+  return slots.length > 1 && into !== undefined ? `${name}, ${into === "children" ? "Main" : plainWords(into)}` : name;
+}
+
 /** Everything drawn over the canvas in screen space: the selection, its grips, and whatever a drag is drawing. */
 export function Overlay() {
   const items = useStore((state) => state.items);
@@ -258,6 +279,7 @@ export function Overlay() {
   const dragging = useStore((state) => state.dragging);
   const offering = useStore((state) => state.offer !== null);
   const layout = useStore(layoutFor);
+  const definitions = useStore((state) => state.runtime.definitions);
   // While an edge between two things is dragged, the line is around the one being sized, and what is selected shows nothing of its own.
   const sizing = useSizeDrag() !== null;
   const part = useStore((state) => state.part);
@@ -300,10 +322,16 @@ export function Overlay() {
     const item = find(id);
     return item && hasPlace(item, measure) ? [{ id, rect: screenBox(item) }] : [];
   });
+  // What would take a dragged component has its name on its corner.
+  const taken = taking ? targets[0] : undefined;
+  const taker = taken ? takerName(items, taken.id, overlay.slot, definitions, layout) : undefined;
   // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
   const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
   // One container chosen on its own shows what it lays out: a dashed line around each thing straight in it, which shows its gap and its padding too.
-  const laid = chosen.length === 1 && selection.length === 1 && !dragging && !taking && !looking && isContainer(chosen[0], layout) ? childrenOf(items, (chosen[0] as BoxItem).id).filter((item) => hasPlace(item, measure)) : [];
+  // A screen's layout is its own, so a screen shows what the row or column that fills it lays out.
+  const only1 = chosen.length === 1 && selection.length === 1 && !dragging && !taking && !looking ? chosen[0] : undefined;
+  const lays = only1 === undefined ? undefined : isContainer(only1, layout) ? only1.id : screenBody(items, only1, layout);
+  const laid = lays === undefined ? [] : childrenOf(items, lays).filter((item) => hasPlace(item, measure));
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
@@ -314,15 +342,20 @@ export function Overlay() {
         <span key={item.id} className="m-outline" data-part="held" style={boxStyle(screenBox(item))} />
       ))}
       {rects.map((rect, index) => (
-        <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} data-look={looking ? "around" : undefined} style={boxStyle(rect)} />
+        <span key={chosen[index]?.id} className="m-outline" data-quiet={chosen.length > 1} data-look={looking ? "around" : undefined} data-lifts={chosen[index]?.type === "component" || undefined} style={boxStyle(rect)} />
       ))}
       {pointedPart && <PartMark look="over" part={pointedPart} camera={camera} />}
       {looked && <PartMark look="part" part={looked} camera={camera} />}
-      {group && chosen.length > 1 && <span className="m-outline" style={boxStyle(group)} />}
+      {group && chosen.length > 1 && <span className="m-outline" data-lifts={chosen.every((item) => item.type === "component") || undefined} style={boxStyle(group)} />}
       {pointed && <span className="m-outline" data-pointed="true" data-kind={pointed.type} style={boxStyle(screenBox(pointed))} />}
       {targets.map((target) => (
         <span key={target.id} className="m-outline" data-target={taking ? "drop" : "true"} style={boxStyle(target.rect)} />
       ))}
+      {taker && taken && (
+        <span className="m-drop-name" data-inside={taken.rect.y < TAG_ROOM || undefined} style={{ left: taken.rect.x, top: taken.rect.y }}>
+          {taker}
+        </span>
+      )}
       {line && <span className="m-drop-line" data-axis={line.w === 0 ? "x" : "y"} style={lineStyle(line, targets[0]?.rect ?? line)} />}
       {overlay.guides.map((guide) => (
         <span key={`${guide.axis}:${guide.position}`} className="m-guide" data-axis={guide.axis} style={guideStyle(camera, guide)} />

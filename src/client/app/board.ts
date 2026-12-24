@@ -8,7 +8,7 @@ import { boundsOfAll } from "./items.ts";
 import { panelReach } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
-import { get, measure, set, toast } from "./store.ts";
+import { dropUndoToast, get, measure, set, toast } from "./store.ts";
 
 const SAVE_DELAY_MS = 300;
 /** What undo brings back: the items, and the theme the board was in. */
@@ -58,6 +58,8 @@ export function change(next: Item[] | ((items: Item[]) => Item[]), options: Chan
   const before = get().items;
   const after = typeof next === "function" ? next(before) : next;
   if (after === before) return;
+  // A toast that offers to undo is about the change before this one.
+  if (options.record !== false) dropUndoToast();
   if (options.record !== false && !gesture) history.record(snapshot(), options.merge);
   const ids = new Set(after.map((item) => item.id));
   const selection = get().selection.filter((id) => ids.has(id));
@@ -95,6 +97,7 @@ export function sealHistory(): void {
 
 function restore(before: Snapshot | undefined): void {
   if (!before) return;
+  dropUndoToast();
   const ids = new Set(before.items.map((item) => item.id));
   const { selection, part } = get();
   const kept = selection.filter((id) => ids.has(id));

@@ -1,0 +1,132 @@
+/**
+ * Preview: one screen alone, fitted in the window, and used as the app
+ * would be. It is a look at the screen and not a change to it: the run it
+ * starts is the one in `play.ts`, where nothing a component says is kept.
+ * Going back to editing puts the view and the selection as they were (the
+ * store does that, whatever ends the run). On a board with no screens the
+ * whole board is run where it is.
+ */
+import type { FrameItem, Item } from "../../shared/board.ts";
+import { clampZoom, contains, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
+import { isHeld, rootOf } from "../../shared/tree.ts";
+import { linkFor, setTool } from "./actions.ts";
+import { boundsOf } from "./items.ts";
+import { get, measure, set, type State } from "./store.ts";
+
+/** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
+const CLEAR = 16;
+const DOCK_ROOM = 76;
+/** How long the view takes to get to the screen. */
+const MOVE_MS = 200;
+
+function screens(items: readonly Item[]): FrameItem[] {
+  return items.filter((item): item is FrameItem => item.type === "frame");
+}
+
+/** How far a point is from a box: nothing, when it is in it. */
+function distance(box: Rect, x: number, y: number): number {
+  return Math.hypot(Math.max(box.x - x, 0, x - box.x - box.w), Math.max(box.y - y, 0, y - box.y - box.h));
+}
+
+/**
+ * The screen Preview shows when none was asked for: the one that is
+ * selected, or that holds what is, or else the one nearest the middle of
+ * the view. Nothing, on a board with no screens.
+ */
+export function screenToPreview(state: Pick<State, "items" | "selection" | "camera" | "viewport"> = get()): string | undefined {
+  const { items, selection, camera, viewport } = state;
+  const all = screens(items);
+  if (all.length === 0) return undefined;
+  for (const id of selection.toReversed()) {
+    const item = items.find((other) => other.id === id);
+    if (!item) continue;
+    const root = items.find((other) => other.id === rootOf(items, id));
+    if (root?.type === "frame") return root.id;
+    // Something loose on the board is in the smallest screen that wholly holds it.
+    if (root && root.type !== "arrow") {
+      const box = boundsOf(root, measure);
+      const holder = all.filter((screen) => contains(boundsOf(screen, measure), box)).toSorted((a, b) => a.w * a.h - b.w * b.h)[0];
+      if (holder) return holder.id;
+    }
+  }
+  const x = (viewport.w / 2 - camera.x) / camera.z;
+  const y = (viewport.h / 2 - camera.y) / camera.z;
+  return all.toSorted((a, b) => distance(a, x, y) - distance(b, x, y))[0]?.id;
+}
+
+/** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. */
+export function previewCamera(screen: Rect, viewport: Size): Camera {
+  const room = { w: Math.max(1, viewport.w - CLEAR * 2), h: Math.max(1, viewport.h - CLEAR - DOCK_ROOM) };
+  const z = clampZoom(Math.min(1, room.w / Math.max(1, screen.w), room.h / Math.max(1, screen.h)));
+  return { x: Math.round(CLEAR + (room.w - screen.w * z) / 2 - screen.x * z), y: Math.round(CLEAR + (room.h - screen.h * z) / 2 - screen.y * z), z };
+}
+
+let moving = 0;
+
+/** Move the view to where it should be, over a moment, or at once for someone who asked for less motion. */
+function moveTo(to: Camera): void {
+  cancelAnimationFrame(moving);
+  const from = get().camera;
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (still || (from.x === to.x && from.y === to.y && from.z === to.z)) return set({ camera: to });
+  const start = performance.now();
+  const step = (now: number) => {
+    // Whatever ends Preview on the way ends the move with it.
+    if (get().tool !== "interact") return;
+    const t = Math.min(1, (now - start) / MOVE_MS);
+    const eased = 1 - (1 - t) ** 3;
+    set({ camera: t === 1 ? to : { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased, z: from.z + (to.z - from.z) * eased } });
+    if (t < 1) moving = requestAnimationFrame(step);
+  };
+  moving = requestAnimationFrame(step);
+}
+
+function fit(id: string): void {
+  const screen = get().items.find((item) => item.id === id);
+  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport));
+}
+
+/** Try the board. `screen` is the one whose Preview button was pressed. Without it, the one `screenToPreview` finds. */
+export function startPreview(screen?: string): void {
+  const state = get();
+  if (state.tool === "interact") return;
+  const shown = screen ?? screenToPreview(state) ?? null;
+  const back = { camera: state.camera, selection: state.selection, part: state.part };
+  // What is shown is known before the run starts, so no other screen is ever started for it.
+  set({ preview: { screen: shown, back } });
+  setTool("interact");
+  if (shown !== null) fit(shown);
+}
+
+/** Back to editing, with the view and the selection as they were. */
+export function endPreview(): void {
+  if (get().tool === "interact") setTool("select");
+}
+
+/** In Preview a click on something linked shows the screen it is linked to, in place of the one that was shown. False when it is linked to none. */
+export function followLink(id: string): boolean {
+  const frame = linkFor(id);
+  if (!frame) return false;
+  const { preview } = get();
+  if (preview) set({ preview: { ...preview, screen: frame.id } });
+  fit(frame.id);
+  return true;
+}
+
+/** What Preview draws: the one screen, and for a screen that holds its things only by where they sit, the components on it. Nothing, when the whole board is shown. */
+export function previewed(state: Pick<State, "items" | "preview">): ReadonlySet<string> | undefined {
+  const id = state.preview?.screen;
+  const screen = id === null || id === undefined ? undefined : state.items.find((item) => item.id === id);
+  if (screen?.type !== "frame") return undefined;
+  const room = boundsOf(screen, measure);
+  const shown = new Set([screen.id]);
+  for (const item of state.items) if (item.type === "component" && !isHeld(item) && contains(room, boundsOf(item, measure))) shown.add(item.id);
+  return shown;
+}
+
+/** The name of the screen Preview is showing, for the bar that leads back. */
+export function previewName(state: Pick<State, "items" | "preview">): string | undefined {
+  const id = state.preview?.screen;
+  const screen = id === null || id === undefined ? undefined : state.items.find((item) => item.id === id);
+  return screen?.type === "frame" ? screen.title : undefined;
+}

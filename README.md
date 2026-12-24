@@ -1,6 +1,6 @@
 # Matter
 
-A small canvas for any codebase. Sticky notes, text, pictures, sections and screen frames, and next to them your project's own UI components, live and clickable.
+A small canvas for any codebase. Sticky notes, text, pictures, sections and screens, and next to them your project's own UI components, live and clickable.
 
 Use it for mood boards, inspiration, wireframes, notes, and for sketching a screen out of the components you already have. It runs on your machine, opens in your browser, and keeps every board as a plain JSON file inside your project.
 
@@ -49,7 +49,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything inside comes along. Click anywhere in it to select it. |
-| **Frame** | A screen, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. Switch Page on and it holds your components the way a real screen does. |
+| **Screen** | A screen of your app, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section, and holds your components the way a real screen does. |
 | **Shape** | A rectangle, a rounded rectangle, an ellipse, a diamond, a parallelogram or a cylinder, with words inside. Enough for a flow chart. |
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
@@ -58,15 +58,21 @@ A project can have as many boards as you like. Changes save by themselves.
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a frame nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a frame. **Components** holds your project's components. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section or a screen nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
-The toolbar starts with a switch between **Edit** and **Interact**. In Edit, a component is an object: a press on any part of it picks it up, and nothing inside it reacts. In Interact (`P`), every component takes the pointer and the keyboard as it would in the app, and a drag anywhere else moves the view. Using a component is what Interact is for: in Edit a double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words. `Escape` goes back to Edit. Interact is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved, and back in Edit everything is as you designed it. In Interact each screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. `Escape` closes what is open in the screen first. A component can be linked to a frame: pick the frame beside **Link** in the right panel, and in Interact a click on the component goes there, so a few frames click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board. A double click on a component's words types them right there, when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
+On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
+
+**Preview** is where a screen is used. Press the Preview button at the end of the toolbar (`P`), or the one beside a screen's name, and that screen is shown alone, fitted in the window, with the panels out of the way. Every component takes the pointer and the keyboard as it would in the app. The screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. Preview is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved. **Back to editing** or `Escape` puts the board, the view and the selection back as they were; `Escape` closes what is open in the screen first. On a board with no screens, Preview runs the whole board where it is.
+
+A component can be linked to a screen: pick the screen beside **Link to** in the right panel, and in Preview a click on the component goes there, so a few screens click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board.
 
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
-A click on the empty part of a section or a frame selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
+A click on the empty part of a section or a screen selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
 
 Along the bottom, the tools are in the middle and the zoom, the theme and the shortcuts are in the right corner. `Cmd \` hides everything but the board, and brings it back as it was.
+
+After a change that takes a lot with it, such as deleting a screen with everything in it, a note at the bottom says what happened and has an **Undo** button for a few seconds. `Cmd Z` does the same at any time.
 
 As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
@@ -128,15 +134,16 @@ export default {
 };
 ```
 
-- **The Frame tool makes a screen**: a page with a stack already in it, filling it. Drop a component on the screen and it lands in the stack. The same button makes a plain frame to sketch in, or a stack on its own to build with.
-- **Select a stack and a Layout section is first in the right panel**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Select something inside a stack and the same place says how much room it takes: hug, or fill.
-- **`Shift A` wraps the selection in a stack**, running the way the pieces sit. `Alt Shift A` unwraps it. `Shift A` on a plain frame turns it into a screen.
-- **Click picks the outer layer, double click goes in.** A click on a screen picks the stack under the pointer, not the button deep inside it. Double click to go one layer in, and once you are inside, a click picks the things beside it. `Escape` goes back out a layer at a time, and `Cmd` click picks the deepest thing straight away. Pointing at the screen outlines exactly what a click would pick.
-- **Drag to place.** A line shows where a thing would go among its neighbors, in the stack it is over. Arrow keys step it along its stack. The Layers list shows which way each stack runs, and a drag there reorders and moves between stacks too.
+- **The Screen button makes a screen** (`F`): one press puts down a desktop-sized screen beside the last one, with a column already filling it. Drop a component on the screen and it lands in that column. The screen's own layout is never a thing to pick: it has no row in Layers, and its direction, gap and padding are in the screen's panel.
+- **Row and Column are the first two tiles in the Components tab.** They are your layout component, set to run across or down. Drag one in to build with.
+- **Select a row or column and Layout is first in the right panel**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Under it, **Size** says how much room it takes: hug, or fill. Select something inside one and Size says the same for it.
+- **`Shift A` wraps the selection in a row or column**, running the way the pieces sit. `Alt Shift A` unwraps it, and so does the Unwrap button beside Layout. A screen from an older board that has no layout yet shows **Layout: Add** in its panel, which does the same for the whole screen.
+- **Click picks the outer layer, double click goes in.** A click on a screen picks the row or column under the pointer, not the button deep inside it. Double click to go one layer in, and once you are inside, a click picks the things beside it. `Escape` goes back out a layer at a time, and `Cmd` click picks the deepest thing straight away. Pointing at the screen outlines exactly what a click would pick.
+- **Drag to place.** A line shows where a thing would go among its neighbors, with the name of what would take it, and the thing you are dragging steps aside so the line is in the clear. Arrow keys step it along its row or column. The Layers list names each one Row or Column, and a drag there reorders and moves between them too.
 
-With no `layout` in the config, select a frame and switch **Page** on, then drag a stack into it and components into the stack. Layout is your own components all the way down: the gaps, the padding and the type styles on a page are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#layout-comes-from-your-components).
+With no `layout` in the config, a screen is a plain frame: components sit on it where you put them, and there are no Row and Column tiles. Layout is your own components all the way down: the gaps, the padding and the type styles on a screen are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#layout-comes-from-your-components).
 
-A page is also a file of your own code. Select the page, and next to **Export** choose **Copy** or **Download**:
+A screen is also a file of your own code. Select the screen, and beside **Code** in the right panel choose **Copy** or **Download**:
 
 ```tsx
 import { Button } from "@/ui/Button";
@@ -197,7 +204,7 @@ export default {
 };
 ```
 
-With **themes**, the bar in the bottom right corner gets a theme button for the board: with two themes, one press goes from light to dark and back. A frame or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
+With **themes**, the bar in the bottom right corner gets a theme button for the board: with two themes, one press goes from light to dark and back. A screen or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
 
 With **tokens**, the left panel gets a Tokens tab: every custom property in that stylesheet, grouped by the file's own comments, with its value in each theme. Colors have a swatch and a picker. A change shows on every component at once, and Save and Revert stay at the bottom of the panel, on every tab, until it is saved. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
@@ -233,8 +240,9 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | | |
 |---|---|
 | Select, Hand | `V`, `H` |
-| Interact, and back to Edit | `P`, `Escape` |
-| Note, Text, Shape, Connector, Section, Frame, Image | `N`, `T`, `R`, `A`, `S`, `F`, `I` |
+| New screen | `F` |
+| Note, Text, Shape, Connector, Section, Image | `N`, `T`, `R`, `A`, `S`, `I` |
+| Preview, and back to editing | `P`, `Escape` |
 | Pan | Scroll, or hold `Space` and drag |
 | Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
 | Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |
@@ -248,10 +256,10 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | Pick the deepest thing under the pointer | `Cmd` click |
 | Type a component's words where they are | Double click the words |
 | Open the details of the selected component, or of the selected part's component | `Alt O` |
-| Nudge, or step a component along the stack it is in | Arrow keys, with `Shift` for 10 |
-| Wrap the selection in a stack, unwrap a stack | `Shift A`, `Alt Shift A` |
+| Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
+| Wrap the selection in a row or column, unwrap one | `Shift A`, `Alt Shift A` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
-| Leave a dragged component on the board, over a page or a stack | Hold `Cmd` as you let go |
+| Leave a dragged component on the board, over a screen or a row or column | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |
 | Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
 | Align centers, middles | `Alt H`, `Alt V` |
@@ -266,11 +274,11 @@ On Windows and Linux, `Ctrl` stands in for `Cmd`.
 
 Matter stays small on purpose.
 
-- It does not change your code. The one exception is the one you ask for: Save for the design tokens writes the values you changed into the token stylesheets your config names. An exported page is copied or downloaded, never written into the project.
+- It does not change your code. The one exception is the one you ask for: Save for the design tokens writes the values you changed into the token stylesheets your config names. An exported screen is copied or downloaded, never written into the project.
 - The board is the source and the code comes from it. A change to the exported file does not come back to the board.
 - No accounts, no cloud, no multiplayer. It is one person on one machine.
 - No app to install. It is a local server and a browser tab.
-- Components need a Vite project with React. Notes, pictures and frames work in any folder.
+- Components need a Vite project with React. Notes, pictures and screens work in any folder.
 
 How it is built, and why, is in [SPEC.md](SPEC.md).
 

@@ -17,6 +17,8 @@ export interface TreeNode {
   slots?: Record<string, TreeNode[]>;
   /** True when a click on it goes to a frame, so it can say so under the pointer. */
   link?: true;
+  /** True for the only thing straight in a screen. It is the screen's own layout, so with nothing in it it is not marked as empty: an empty screen is just the screen. */
+  alone?: true;
 }
 
 /** The slot a child is in when it names none: the first one its parent's definition lists. */
@@ -149,7 +151,8 @@ export function heldTrees(items: readonly Item[]): Map<string, Record<string, Tr
       if (slots) trees.set(item.id, slots);
     } else {
       const nodes = (within.get(item.id) ?? []).flatMap((child) => nodeOf(within, child, seen) ?? []);
-      if (nodes.length > 0) trees.set(item.id, { [FIRST_SLOT]: nodes });
+      const only = nodes.length === 1 ? nodes[0] : undefined;
+      if (nodes.length > 0) trees.set(item.id, { [FIRST_SLOT]: only ? [{ ...only, alone: true }] : nodes });
     }
   }
   return trees;

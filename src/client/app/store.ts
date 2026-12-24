@@ -11,10 +11,19 @@ import type { GapGuide, Guide } from "../../shared/snapping.ts";
  * the components, which then take the pointer and the keyboard themselves.
  * The rest each make one kind of item.
  */
-export type Tool = "select" | "hand" | "interact" | "note" | "text" | "shape" | "section" | "frame" | "arrow" | "image";
+/** `interact` is the tool that is on in Preview: the components take the pointer and the keys. */
+export type Tool = "select" | "hand" | "interact" | "note" | "text" | "shape" | "section" | "arrow" | "image";
 
-/** What the Frame tool makes: a screen laid out by the project's layout component, a plain frame to sketch in, or one container. */
-export type FrameKind = "screen" | "frame" | "container";
+/**
+ * A run of Preview. `screen` is the one screen that is shown, alone and
+ * fitted in the window, or null on a board with no screens, which is then
+ * run where it is. `back` is how the board was looked at before, which is
+ * what going back to editing puts back.
+ */
+export interface Preview {
+  screen: string | null;
+  back: { camera: Camera; selection: string[]; part: readonly PartStep[] | null };
+}
 
 /** What the left panel shows: what is on the board, the project's components, or its design tokens. */
 export type LeftTab = "layers" | "components" | "tokens";
@@ -52,8 +61,6 @@ export interface Placing {
   y: number;
   /** True while it is dragged from its tile: letting go puts it down. Otherwise a press on the board does. */
   held: boolean;
-  /** True for a container picked from the Frame tool, which stays on while it rides. */
-  tool?: true;
 }
 
 /** Words of a component being typed where they are drawn. */
@@ -93,8 +100,10 @@ export interface State {
   /** The board whose name is being typed in the list. */
   renaming: string | null;
   tool: Tool;
-  /** What the Shape, Arrow and Frame tools make: the shape, the kind of line and the kind of frame last picked. */
-  draw: { shape: ShapeKind; line: Line; frame: FrameKind };
+  /** What the Shape and Arrow tools make: the shape and the kind of line last picked. */
+  draw: { shape: ShapeKind; line: Line };
+  /** The run of Preview that is on, or null while the board is being edited. */
+  preview: Preview | null;
   /** An arrow drawn off the side of an item and let go on empty board, and the point it was left at: what goes there is being picked. */
   offer: { arrow: string; x: number; y: number } | null;
   /** A drag is moving or sizing what is selected. */
@@ -124,7 +133,8 @@ export interface State {
   /** How many times a thing on the board was used under Interact and then left. A new number draws it afresh, as it was designed. */
   runs: Readonly<Record<string, number>>;
   runtime: RuntimeSnapshot;
-  toast: { id: number; text: string } | null;
+  /** One short thing said at the bottom of the window. With `undo`, it ends in a button that takes back the change it tells of. */
+  toast: { id: number; text: string; undo?: true } | null;
   canUndo: boolean;
   canRedo: boolean;
   /** Goes up when an item that sizes itself changes size on screen. */
@@ -163,6 +173,8 @@ export interface Overlay {
   sides: { id: string; side: Side | null } | null;
   /** True when `targets` is what would take dragged components. */
   taking: boolean;
+  /** The slot of it they would go in, when that is not its first. */
+  slot: string | null;
   /** The line a dragged component would go at among what a page or another component holds, in the world. */
   drop: Rect | null;
   /** What the dragged box is lined up with, and the equal gaps beside it. */
@@ -172,7 +184,7 @@ export interface Overlay {
 }
 
 const NO_LIST: readonly never[] = [];
-export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, taking: false, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
+export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, taking: false, slot: null, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
 /** Nothing played, and nothing run: one empty record, so nothing is drawn again for it. */
 export const NO_PLAYED: Readonly<Record<string, never>> = {};
@@ -193,7 +205,8 @@ let state: State = {
   wording: null,
   renaming: null,
   tool: "select",
-  draw: { shape: "rectangle", line: "elbow", frame: "screen" },
+  draw: { shape: "rectangle", line: "elbow" },
+  preview: null,
   offer: null,
   dragging: false,
   camera: { x: 0, y: 0, z: 1 },
@@ -201,7 +214,7 @@ let state: State = {
   panels: { left: true, right: true },
   bare: false,
   pointer: null,
-  leftTab: "layers",
+  leftTab: "components",
   widths: { left: 300, right: 264 },
   folded: {},
   hovered: null,
@@ -248,6 +261,13 @@ function endRun(): Partial<State> {
   return ended;
 }
 
+/** What Preview puts back when it ends: how the board was looked at, and what was selected, where that is still there. */
+function previewBack(preview: Preview, items: readonly Item[]): Partial<State> {
+  const ids = new Set(items.map((item) => item.id));
+  const selection = preview.back.selection.filter((id) => ids.has(id));
+  return { camera: preview.back.camera, selection, part: selection.length === preview.back.selection.length ? preview.back.part : null };
+}
+
 /** True from when the selection fell back by itself, because the part that was selected went away, until it is next picked by hand. */
 let fellBack = false;
 
@@ -267,8 +287,11 @@ export function set(patch: Partial<State>): void {
   // A part is in the one thing selected, so whatever selects something is on the thing itself unless it says otherwise.
   const whole = "selection" in patch && !("part" in patch) && state.part !== null ? { part: null } : {};
   if ("selection" in patch) fellBack = false;
+  // Preview ends with the tool it runs under. Back on the same board, the view and the selection are as they were before it. Another board has its own, and is opened for editing.
+  const switched = patch.boardId !== undefined && patch.boardId !== state.boardId;
+  const ended = !leaving ? {} : switched ? { preview: null, tool: "select" as const } : state.preview ? { preview: null, ...previewBack(state.preview, patch.items ?? state.items) } : {};
   // Words are typed in the item that is open, so whatever opens or closes one ends them unless it says otherwise.
-  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...whole, ...patch, ...(leaving ? endRun() : {}) };
+  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...whole, ...patch, ...(leaving ? endRun() : {}), ...ended };
   for (const listener of listeners) listener();
 }
 
@@ -366,12 +389,22 @@ export function reportProblem(id: string, problem: string | undefined): void {
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastCount = 0;
 
-/** Say one short thing at the bottom of the screen for a few seconds. */
-export function toast(text: string, once = false): void {
+/**
+ * Say one short thing at the bottom of the screen for a few seconds. With
+ * `undo` it tells of a big change to the board and ends in an Undo button:
+ * it stays a little longer, and goes at the next change to the board, so
+ * that Undo always means this one thing.
+ */
+export function toast(text: string, { once = false, undo = false }: { once?: boolean; undo?: boolean } = {}): void {
   // Said again while it is still up, as by a key held down, the one that is there stays.
   if (once && state.toast?.text === text) return;
   clearTimeout(toastTimer);
   toastCount += 1;
-  set({ toast: { id: toastCount, text } });
-  toastTimer = setTimeout(() => set({ toast: null }), 5000);
+  set({ toast: { id: toastCount, text, ...(undo ? { undo: true as const } : {}) } });
+  toastTimer = setTimeout(() => set({ toast: null }), undo ? 8000 : 5000);
+}
+
+/** Take away the toast that offers to undo the last change: the board has changed again. */
+export function dropUndoToast(): void {
+  if (state.toast?.undo) set({ toast: null });
 }

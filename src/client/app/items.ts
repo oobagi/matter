@@ -135,7 +135,7 @@ function outermostFirst<T extends BoxItem & Size>(holders: T[]): T[] {
 }
 
 /** The kinds of item a tool puts down with a click. */
-export type PutType = "note" | "text" | "shape" | "section" | "frame" | "image";
+export type PutType = "note" | "text" | "shape" | "section" | "image";
 
 /** How tall a line of text of the usual size is, which is all the size a new text has. */
 const TEXT_LINE = 28;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../src/client/app/items.ts";
-import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, placeInside, renameLayer, type Layer } from "../src/client/app/layers.ts";
+import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, placeInside, renameLayer, shownTree, type Layer } from "../src/client/app/layers.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 import type { DefinitionInfo } from "../src/shared/definitions.ts";
 import { contains } from "../src/shared/geometry.ts";
@@ -340,5 +340,42 @@ describe("pages and components that take others", () => {
     expect(dropTargetAt(rows, at("card"), 0.5, 2)).toMatchObject({ drop: { parent: "card", before: null }, edge: "into" });
     // A button takes nothing, so its middle is only above or below it.
     expect(dropTargetAt(rows, at("one"), 0.4, 3)).toMatchObject({ drop: { parent: "stack", before: "one" }, edge: "above" });
+  });
+});
+
+describe("a screen's own layout", () => {
+  const takes = (item: Item) => item.type === "component" && item.component === "stack";
+  const part = (id: string, parent: string, component = "button"): Item => ({ id, type: "component", parent, x: 0, y: 0, component });
+  const screen: Item[] = [{ ...frame("f", 0, 0, 400, 300), page: true } as Item, part("body", "f", "stack"), part("row", "body", "stack"), part("save", "row"), part("title", "body")];
+
+  it("has no row: what it holds is listed as the screen's", () => {
+    const tree = layerTree(screen, none, takes);
+    expect(ids(tree)).toEqual([["f", [["body", [["row", ["save"]], "title"]]]]]);
+    const shown = shownTree(tree, () => "body");
+    expect(ids(shown)).toEqual([["f", [["row", ["save"]], "title"]]]);
+    const rows = layerRows(shown);
+    expect(rows.map((row) => [row.item.id, row.depth, row.parent])).toEqual([
+      ["f", 0, null],
+      ["row", 1, "f"],
+      ["save", 2, "row"],
+      ["title", 1, "f"],
+    ]);
+  });
+
+  it("stays in the list when the screen has no layout of its own", () => {
+    const tree = layerTree(screen, none, takes);
+    expect(ids(shownTree(tree, () => undefined))).toEqual(ids(tree));
+  });
+
+  it("names a live layout component by the way it lays out", () => {
+    const layout = { component: "stack", direction: { control: "direction", row: "row", column: "column" } };
+    const known = [{ id: "stack", name: "Stack", controls: { direction: { type: "select" as const, options: ["row", "column"], value: "column" } } }];
+    const stack = (extra: object = {}): Item => ({ id: "s", type: "component", x: 0, y: 0, component: "stack", ...extra }) as Item;
+    expect(layerName(stack(), known, [], layout)).toBe("Column");
+    expect(layerName(stack({ values: { direction: "row" } }), known, [], layout)).toBe("Row");
+    // In one of its states it is the component as its file shows it, and goes by its name.
+    expect(layerName(stack({ state: "Wide" }), known, [], layout)).toBe("Stack · Wide");
+    expect(layerName(stack({ name: "Header" }), known, [], layout)).toBe("Header");
+    expect(layerName(stack(), known)).toBe("Stack");
   });
 });

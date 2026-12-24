@@ -2,15 +2,16 @@
 import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
+import { resolveLayout } from "../../shared/layout.ts";
 import { placeNew } from "../../shared/placement.ts";
-import { stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
-import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, readingOrder, slotOf, takeOut, topmost, withHeld, type Place } from "../../shared/tree.ts";
+import { layoutBodyOf, stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
+import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, slotOf, topmost, withHeld, type Place } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, moveBy, removeItems, reorder, type AlignTo, type Clones, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
-import { dropLayers, renameLayer, type LayerDrop } from "./layers.ts";
+import { dropLayers, layerName, renameLayer, type LayerDrop } from "./layers.ts";
 import { slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
@@ -30,7 +31,10 @@ export function setTool(tool: Tool): void {
   // Picking a tool gives up a component that was on its way to the board.
   // A tool that puts something down shows its footprint at once, where the pointer already is.
   const pointer = isPutTool(tool) ? pointerAt() : null;
+  const ending = get().preview !== null && tool !== "interact";
   set(tool === "interact" ? { tool, editing: null, placing: null, offer: null, selection: [], pointer } : { tool, editing: null, placing: null, offer: null, pointer });
+  // Preview put the view back as it was before it, which is the one to come back to next time.
+  if (ending) rememberCamera();
 }
 
 /** Pick the shape the Shape tool draws, or the kind of line the Arrow tool does. The tool is picked with it. */
@@ -39,18 +43,13 @@ export function setDraw(what: { shape: ShapeKind } | { line: Line }): void {
   setTool("shape" in what ? "shape" : "arrow");
 }
 
-const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "shape", "section", "frame", "image"]);
+const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "shape", "section", "image"]);
 
 /** True for a tool that puts an item down where the board is pressed. */
 export function isPutTool(tool: Tool): tool is PutType {
   return PUT_TOOLS.has(tool);
 }
 
-/** The component that is open for use while the board is being arranged, if one is. */
-export function componentInUse(): string | undefined {
-  const { editing, wording, items } = get();
-  return editing !== null && wording === null && items.some((item) => item.id === editing && item.type === "component") ? editing : undefined;
-}
 
 export function select(selection: string[]): void {
   set({ selection });
@@ -65,13 +64,21 @@ export function selectAll(): void {
 export function stepOutSelection(): void {
   const { items, selection } = get();
   const out = selection.length === 1 ? stepOut(items, selection[0] as string) : undefined;
-  select(out === undefined ? [] : [out]);
+  const above = out === undefined ? undefined : stepOut(items, out);
+  select(out === undefined ? [] : [above !== undefined && screenLayout(items, above) === out ? above : out]);
+}
+
+/** The row or column that fills a screen is the screen's own layout and never a thing to pick, so going in passes over it, and so does going out. */
+function screenLayout(items: readonly Item[], screen: string): string | undefined {
+  const { info, runtime } = get();
+  return layoutBodyOf(items, screen, takesComponents, resolveLayout(info?.layout, runtime.definitions)?.component);
 }
 
 /** Enter on something that holds others goes in, to the first of them. Says whether it did. */
 export function stepInSelection(): boolean {
   const { items, selection } = get();
-  const first = selection.length === 1 ? stepIn(items, selection[0] as string) : undefined;
+  const only = selection.length === 1 ? (selection[0] as string) : undefined;
+  const first = only === undefined ? undefined : stepIn(items, screenLayout(items, only) ?? only);
   if (first === undefined) return false;
   select([first]);
   return true;
@@ -99,14 +106,6 @@ export function linkFor(id: string): FrameItem | undefined {
     if (frame) return frame;
   }
   return undefined;
-}
-
-/** Show the frame a component is linked to, whole. False when it is linked to none. */
-export function followLink(id: string): boolean {
-  const frame = linkFor(id);
-  if (!frame) return false;
-  zoomToFit(boundsOf(frame, measure));
-  return true;
 }
 
 /** Type a component's own words where it draws them: the ones its text control `control` holds, found at this point on the board. */
@@ -169,8 +168,6 @@ export function createAt(type: PutType, point: Point, size?: { w: number; h: num
       return addItems([{ id, type, x, y, ...(size ? { w } : {}), size: DEFAULTS.text.size, text: "" }], { edit: true });
     case "section":
       return addItems([{ id, type, x, y, w, h, color: DEFAULTS.section.color, title: "Section" }], { edit: true });
-    case "frame":
-      return addItems([{ id, type, x, y, w, h, title: "Desktop" }]);
     case "image":
       // An empty place for a picture.
       return addItems([{ id, type, x, y, w, h }]);
@@ -278,35 +275,6 @@ export function addComponentInto(definition: DefinitionInfo, place: Place, look?
   set({ selection: [id], editing: null, tool: "select" });
 }
 
-/**
- * Make a frame a page, or an ordinary frame again. A page takes in the
- * components that sit wholly inside it, in the order they read: row by row
- * down the frame, and left to right along each. Made ordinary again, what it held stays where it was drawn, on
- * the board itself.
- */
-export function setPage(id: string, page: boolean): void {
-  change((list) => {
-    const frame = list.find((item) => item.id === id);
-    if (frame?.type !== "frame" || (frame.page === true) === page) return list;
-    const { page: _page, ...plain } = frame;
-    if (!page) {
-      const places = new Map(childrenOf(list, id).flatMap((child) => (hasPlace(child, measure) ? [[child.id, boundsOf(child, measure)] as const] : [])));
-      // One that was never seen has no place to keep, and goes to the frame's corner.
-      for (const child of childrenOf(list, id)) if (!places.has(child.id)) places.set(child.id, { x: frame.x, y: frame.y, w: 0, h: 0 });
-      return takeOut(list, places).map((item) => (item.id === id ? plain : item));
-    }
-    const room = boundsOf(frame, measure);
-    const inside = list.filter((item): item is ComponentItem => item.type === "component" && !isHeld(item) && contains(room, boundsOf(item, measure)));
-    const order = readingOrder(inside.map((item) => boundsOf(item, measure)));
-    const next = list.map((item) => (item.id === id ? { ...plain, page: true as const } : item));
-    return putInto(
-      next,
-      order.map((index) => (inside[index] as ComponentItem).id),
-      { parent: id },
-    );
-  });
-}
-
 export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {
   const wanted = new Set(targets);
   change((list) => list.map((item) => (wanted.has(item.id) ? patch(item) : item)), merge ? { merge } : {});
@@ -315,9 +283,17 @@ export function patchItems(targets: readonly string[], patch: (item: Item) => It
 export function deleteSelection(): void {
   const { selection } = get();
   if (selection.length === 0) return;
+  const { items } = get();
   // What a thing holds goes with it.
+  const gone = withHeld(items, selection);
+  const picked = items.filter((item) => selection.includes(item.id));
   change((list) => removeItems(list, withHeld(list, selection)));
   set({ selection: [], editing: null });
+  // A lot went at one press: say what, with the way straight back.
+  const only = picked.length === 1 ? picked[0] : undefined;
+  const { definitions } = get().runtime;
+  if (only && gone.size > 1) toast(`Deleted ${layerName(only, definitions, items, resolveLayout(get().info?.layout, definitions))}`, { undo: true });
+  else if (picked.length >= 5) toast(`Deleted ${picked.length} things`, { undo: true });
 }
 
 /**

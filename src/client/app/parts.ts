@@ -246,7 +246,7 @@ export function partIsReadOnly(): boolean {
   const chosen = selectedPart();
   if (!chosen) return false;
   const part = partAt(shapeOf(chosen.item), chosen.path);
-  toast(`${part ? partName(part) : "This"} is part of ${componentName(chosen.item)}`, true);
+  toast(`${part ? partName(part) : "This"} is part of ${componentName(chosen.item)}`, { once: true });
   return true;
 }
 

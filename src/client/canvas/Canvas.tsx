@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
-import { rootOf } from "../../shared/tree.ts";
 import { Image as ImageIcon } from "lucide-react";
 import { DEFAULTS } from "../../shared/board.ts";
 import { toWorld } from "../../shared/geometry.ts";
@@ -10,6 +9,7 @@ import { footprint, paintOrder } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
 import { attachParts, redrawn } from "../app/parts.ts";
 import { withPlayed } from "../app/play.ts";
+import { previewed } from "../app/preview.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
@@ -90,12 +90,6 @@ function Footprint() {
           <div className="m-title">Section</div>
         </div>
       );
-    case "frame":
-      return (
-        <div className="m-ui m-item m-frame m-footprint" style={sized}>
-          <div className="m-title">Desktop</div>
-        </div>
-      );
   }
 }
 
@@ -107,11 +101,14 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const selection = useStore((state) => state.selection);
   const editing = useStore((state) => state.editing);
   const wording = useStore((state) => state.wording);
+  const preview = useStore((state) => state.preview);
   const camera = useStore((state) => state.camera);
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
   const placing = useStore((state) => state.placing !== null);
+  // Components dragged on the board, while something would take them: they step out of the way of the line that shows where.
+  const taken = useStore((state) => state.dragging && state.overlay.taking);
   const details = useStore((state) => state.details !== null);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const themeName = useStore((state) => state.theme);
@@ -153,9 +150,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const shown = useMemo(() => withPlayed(items, played), [items, played]);
   const ordered = useMemo(() => paintOrder(shown), [shown]);
   const held = useMemo(() => keptTrees(shown), [shown]);
-  // Something held that is open for use opens all of what it is in: one tree is drawn together.
-  // One whose words are being typed where they are is not in use: the typing is Matter's, over it.
-  const inUse = useMemo(() => (editing === null || wording !== null ? null : rootOf(items, editing)), [items, editing, wording]);
+  // Preview shows one screen and nothing else. The rest stays as it is drawn, unseen, so going back to editing is at once.
+  const only = useMemo(() => (tool === "interact" ? previewed({ items, preview }) : undefined), [tool, items, preview]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
   const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
@@ -165,11 +161,11 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : details ? (panning ? "grabbing" : "look") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool} data-looking={looking || undefined}>
+    <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
       <Grid />
       <div ref={board} className="m-world" style={world}>
         {ordered.map((item) => (
-          <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} using={inUse === item.id} host={host} theme={themeOf(item)} held={held.get(item.id)} />
+          <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
         ))}
         <Arrows items={items} selection={chosen} editing={editing} />
         <Footprint />

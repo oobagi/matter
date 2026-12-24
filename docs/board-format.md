@@ -109,7 +109,7 @@ The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` poi
 
 **`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything wholly inside it in that theme; without one it follows the board. A name the config does not have counts as none.
 
-**`link`** on a component is the id of a frame on the same board. Under Interact, a click on the component goes to that frame, and the component still does whatever it does in the app. A click on something with no link of its own follows the link of the nearest thing it is in. A link to anything that is not a frame on the board is dropped when the file is read.
+**`link`** on a component is the id of a frame on the same board. In Preview, a click on the component goes to that frame, and the component does nothing of its own. A click on something with no link of its own follows the link of the nearest thing it is in. A link to anything that is not a frame on the board is dropped when the file is read.
 
 **An empty picture** is an `image` with no `src`: a place kept for a picture, 360 x 240 unless it has a size. It is drawn as an empty box with a Choose image button. When a picture is put in it, the picture is shown whole, as large as fits that box and never larger than it is, and the item takes the picture's shape.
 
@@ -148,6 +148,8 @@ If no definition has that id, the board shows a small placeholder in its place a
 | `slot` on a component | Which of its parent's slots it is in. Leave it out for the first. A page has no slots. |
 
 A component with a `parent` is laid out by what holds it, so it has no `x`, `y`, `w` or `h`, and Matter writes none. Where it comes among the others in the same place is its order in the file: the earlier, the nearer the start. Matter keeps everything a component holds right after it in the file, but any order reads the same.
+
+When the one thing a page holds is the project's [layout component](components.md#naming-your-layout-component), live and not in one of its states, the app treats it as the screen's own layout: it is never picked or listed by itself, and its settings are in the screen's panel. The file is the same either way.
 
 Only components can be held this way. A `parent` that is not on the board, is not a page or a component, or leads back around to the item itself is dropped, and the component is put on the board on its own. One named for a slot its parent does not have goes into the first.
 

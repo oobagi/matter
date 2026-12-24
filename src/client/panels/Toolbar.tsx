@@ -1,15 +1,16 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, Pencil, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2 } from "lucide-react";
+import { CircleQuestionMark, Hand, Image, Minus, Monitor, MousePointer2, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2 } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
 import { setDraw, setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
-import { layoutFor, pickFrameTool, setFrameKind } from "../app/layout.ts";
+import { newScreen } from "../app/layout.ts";
+import { endPreview, previewName, startPreview } from "../app/preview.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { panelReach } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
-import { FRAME_ICONS, FRAME_OPTIONS, LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
+import { LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
 import { ThemeButton } from "./ThemeButton.tsx";
 
 interface ToolEntry {
@@ -19,14 +20,13 @@ interface ToolEntry {
   shortcut: string;
 }
 
-/** The tools that put one kind of thing down. Shape and Connector, which come between these, each stand for several. */
+/** The tools that put one kind of thing down on the board around a screen. Shape and Connector, which come between these, each stand for several. */
 const WRITING: readonly ToolEntry[] = [
   { tool: "note", icon: StickyNote, label: "Note", shortcut: "n" },
   { tool: "text", icon: Type, label: "Text", shortcut: "t" },
 ];
 const PLACES: readonly ToolEntry[] = [
   { tool: "section", icon: SquareDashed, label: "Section", shortcut: "s" },
-  { tool: "frame", icon: Monitor, label: "Frame", shortcut: "f" },
   { tool: "image", icon: Image, label: "Image", shortcut: "i" },
 ];
 
@@ -35,25 +35,18 @@ const stay = () => {};
 /**
  * A tool that stands for several kinds: its button shows the kind used last, which is what a press puts down,
  * and while the tool is on the kinds are in a row over it, to pick another. The row goes when the tool does.
- * `onPick` is for a tool that a press does more to than turn on.
  */
-function KindTool<T extends string>({ entry, on, kind, kinds, onKind, onPick }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void; onPick?: () => void }) {
+function KindTool<T extends string>({ entry, on, kind, kinds, onKind }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={onPick ?? (() => setTool(entry.tool))} />
+      <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={() => setTool(entry.tool)} />
       <Popover open={on} onClose={stay} pinned anchor={button} label={entry.label} size="compact" side="top" align="center" gap={16}>
         <SegmentedControl size="large" label={entry.label} value={kind} options={kinds} onChange={onKind} />
       </Popover>
     </>
   );
 }
-
-/** What the board is for right now: arranging it, or using the components on it. */
-const MODES = [
-  { value: "edit", icon: Pencil, label: "Edit", shortcut: "v" },
-  { value: "interact", icon: Play, label: "Interact", shortcut: "p" },
-] as const;
 
 /** The question mark at the end of the view bar, and the sheet of shortcuts it opens. The `?` key opens it too. */
 function Help() {
@@ -112,46 +105,54 @@ const EDGE = 12;
 /** How the bars along the bottom fit the window: side by side with the left panel reaching down past them, side by side under it, or one over the other. */
 export type DockFit = "wide" | "lifted" | "stacked";
 
-/** Edit or Interact, the tools, and undo and redo, in the middle of the bottom of the canvas. */
+/**
+ * The tools, in the middle of the bottom of the canvas. Two of them have their word on them, since they are what a
+ * screen is made and tried with: Screen makes one at a press, and Preview runs it. The rest are for the board around
+ * a screen. In a window too narrow for the bar the two words go, and their tooltips still say them. In Preview the bar is only the way back, with the name of the screen that is shown.
+ */
 function Tools() {
   const tool = useStore((state) => state.tool);
-  const mode = tool === "interact" ? "interact" : "edit";
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
   const draw = useStore((state) => state.draw);
-  // A project that has named its layout component can make a screen and a container as well as a frame. A container rides the pointer with the Select tool on, and its tool stays lit until it is put down.
-  const kinds = useStore((state) => layoutFor(state) !== undefined);
-  const riding = useStore((state) => state.placing?.tool === true);
+  const previewing = useStore(previewName);
+
+  if (tool === "interact") {
+    return (
+      <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Preview">
+        {previewing !== undefined && <span className="m-toolbar-name">{previewing}</span>}
+        <Button variant="primary" size="large" onClick={endPreview}>
+          Back to editing
+          <Kbd shortcut="esc" />
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Tools">
-      <SegmentedControl
-        size="large"
-        label="Mode"
-        value={mode}
-        options={MODES}
-        // Every tool but Interact is part of Edit, so pressing Edit again leaves the tool that is on alone.
-        onChange={(next) => next !== mode && setTool(next === "interact" ? "interact" : "select")}
-      />
-      <Separator direction="vertical" />
-      <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select" && !riding} onClick={() => setTool("select")} />
+      <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
+      <Separator direction="vertical" />
+      <Button variant="ghost" size="large" icon={Monitor} tip="New screen" shortcut="f" aria-label="Screen" onClick={newScreen}>
+        <span className="m-toolbar-word">Screen</span>
+      </Button>
       <Separator direction="vertical" />
       {WRITING.map((entry) => (
         <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
       ))}
       <KindTool entry={{ tool: "shape", icon: SHAPE_ICONS[draw.shape], label: "Shape", shortcut: "r" }} on={tool === "shape"} kind={draw.shape} kinds={SHAPE_OPTIONS} onKind={(shape) => setDraw({ shape })} />
       <KindTool entry={{ tool: "arrow", icon: LINE_ICONS[draw.line], label: "Connector", shortcut: "a" }} on={tool === "arrow"} kind={draw.line} kinds={LINE_OPTIONS} onKind={(line) => setDraw({ line })} />
-      {PLACES.map((entry) =>
-        entry.tool === "frame" && kinds ? (
-          <KindTool key={entry.tool} entry={{ ...entry, icon: FRAME_ICONS[draw.frame] }} on={tool === "frame" || riding} kind={draw.frame} kinds={FRAME_OPTIONS} onKind={(kind) => setFrameKind(kind)} onPick={() => pickFrameTool()} />
-        ) : (
-          <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
-        ),
-      )}
+      {PLACES.map((entry) => (
+        <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
+      ))}
       <Separator direction="vertical" />
       <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} onClick={undo} />
       <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} onClick={redo} />
+      <Separator direction="vertical" />
+      <Button variant="secondary" size="large" icon={Play} tip="Preview" shortcut="p" aria-label="Preview" onClick={() => startPreview()}>
+        <span className="m-toolbar-word">Preview</span>
+      </Button>
     </div>
   );
 }

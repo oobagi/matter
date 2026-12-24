@@ -73,11 +73,12 @@ export function recallSidebar(): void {
     set({
       widths: { left: wide("left"), right: wide("right") },
       // A component's details are open beside its tile, so an address that opens them opens that tab.
-      leftTab: get().details !== null || tab === "components" ? "components" : tab === "tokens" ? "tokens" : "layers",
+      // It opens on Components, where a screen is built from, and after that as it was left.
+      leftTab: get().details !== null ? "components" : tab === "layers" || tab === "tokens" ? tab : "components",
       folded: Object.fromEntries((Array.isArray(folded) ? folded : []).filter((entry): entry is string => typeof entry === "string").map((entry) => [entry, true as const])),
     });
   } catch {
-    // Start on Layers with everything open.
+    // Start on Components with everything open.
   }
 }
 

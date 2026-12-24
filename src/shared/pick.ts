@@ -40,6 +40,17 @@ export function bodyOf(items: readonly Item[], page: string, holds: (item: Item)
   return only && holds(only) ? only.id : undefined;
 }
 
+/**
+ * A screen's own layout: its body, when that is the project's layout
+ * component, whose id is `layout`. It is never a thing to pick by itself.
+ * The screen is picked in its place, and its settings are the screen's.
+ */
+export function layoutBodyOf(items: readonly Item[], page: string, holds: (item: Item) => boolean, layout: string | undefined): string | undefined {
+  const id = layout === undefined ? undefined : bodyOf(items, page, holds);
+  const body = id === undefined ? undefined : items.find((item) => item.id === id);
+  return body?.type === "component" && body.component === layout && body.state === undefined ? id : undefined;
+}
+
 /** How many of a path's outermost entries are the page's body: one or none. */
 export function floorOf(items: readonly Item[], path: readonly string[], holds: (item: Item) => boolean): number {
   const first = items.find((item) => item.id === path[0]);

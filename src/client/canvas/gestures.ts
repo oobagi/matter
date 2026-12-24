@@ -25,9 +25,9 @@ import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
+import { screenBody } from "../app/layout.ts";
 import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
-import { createScreen, frameKind } from "../app/layout.ts";
 import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
 import { partIsReadOnly, partUnder, pointAtPart, selectedPart, selectPart } from "../app/parts.ts";
 import { get, measure, NO_OVERLAY, set, usedInRun, type Overlay, type State } from "../app/store.ts";
@@ -95,6 +95,14 @@ export function attachGestures(canvas: HTMLElement): () => void {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const worldPoint = (event: { clientX: number; clientY: number }): Point => toWorld(get().camera, screenPoint(event));
+
+  /** What a press picks inside `root` (see `pickUnder`). The row or column that fills a screen is never picked: the screen is. */
+  const pickIn = (holder: string, under: string | undefined, how: "click" | "drill" | "deepest"): string => {
+    const picked = pickUnder(holder, under, how);
+    const { items } = get();
+    const top = items.find((item) => item.id === holder);
+    return top && picked === screenBody(items, top) ? holder : picked;
+  };
 
   /** What of Matter's a press landed on. Elements of the project's own are looked through. */
   const hitIn = (nodes: Iterable<EventTarget>): Hit => {
@@ -175,9 +183,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   /** What shows where dragged components would go: the thing that would take them, and the line among what it holds. */
-  const dropMarks = (world: Point, moving: ReadonlySet<string>, free: boolean): Pick<State["overlay"], "targets" | "taking" | "drop"> => {
+  const dropMarks = (world: Point, moving: ReadonlySet<string>, free: boolean): Pick<State["overlay"], "targets" | "taking" | "slot" | "drop"> => {
     const drop = free ? undefined : dropUnder(world, moving);
-    return { targets: drop ? [drop.place.parent] : NO_OVERLAY.targets, taking: drop !== undefined, drop: drop?.line ?? null };
+    return { targets: drop ? [drop.place.parent] : NO_OVERLAY.targets, taking: drop !== undefined, slot: drop?.place.slot ?? null, drop: drop?.line ?? null };
   };
 
   /**
@@ -242,6 +250,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // Under a component's details the board is looked at, not changed. A drag moves the view, as it does under Interact, and a press that goes nowhere closes them, as one beside a menu does.
       return begin(event, { kind: "look", start: point, cameraX: state.camera.x, cameraY: state.camera.y, moved: false });
     }
+    // The Preview button on the line of a screen's name is a button, and the press is its own.
+    if (hitIn(path).part === "play") return;
     if (state.tool === "interact") {
       // A press inside a component is the component's. Anywhere else, it moves the view.
       const used = hitIn(path);
@@ -313,7 +323,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // the outer layer first, then by levels, as a click picks in Figma. With Command or Control, the deepest thing there.
       const holder = id;
       const under = target.part === "label" || target.part === "edge" ? undefined : heldAt(holder, world);
-      const picked = under === undefined ? holder : pickUnder(holder, under, deepKey(event) ? "deepest" : "click");
+      const picked = under === undefined ? holder : pickIn(holder, under, deepKey(event) ? "deepest" : "click");
       const deep = picked === holder ? undefined : picked;
       let inside: string | undefined;
       if (deep) {
@@ -400,7 +410,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
     const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge" && target.part !== "action";
     const under = inRoom ? heldAt(target.id as string, worldPoint(at)) : undefined;
-    const picked = under === undefined || target.id === undefined ? undefined : pickUnder(target.id, under, deep ? "deepest" : "click");
+    const picked = under === undefined || target.id === undefined ? undefined : pickIn(target.id, under, deep ? "deepest" : "click");
     mark(picked === undefined || picked === target.id ? null : picked);
     const within = inRoom ? (under ?? (target.id as string)) : undefined;
     const path = within === undefined ? undefined : partToPoint(target.id as string, within, at, deep);
@@ -657,10 +667,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const box = fromPoints(done.start, world);
         // A drag draws it that size. A press alone puts one down at the usual size. Text is drawn only as wide as the drag: it is as tall as its words.
         const drawn = done.moved && box.w * state.camera.z > SMALLEST_DRAWN && (done.what === "text" || box.h * state.camera.z > SMALLEST_DRAWN);
-        // With a layout component to make one with, the Frame tool puts down a screen.
-        const create = done.what === "frame" && frameKind() === "screen" ? createScreen : (point: Point, size?: { w: number; h: number }) => createAt(done.what, point, size);
-        if (drawn) create(box, { w: Math.round(box.w), h: Math.round(box.h) });
-        else create(done.start);
+        if (drawn) createAt(done.what, box, { w: Math.round(box.w), h: Math.round(box.h) });
+        else createAt(done.what, done.start);
         break;
       }
       case "arrow": {
@@ -782,7 +790,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const inRoom = target.id !== undefined && target.part !== "label" && target.part !== "edge";
     const under = inRoom ? heldAt(target.id as string, worldPoint(event)) : undefined;
     // It goes one level further in than what is selected, toward the pointer, and with Command or Control straight to the deepest thing there.
-    const drilled = inRoom ? pickUnder(target.id as string, under, deepKey(event) ? "deepest" : "drill") : undefined;
+    const drilled = inRoom ? pickIn(target.id as string, under, deepKey(event) ? "deepest" : "drill") : undefined;
     const deep = drilled === target.id ? undefined : drilled;
     // A bar on a stretch of the selected connector lies on its line, so a double click on one is a double click on the line.
     const onLine = target.run !== undefined ? state.selection[0] : undefined;

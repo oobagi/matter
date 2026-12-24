@@ -96,16 +96,27 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** `primary` is the one main action, in solid ink. `secondary` is a quiet fill. `ghost` has no fill until hovered. */
   variant?: "primary" | "secondary" | "ghost";
   icon?: IconType;
+  /** Large is the toolbar's size, 36 px, for a tool that has its word on it. The default is 28 px. */
+  size?: "medium" | "large";
+  /** What its tooltip says, and the key that does the same. With neither it has no tooltip: its words say what it does. */
+  tip?: string;
+  shortcut?: string;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** A button with words on it. For an icon alone, use IconButton. */
-export function Button({ variant = "secondary", icon: Icon, className, children, type = "button", ref, ...rest }: ButtonProps) {
-  return (
-    <button ref={ref} type={type} className={cx("m-button", className)} data-variant={variant} {...rest}>
-      {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" />}
+export function Button({ variant = "secondary", icon: Icon, size = "medium", tip, shortcut, className, children, type = "button", ref, ...rest }: ButtonProps) {
+  const button = (
+    <button ref={ref} type={type} className={cx("m-button", className)} data-variant={variant} data-size={size === "large" ? size : undefined} {...rest}>
+      {Icon && <Icon size={size === "large" ? 18 : 14} strokeWidth={1.75} aria-hidden="true" />}
       {children}
     </button>
+  );
+  if (tip === undefined) return button;
+  return (
+    <Tooltip label={tip} {...(shortcut ? { shortcut } : {})}>
+      {button}
+    </Tooltip>
   );
 }
 

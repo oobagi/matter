@@ -304,7 +304,8 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   );
   const place = useContext(Place);
   const link = node.link === true;
-  const empty = entry !== undefined && !problem && !state && isEmpty(entry.info, node.slots);
+  // The one thing that fills a screen is the screen's own layout: empty, it is an empty screen, and says nothing.
+  const empty = entry !== undefined && !problem && !state && node.alone !== true && isEmpty(entry.info, node.slots);
   useLayoutEffect(() => {
     if (!place) return;
     let watching = watched.get(place);

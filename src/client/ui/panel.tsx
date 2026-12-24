@@ -282,12 +282,14 @@ interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "child
   current?: boolean;
   /** What the picture is painted with, when it is not the page's own color. */
   paint?: CSSProperties | undefined;
+  /** True for a picture Matter draws itself, which is on Matter's own background in every theme. */
+  own?: boolean;
   /** The picture. */
   children: ReactNode;
 }
 
 /** One tile of a grid: a picture with its name under it. The tile is a button. */
-export function Tile({ label, grab = false, wide = false, current = false, paint, className, children, ...rest }: TileProps) {
+export function Tile({ label, grab = false, wide = false, current = false, paint, own = false, className, children, ...rest }: TileProps) {
   const button = useRef<HTMLButtonElement>(null);
   // The tile of what is open is brought into sight when it is wholly out of it, as after a link or the Back button. One that was just pressed stays under the pointer.
   useEffect(() => {
@@ -302,7 +304,7 @@ export function Tile({ label, grab = false, wide = false, current = false, paint
   }, [current]);
   return (
     <button ref={button} type="button" className={cx("m-tile", className)} data-grab={grab} data-wide={wide} aria-current={current ? "true" : undefined} {...rest}>
-      <span className="m-tile-picture" style={paint}>
+      <span className="m-tile-picture" data-own={own || undefined} style={paint}>
         {children}
       </span>
       <span className="m-tile-label">{label}</span>

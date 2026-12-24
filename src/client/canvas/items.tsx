@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Image as ImageIcon, TriangleAlert } from "lucide-react";
+import { Image as ImageIcon, Play, TriangleAlert } from "lucide-react";
 import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type NoteItem, type SectionItem, type ShapeItem, type ShapeKind, type TextItem } from "../../shared/board.ts";
 import type { InstanceStatus, MatterRuntime, TreeCallbacks } from "../../shared/bridge.ts";
 import { fitDashes } from "../../shared/arrow-look.ts";
@@ -10,6 +10,7 @@ import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts"
 import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
 import { writeBack } from "../app/play.ts";
+import { startPreview } from "../app/preview.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
@@ -277,6 +278,24 @@ function Title({ id, title, editing, own = false }: { id: string; title: string;
   );
 }
 
+/**
+ * The way to try a screen, at the other end of the line of its name. With
+ * little room on the window only its icon is left, and with less there is none.
+ */
+function ScreenPlay({ item }: { item: FrameItem }) {
+  const room = useStore((state) => {
+    const wide = item.w * state.camera.z;
+    return wide < 72 ? "none" : wide < 160 ? "short" : "full";
+  });
+  if (room === "none") return null;
+  return (
+    <button type="button" className="m-ui m-screen-play" data-part="play" data-short={room === "short" || undefined} aria-label={`Preview ${item.title}`} onClick={() => startPreview(item.id)}>
+      <Play size={12} strokeWidth={1.75} aria-hidden="true" />
+      {room === "full" && "Preview"}
+    </button>
+  );
+}
+
 /** What a held component asks of the board: a control written back, and whether it could be drawn. */
 const HELD: TreeCallbacks = {
   onChange: writeBack,
@@ -408,12 +427,13 @@ function inWindow({ camera, viewport }: Pick<State, "camera" | "viewport">, box:
  * own components lay them out. Nothing of Matter's styles what is inside, so
  * the frame itself does not start from Matter's own look: only its name does.
  */
-function PageView({ item, selected, editing, using, host, theme, held }: ViewProps<FrameItem> & { using: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
+function PageView({ item, selected, editing, previewed, host, theme, held }: ViewProps<FrameItem> & { previewed: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
   const ref = useRef<HTMLDivElement>(null);
   const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   const interact = useStore((state) => state.tool === "interact");
-  // Under Interact a screen in view is run in a frame of its own, where the window its components see is the screen (see `ScreenFrame`).
-  const inView = useStore((state) => state.tool === "interact" && inWindow(state, item));
+  // In Preview the screen that is shown is run in a frame of its own, where the window its components see is the screen (see `ScreenFrame`).
+  // On a board with no screen picked, which is run as a whole, that is every screen in view.
+  const inView = useStore((state) => state.tool === "interact" && (state.preview?.screen == null ? inWindow(state, item) : state.preview.screen === item.id));
   const [framed, setFramed] = useState(false);
   const [frame, setFrame] = useState<FrameState>("waiting");
   // A screen has its frame from when it is first in view until Interact is left, so what was done in it is kept while the board is moved about.
@@ -434,7 +454,7 @@ function PageView({ item, selected, editing, using, host, theme, held }: ViewPro
     return () => clearTimeout(timer);
   }, [framed, drawn]);
   // The copy on the board stays as it was drawn until the frame has painted, and is unseen after. It is never the one that is used, unless the frame failed.
-  const inUse = (interact && failed) || using;
+  const inUse = interact && failed;
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
   const props = useMemo(() => ({ nodes: Object.values(held ?? {}).flat(), ...(theme ? { theme } : {}) }), [held, theme]);
@@ -448,7 +468,7 @@ function PageView({ item, selected, editing, using, host, theme, held }: ViewPro
   }, [instance, drawn]);
   const problem = useHeldProblem(held) ?? (held ? runtimeError : undefined);
   return (
-    <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-open={using} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
+    <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <div className="m-live" data-part="live">
         <slot name={slot} />
         {framed && <ScreenFrame title={item.title} props={props} onDrawn={onDrawn} />}
@@ -461,17 +481,19 @@ function PageView({ item, selected, editing, using, host, theme, held }: ViewPro
       </div>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} own />
+      <ScreenPlay item={item} />
     </div>
   );
 }
 
 /** A frame is a screen, so it is drawn on the page's own background, in the theme the frame is in. */
-function FrameView({ item, selected, editing, theme }: ViewProps<FrameItem> & { theme: Theme | undefined }) {
+function FrameView({ item, selected, editing, previewed, theme }: ViewProps<FrameItem> & { previewed: boolean; theme: Theme | undefined }) {
   const page = useStore((state) => state.pageColors[theme?.name ?? NO_THEME]);
   return (
-    <div className="m-ui m-item m-frame" data-item={item.id} data-selected={selected} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
+    <div className="m-ui m-item m-frame" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} />
+      <ScreenPlay item={item} />
     </div>
   );
 }
@@ -492,10 +514,10 @@ const INSTANCE_STYLE = `${INSTANCE_LAYOUT};width:100%;height:100%;-webkit-user-s
  * opened it. Otherwise it is `inert`, so a press lands on the item behind
  * it, nothing in it lights up under the pointer, and Tab passes it by.
  */
-function ComponentView({ item, selected, using, host, theme, held }: ViewProps<ComponentItem> & { using: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
+function ComponentView({ item, selected, previewed, host, theme, held }: ViewProps<ComponentItem> & { previewed: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
   const ref = useMeasured(item.id);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
-  const inUse = useStore((state) => state.tool === "interact") || using;
+  const inUse = useStore((state) => state.tool === "interact");
   const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
@@ -551,7 +573,7 @@ function ComponentView({ item, selected, using, host, theme, held }: ViewProps<C
 
   const problem = status.kind === "ok" ? (name === undefined ? runtimeError : heldProblem) : status.message;
   return (
-    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-open={using} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
+    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
       <div className="m-ui m-component-label" data-part="label">
         {name ?? item.component}
         {item.state ? ` · ${item.state}` : ""}
@@ -573,8 +595,8 @@ interface ItemViewProps {
   item: BoxItem;
   selected: boolean;
   editing: boolean;
-  /** True while it, or something it holds, is open for use. */
-  using: boolean;
+  /** True for what Preview is showing: one screen, and the components that sit on it. */
+  previewed: boolean;
   host: HTMLElement;
   /** The theme it is shown in, when the project has themes. */
   theme: Theme | undefined;
@@ -583,7 +605,7 @@ interface ItemViewProps {
 }
 
 /** One item on the canvas. It draws again only when the item itself changes, or what it holds does. */
-export const ItemView = memo(function ItemView({ item, selected, editing, using, host, theme, held }: ItemViewProps) {
+export const ItemView = memo(function ItemView({ item, selected, editing, previewed, host, theme, held }: ItemViewProps) {
   switch (item.type) {
     case "note":
       return <NoteView item={item} selected={selected} editing={editing} />;
@@ -596,9 +618,9 @@ export const ItemView = memo(function ItemView({ item, selected, editing, using,
     case "section":
       return <SectionView item={item} selected={selected} editing={editing} />;
     case "frame":
-      if (item.page) return <PageView item={item} selected={selected} editing={editing} using={using} host={host} theme={theme} held={held} />;
-      return <FrameView item={item} selected={selected} editing={editing} theme={theme} />;
+      if (item.page) return <PageView item={item} selected={selected} editing={editing} previewed={previewed} host={host} theme={theme} held={held} />;
+      return <FrameView item={item} selected={selected} editing={editing} previewed={previewed} theme={theme} />;
     case "component":
-      return <ComponentView item={item} selected={selected} editing={editing} using={using} host={host} theme={theme} held={held} />;
+      return <ComponentView item={item} selected={selected} editing={editing} previewed={previewed} host={host} theme={theme} held={held} />;
   }
 });

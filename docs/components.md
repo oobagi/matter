@@ -184,9 +184,9 @@ render: (values, set, slots, where) => (
 
 ### Pages
 
-A frame can be a **page**: select it and switch Page on in the properties panel. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. Switching it on takes in the components already lying wholly inside the frame, in reading order. A page stays a page: the switch is gone once it is on, and Undo takes it back.
+A screen can be a **page**. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. With a [layout component named](#naming-your-layout-component), every screen the Screen button makes is a page, and a screen from an older board becomes one with **Layout: Add** in its panel, which takes in the components already lying wholly inside it, in reading order. In a board file it is `"page": true` on the frame.
 
-A page is made only of your components. Notes, connectors and pictures can still lie over it, as over any frame, but they are not part of it. So everything about a page can be written with your own components and their props, and nothing in it is a size or a gap that only Matter knows.
+A page is made only of your components. Notes, connectors and pictures can still lie over it, as over any screen, but they are not part of it. So everything about a page can be written with your own components and their props, and nothing in it is a size or a gap that only Matter knows.
 
 ### Layout comes from your components
 
@@ -215,10 +215,11 @@ export default {
 
 The name is a definition's `name` or its id. The definition has to be live and list `slots`. Then:
 
-- The Frame tool makes a **screen**: a frame that is a page, with one of these in it, filling it. A plain frame, and the component on its own, are one press away on the same button.
-- A selected one has a **Layout** section first in the right panel, with a control for each thing below. Something held by one gets a **Width** or a **Height** row there, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
-- `Shift A` wraps the selection in one, and `Alt Shift A` unwraps it.
-- The Layers list shows which way each one runs.
+- The Screen button (`F`) makes a **screen**: a page with one of these in it, filling it. That one is the screen's own layout. It is never picked by itself and has no row in the Layers list: its direction, gap and padding are in the screen's panel, and what is dropped on the screen lands in it.
+- The Components tab starts with a **Row** and a **Column** tile: this component, set to run across or down. They are there when it has a direction control.
+- A selected one has a **Layout** section first in the right panel, with a control for each thing below, and a **Size** section under it. Something held by one gets a **Width** or a **Height** row in Size, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
+- `Shift A` wraps the selection in one, and `Alt Shift A` or the Unwrap button beside Layout unwraps it.
+- The Layers list names each one **Row** or **Column**, by the way it runs.
 
 Matter finds the controls by their names, and only by an exact name, so it never sets the wrong prop:
 
@@ -250,7 +251,7 @@ layout: {
 },
 ```
 
-What can be chosen is always what the control allows. A gap that is a select of `none`, `small`, `medium` and `large` offers those four and nothing else, and a number control is a number field. A control Matter finds nothing for has no row, and a place your component has no value for has no dot in the grid. A value Matter has no word for (a `baseline`, a `row-reverse`) is still there to choose: its control stays under Controls.
+What can be chosen is always what the control allows. A gap that is a select of `none`, `small`, `medium` and `large` offers those four and nothing else, and a number control is a number field. A control Matter finds nothing for has no row, and a place your component has no value for has no dot in the grid. A value Matter has no word for (a `baseline`, a `row-reverse`) is still there to choose: its control stays under Style.
 
 Any component can say how much room it takes in a stack. Give it a toggle with the same name as the layout component's, or one of the names above, and it gets the Width or Height row too.
 
@@ -648,10 +649,10 @@ If your app already keeps a list of component examples for a gallery page, point
 
 Matter's own interface lives in a shadow root, so your CSS cannot reach it and its CSS cannot reach your components. Your components are drawn by your own copy of React into ordinary elements on the same page, and shown through the canvas. That keeps them fast and exactly as styled, with these limits:
 
-- **A frame is not a real screen.** A component inside a phone frame still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual.
-- **Menus, dialogs and toasts stay in the screen when you use it.** In Interact, each screen (a frame that is a page) is run in a document of its own, the size of its device. What your components put over the page (a portal to `<body>`, `showModal`, a popover, `position: fixed`, `100vw`) stays inside the screen, is scaled with the board and wears the screen's theme. Your components need no change for this. A component put straight on the board, outside a screen, still opens them over the window, not scaled, and in the board's theme. So does any component in Edit, where a click selects and opens nothing.
+- **On the board a screen is not a real viewport.** A component inside a phone-sized screen still sees the browser window's width, so `@media` queries answer for the window. Container queries work as usual. In Preview a page runs in a document of its own, the size of its device, and there they answer for the screen.
+- **Menus, dialogs and toasts stay in the screen when you use it.** In Preview, a screen that is a page is run in a document of its own, the size of its device. What your components put over the page (a portal to `<body>`, `showModal`, a popover, `position: fixed`, `100vw`) stays inside the screen, is scaled with it and wears the screen's theme. Your components need no change for this. A component put straight on the board or on a plain screen, outside a page, still opens them over the window, not scaled, and in the board's theme.
 - **It is not a sandbox.** Your components run in the page, as they do in your app.
-- **On the board a component is an object until you use it.** In Edit, a press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Switch to Interact (`P`) to use every component as you would in your app. `Escape` goes back. Nothing done in Interact is saved. A double click in Edit never uses a component: it goes in to look at its [parts](#parts-looking-inside-a-component), or types its words.
+- **On the board a component is an object until you use it.** A press anywhere on it selects it and a drag moves it; nothing inside it reacts, and Tab passes it by. Preview (`P`, or the button beside a screen's name) shows one screen alone and uses every component on it as you would in your app. `Escape` goes back. Nothing done in Preview is saved. A double click on the board never uses a component: it goes in to look at its [parts](#parts-looking-inside-a-component), or types its words.
 - **Words in a component cannot be selected** on the board, so a drag never leaves text highlighted. Text boxes work as usual.
 - **Words from a text control are typed where they are drawn.** A double click on them puts a caret in them, and each keystroke is the control's value. Matter finds them by looking for text that reads exactly what the control holds, so draw the value as it is: `{label}`, not `` {`${label}!`} `` or `{label.trim()}`. When two text controls of one component hold the same words, Matter cannot tell which were drawn, and the double click goes in to the component's parts as it does anywhere else on it.
 

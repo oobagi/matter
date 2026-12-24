@@ -4,7 +4,9 @@ import type { InstanceHandle } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { firstState, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { fitScale } from "../../shared/geometry.ts";
+import type { Direction } from "../../shared/layout.ts";
 import { openDetails } from "../app/details.ts";
+import { layoutFor } from "../app/layout.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { usePaint } from "../app/page-theme.ts";
 import { cancelPlacing, DRAG_THRESHOLD, dropPlacing, startPlacing } from "../app/place.ts";
@@ -160,7 +162,18 @@ function Picture({ definition, host, page, theme }: PictureProps) {
   );
 }
 
-function ComponentTile({ definition, host, page, theme, open }: PictureProps & { open: boolean }) {
+/** The two ways a layout component runs, each of which has a tile of its own. */
+const DIRECTIONS: readonly { way: Direction; name: string }[] = [
+  { way: "row", name: "Row" },
+  { way: "column", name: "Column" },
+];
+
+/**
+ * One component as a tile. With `way` it is the project's layout component
+ * running that way, under the name Row or Column and with a picture of
+ * Matter's own: `values` is what its direction control is given.
+ */
+function ComponentTile({ definition, host, page, theme, open, way, values }: PictureProps & { open: boolean; way?: { way: Direction; name: string }; values?: Record<string, unknown> }) {
   const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
   /** The press that just ended was a drag, so the click that follows it opens nothing. */
   const dragged = useRef(false);
@@ -177,7 +190,7 @@ function ComponentTile({ definition, host, page, theme, open }: PictureProps & {
     start.dragging = true;
     dragged.current = true;
     // Dragged, it is picked up the way its tile shows it, and follows the pointer from here.
-    startPlacing(definition, { state: firstState(definition) }, { x: event.clientX, y: event.clientY }, true);
+    startPlacing(definition, way ? { state: undefined, values } : { state: firstState(definition) }, { x: event.clientX, y: event.clientY }, true);
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
     const start = press.current;
@@ -199,6 +212,18 @@ function ComponentTile({ definition, host, page, theme, open }: PictureProps & {
 
   const paint = usePaint(definition.background, theme);
 
+  if (way) {
+    return (
+      <Tile label={way.name} grab own current={open} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
+        <span className="m-tile-bars" data-direction={way.way}>
+          <span />
+          <span />
+          <span />
+        </span>
+      </Tile>
+    );
+  }
+
   return (
     <Tile label={definition.name} grab wide={isWide(definition)} current={open} paint={paint} aria-haspopup="dialog" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}>
       <Picture definition={definition} host={host} page={page} theme={theme} />
@@ -213,19 +238,34 @@ export function Components({ host }: { host: HTMLElement }) {
   const theme = useStore(currentBoardTheme);
   const details = useStore((state) => state.details);
   const folded = useStore((state) => state.folded);
+  const layout = useStore(layoutFor);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
   // Read once the components have loaded, and again whenever they do: the project's stylesheet arrives with them.
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
 
+  // The layout component is two tiles, Row and Column, which come first. Its own tile is left out, since those two are it.
+  const direction = layout?.direction;
+  const container = direction ? runtime.definitions.find((definition) => definition.id === layout.component) : undefined;
+
   const groups = useMemo(() => {
     const wanted = query.trim().toLowerCase();
-    const found = runtime.definitions.filter((definition) => definition.name.toLowerCase().includes(wanted));
+    const found = runtime.definitions.filter((definition) => definition !== container && definition.name.toLowerCase().includes(wanted));
     const byGroup = new Map<string, DefinitionInfo[]>();
     for (const definition of found) byGroup.set(definition.group, [...(byGroup.get(definition.group) ?? []), definition]);
     // Wide ones go after the rest of their group, so a row is never left half empty in the middle of it.
     return [...byGroup].map(([group, definitions]) => [group, definitions.toSorted((a, b) => Number(isWide(a)) - Number(isWide(b)))] as const);
-  }, [runtime.definitions, query]);
+  }, [runtime.definitions, container, query]);
+
+  // Found by their own names, and by the name of the component they are.
+  const ways = useMemo(() => {
+    if (!container) return [];
+    const wanted = query.trim().toLowerCase();
+    return container.name.toLowerCase().includes(wanted) ? DIRECTIONS : DIRECTIONS.filter((way) => way.name.toLowerCase().includes(wanted));
+  }, [container, query]);
+  // A group of the project's own with that name is the same section, after the two.
+  const beside = container ? groups.find(([group]) => group.toLowerCase() === "layout") : undefined;
+  const rest = beside ? groups.filter((group) => group !== beside) : groups;
 
   const missing = info?.configError ?? (info && !info.components ? "No components yet. Add a matter.config.ts to show yours." : runtime.status === "error" && runtime.definitions.length === 0 ? runtime.message : runtime.status === "loading" ? "Loading components" : undefined);
   if (missing !== undefined) {
@@ -242,7 +282,19 @@ export function Components({ host }: { host: HTMLElement }) {
         <TextField search icon={Search} label="Find a component" placeholder="Find a component" value={query} onChange={setQuery} />
       </PanelBar>
       <Scroll>
-        {groups.map(([group, definitions]) => {
+        {container && direction && (ways.length > 0 || beside) && (
+          <PanelSection title="Layout" fold={{ ...foldOf(folded, `group:${beside?.[0] ?? "Layout"}`), ...(searching ? { open: true } : {}) }}>
+            <Tiles>
+              {ways.map((way) => (
+                <ComponentTile key={way.way} definition={container} host={host} page={page} theme={theme} open={details === container.id} way={way} values={{ [direction.control]: direction[way.way] }} />
+              ))}
+              {beside?.[1].map((definition) => (
+                <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
+              ))}
+            </Tiles>
+          </PanelSection>
+        )}
+        {rest.map(([group, definitions]) => {
           // A group that is folded shut still shows what a search finds in it.
           const fold = { ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) };
           return (
@@ -255,7 +307,7 @@ export function Components({ host }: { host: HTMLElement }) {
             </PanelSection>
           );
         })}
-        {groups.length === 0 && <EmptyState>No components match</EmptyState>}
+        {groups.length === 0 && ways.length === 0 && <EmptyState>No components match</EmptyState>}
       </Scroll>
     </>
   );

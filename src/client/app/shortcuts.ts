@@ -1,13 +1,14 @@
-import { addImages, align, bringTo, chooseImage, componentInUse, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { pickFrameTool, unwrapSelection, wrapSelection } from "./layout.ts";
+import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
+import { startPreview } from "./preview.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
 
-const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", p: "interact", n: "note", t: "text", r: "shape", s: "section", f: "frame", a: "arrow", i: "image" };
+const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", n: "note", t: "text", r: "shape", s: "section", a: "arrow", i: "image" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
 const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
 
@@ -32,12 +33,12 @@ function inComponent(event: Event): boolean {
 }
 
 /**
- * True while the components have the board: under the Interact tool, or
- * with one component open for use. The keys that change the board are off
- * then, so a Delete meant for a text box cannot take an item with it.
+ * True while the components have the board, which is in Preview. The keys
+ * that change the board are off then, so a Delete meant for a text box
+ * cannot take an item with it.
  */
 function componentsInUse(): boolean {
-  return get().tool === "interact" || componentInUse() !== undefined;
+  return get().tool === "interact";
 }
 
 /**
@@ -67,12 +68,6 @@ function viewKey(event: KeyboardEvent): boolean {
 function holdSpace(event: KeyboardEvent): void {
   event.preventDefault();
   if (!get().spaceHeld) set({ spaceHeld: true });
-}
-
-/** Pick a tool by its key. The Frame tool makes what was last picked for it, which may be a container that rides the pointer. */
-function pick(tool: Tool): void {
-  if (tool === "frame") pickFrameTool();
-  else setTool(tool);
 }
 
 export function attachShortcuts(): () => void {
@@ -107,9 +102,7 @@ export function attachShortcuts(): () => void {
     if (inUse && key === "escape") {
       // A component that used the key itself, to shut a menu, say, keeps it.
       if (event.defaultPrevented) return;
-      // The one open component is left at once, as a note is.
-      if (state.tool !== "interact") return stopEditing();
-      // Under Interact, the first Escape gives the keyboard back to the board, and the next one goes back to Select.
+      // In Preview, the first Escape gives the keyboard back to the board, and the next one goes back to editing.
       if (inside && document.activeElement instanceof HTMLElement) return document.activeElement.blur();
       return setTool("select");
     }
@@ -141,8 +134,11 @@ export function attachShortcuts(): () => void {
     if (event.key === "?") return handled(), set({ help: !state.help, bare: false });
 
     const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
-    // With the components in use, the only keys left are the ones that pick another tool.
-    if (inUse) return tool ? pick(tool) : undefined;
+    // With the components in use, the only keys left are the ones that pick another tool, which ends Preview.
+    if (inUse) return tool ? setTool(tool) : undefined;
+    // P tries the board, and F makes a screen at once.
+    if (!event.shiftKey && key === "p") return startPreview();
+    if (!event.shiftKey && key === "f") return newScreen();
 
     switch (key) {
       case "backspace":
@@ -197,7 +193,7 @@ export function attachShortcuts(): () => void {
       case "[":
         return void (partIsReadOnly() || bringTo("back"));
     }
-    if (tool) pick(tool);
+    if (tool) setTool(tool);
   };
 
   const onKeyUp = (event: KeyboardEvent) => {

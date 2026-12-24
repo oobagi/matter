@@ -103,9 +103,10 @@ function UnsavedTokens({ count }: { count: number }) {
 }
 
 /**
- * Down the left side, on three tabs. Layers has the project's boards and what
- * is on the one that is open. Components has the project's components. Tokens
- * has its design tokens, in a project whose config names a stylesheet of them.
+ * Down the left side, on three tabs. Components has the project's components,
+ * which is where a screen is built from, so it comes first. Layers has the
+ * project's boards and what is on the one that is open. Tokens has its design
+ * tokens, in a project whose config names a stylesheet of them.
  */
 export function LeftPanel({ host }: { host: HTMLElement }) {
   const open = useStore((state) => state.panels.left);
@@ -115,10 +116,10 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const unsaved = useStore((state) => Object.keys(state.tokens.edits).length);
   const width = useStore((state) => shownWidth(state, "left"));
   const hasTokens = (info?.tokens.length ?? 0) > 0;
-  const tab = wanted === "tokens" && !hasTokens ? "layers" : wanted;
+  const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
   const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string }[] = [
-    { value: "layers", label: "Layers" },
     { value: "components", label: "Components" },
+    { value: "layers", label: "Layers" },
     ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes" }] : []),
   ];
 

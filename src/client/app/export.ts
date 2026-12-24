@@ -32,7 +32,7 @@ export async function pageFile(id: string): Promise<PageCode | undefined> {
 }
 
 function failed(error: unknown): void {
-  toast(`The page could not be exported: ${error instanceof Error ? error.message : String(error)}`);
+  toast(`The screen could not be exported: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 export async function copyPage(id: string): Promise<void> {

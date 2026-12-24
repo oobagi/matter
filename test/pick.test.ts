@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComponentItem, FrameItem, Item } from "../src/shared/board.ts";
-import { bodyOf, clickPick, drillPick, floorOf, pathOf, stepBeside, stepIn, stepOut } from "../src/shared/pick.ts";
+import { bodyOf, clickPick, drillPick, floorOf, layoutBodyOf, pathOf, stepBeside, stepIn, stepOut } from "../src/shared/pick.ts";
 
 const page: FrameItem = { id: "page", type: "frame", x: 0, y: 0, w: 1200, h: 800, title: "Inbox", page: true };
 const held = (id: string, parent: string): ComponentItem => ({ id, type: "component", parent, x: 0, y: 0, component: id.replace(/\d+$/, "") });
@@ -46,6 +46,18 @@ describe("the path to what is under the pointer", () => {
     const leaf: Item[] = [page, held("button1", "page")];
     expect(bodyOf(leaf, "page", holds)).toBeUndefined();
     expect(clickPick(pathOf(leaf, "button1"), floorOf(leaf, pathOf(leaf, "button1"), holds), [])).toBe("button1");
+  });
+
+  it("takes the body as the screen's own layout only when it is a live one of the project's layout component", () => {
+    const stack = (extra: Partial<ComponentItem> = {}): Item[] => [page, { ...held("root", "page"), component: "stack", ...extra }, held("button1", "root")];
+    expect(layoutBodyOf(stack(), "page", holds, "stack")).toBe("root");
+    // A project with no layout component has no such body.
+    expect(layoutBodyOf(stack(), "page", holds, undefined)).toBeUndefined();
+    // Another container that happens to fill the screen is a thing of its own.
+    expect(layoutBodyOf(stack({ component: "card" }), "page", holds, "stack")).toBeUndefined();
+    // So is the layout component shown in one of its states.
+    expect(layoutBodyOf(stack({ state: "Wide" }), "page", holds, "stack")).toBeUndefined();
+    expect(layoutBodyOf([page, held("rail", "page"), held("list", "page")], "page", holds, "rail")).toBeUndefined();
   });
 });
 

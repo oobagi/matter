@@ -7,7 +7,8 @@
  * set up, and what it writes back is the board's.
  */
 import type { Item } from "../../shared/board.ts";
-import { followLink, patchItems } from "./actions.ts";
+import { patchItems } from "./actions.ts";
+import { followLink } from "./preview.ts";
 import { get, set, type State } from "./store.ts";
 
 /** A live component wrote some of its controls back. */

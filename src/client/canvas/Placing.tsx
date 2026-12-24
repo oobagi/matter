@@ -21,6 +21,8 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
   const handle = useRef<InstanceHandle>(undefined);
   const zoom = useStore((state) => state.camera.z);
   const theme = useStore(currentBoardTheme);
+  // While something would take it, it steps out of the way of the line that shows where.
+  const taken = useStore((state) => state.overlay.taking);
   const definition = useStore((state) => state.runtime.definitions.find((candidate) => candidate.id === placing.definition));
   // Whether it has been looked at. Until it has, it is its own size; after, it is the size it will have on the board.
   const [looked, setLooked] = useState(() => definition !== undefined && knownLook(definition, placing.state) !== undefined);
@@ -87,7 +89,7 @@ function Ghost({ host, placing }: { host: HTMLElement; placing: PlacingState }) 
   }, [props]);
 
   return (
-    <div className="m-placing" data-held={placing.held} style={{ left: placing.x, top: placing.y, scale: String(zoom), "--m-zoom": zoom } as CSSProperties}>
+    <div className="m-placing" data-held={placing.held} data-taken={taken || undefined} style={{ left: placing.x, top: placing.y, scale: String(zoom), "--m-zoom": zoom } as CSSProperties}>
       <div ref={box} className="m-placing-box" style={{ width: size.w ?? "max-content", height: size.h }}>
         <slot name={SLOT} />
       </div>

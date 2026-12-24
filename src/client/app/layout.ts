@@ -5,17 +5,19 @@
  * layout component named, none of this does anything. `shared/layout.ts`
  * says which control means what; `shared/tree.ts` has the moves.
  */
-import { newId, type ComponentItem, type FrameItem, type Item } from "../../shared/board.ts";
+import { DEFAULTS, newId, type ComponentItem, type FrameItem, type Item } from "../../shared/board.ts";
 import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
-import { contains, union, type Point } from "../../shared/geometry.ts";
+import { contains, intersects, toWorld, union, type Point } from "../../shared/geometry.ts";
 import { layoutPatch, layoutValues, resolveLayout, sizeControl, sizingControls, type Layout, type LayoutValues } from "../../shared/layout.ts";
+import { layoutBodyOf } from "../../shared/pick.ts";
 import { childrenOf, directionOf, FIRST_SLOT, isHeld, putInto, readingOrder, topmost, unwrap, wrapIn } from "../../shared/tree.ts";
-import { patchItems, setTool } from "./actions.ts";
-import { change } from "./board.ts";
-import { boundsOf, footprint, hasPlace, removeItems } from "./items.ts";
-import { startPlacing } from "./place.ts";
-import { windowPointer } from "./pointer.ts";
-import { get, measure, set, toast, type FrameKind, type State } from "./store.ts";
+import { patchItems } from "./actions.ts";
+import { change, freeArea, zoomToFit } from "./board.ts";
+import { closeDetails } from "./details.ts";
+import { boundsOf, hasPlace, removeItems } from "./items.ts";
+import { takesComponents } from "./nesting.ts";
+import { setLeftTab } from "./sidebar.ts";
+import { get, measure, set, toast, type State } from "./store.ts";
 
 let kept: { config: unknown; definitions: unknown; layout: Layout | undefined } | undefined;
 
@@ -41,6 +43,17 @@ function definitionOf(id: string): DefinitionInfo | undefined {
 /** True for a container: the project's layout component, live. In one of its states it is a fixed picture, and lays nothing out. */
 export function isContainer(item: Item | undefined, layout: Layout | undefined = currentLayout()): item is ComponentItem {
   return layout !== undefined && item?.type === "component" && item.component === layout.component && item.state === undefined;
+}
+
+/** The row or column that fills a screen, which is the screen's own layout. Nothing, for a screen laid out any other way. */
+export function screenBody(items: readonly Item[], screen: Item, layout: Layout | undefined = currentLayout()): string | undefined {
+  return screen.type === "frame" ? layoutBodyOf(items, screen.id, takesComponents, layout?.component) : undefined;
+}
+
+/** What a row or a column goes by: the name it was given, or else the word for the way it lays out. Nothing, for anything else. */
+export function layerTitle(item: Item | undefined, layout: Layout | undefined = currentLayout()): string | undefined {
+  if (!isContainer(item, layout) || !layout) return undefined;
+  return item.name || (containerValues(item, layout).direction === "row" ? "Row" : "Column");
 }
 
 /** How a container lays out now, in Matter's words. */
@@ -113,40 +126,37 @@ function newContainer(layout: Layout, ids: ReadonlySet<string>, values: LayoutVa
   return withValues({ id: newId("component", ids), type: "component", x: Math.round(at.x), y: Math.round(at.y), component: layout.component }, layoutPatch(layout, values));
 }
 
-/** What the Frame tool makes: the kind last picked, or a plain frame in a project with no layout component to make a screen with. */
-export function frameKind(state: Pick<State, "info" | "runtime" | "draw"> = get()): FrameKind {
-  return layoutFor(state) ? state.draw.frame : "frame";
-}
+/** How far a new screen goes from the one before it. */
+const SCREEN_GAP = 80;
 
 /**
- * Put a screen down: a frame that is a page, with a container already in
- * it that fills it, so what is dropped on it lands in the container. Where
- * and how large, as `createAt` has it for any frame. One undo step.
+ * Make a screen, at once: there is nothing to draw and no mode to be in.
+ * It is as large as a desktop and named after it. It goes to the right of
+ * the last screen with their tops level, clear of every other screen, and
+ * the first one goes in the middle of the view. With a layout component
+ * named it is a page with one row or column in it that fills it, so what is
+ * dropped on it lands in that. With none it is a plain frame. It is
+ * selected and shown whole, with the components beside it to build it from.
+ * One undo step.
  */
-export function createScreen(point: Point, size?: { w: number; h: number }): void {
+export function newScreen(): void {
+  closeDetails();
   const layout = currentLayout();
-  if (!layout) return;
+  const { items, camera } = get();
+  const { w, h } = DEFAULTS.frame;
+  const others = items.filter((item): item is FrameItem => item.type === "frame");
+  const last = others.at(-1);
+  const area = freeArea();
+  const middle = toWorld(camera, { x: area.x + area.w / 2, y: area.y + area.h / 2 });
+  let at = last ? { x: last.x + last.w + SCREEN_GAP, y: last.y } : { x: Math.round(middle.x - w / 2), y: Math.round(middle.y - h / 2) };
+  for (let blocker = others.find((other) => intersects({ ...at, w, h }, other)); blocker; blocker = others.find((other) => intersects({ ...at, w, h }, other))) at = { x: blocker.x + blocker.w + SCREEN_GAP, y: at.y };
   const ids = taken();
-  const usual = footprint("frame", point);
-  const frame: FrameItem = { id: newId("frame", ids), type: "frame", x: size ? Math.round(point.x) : usual.x, y: size ? Math.round(point.y) : usual.y, w: size?.w ?? usual.w, h: size?.h ?? usual.h, title: "Desktop", page: true };
-  const root: ComponentItem = { ...newContainer(layout, new Set([...ids, frame.id]), { fill: true }), parent: frame.id };
-  change((list) => [...list, frame, root]);
-  set({ selection: [frame.id], editing: null, tool: "select" });
-}
-
-/** Pick what the Frame tool makes, and the tool with it. */
-export function setFrameKind(kind: FrameKind, at?: Point): void {
-  set({ draw: { ...get().draw, frame: kind } });
-  pickFrameTool(at);
-}
-
-/** Pick the Frame tool. A screen and a frame are drawn on the board. A container rides the pointer from `at`, a point of the window, and goes into what it is put down on. */
-export function pickFrameTool(at?: Point): void {
-  const layout = currentLayout();
-  const definition = layout && frameKind() === "container" ? definitionOf(layout.component) : undefined;
-  if (!definition) return setTool("frame");
-  setTool("select");
-  startPlacing(definition, { state: undefined }, at ?? windowPointer() ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 }, false, true);
+  const frame: FrameItem = { id: newId("frame", ids), type: "frame", x: at.x, y: at.y, w, h, title: "Desktop", ...(layout ? { page: true as const } : {}) };
+  const root = layout ? [{ ...newContainer(layout, new Set([...ids, frame.id]), { fill: true }), parent: frame.id }] : [];
+  change((list) => [...list, frame, ...root]);
+  set({ selection: [frame.id], editing: null, placing: null, offer: null, tool: "select" });
+  setLeftTab("components");
+  zoomToFit({ x: frame.x, y: frame.y, w, h });
 }
 
 /** The components of a frame that is not a page yet, in the order they read: the ones that sit wholly inside it. */
@@ -178,6 +188,15 @@ function layOutFrame(layout: Layout, id: string): void {
   set({ selection: [id], editing: null });
 }
 
+/** Give a screen from before screens had one its layout: what is in it goes into one row or column that fills it. One undo step, and a way straight back. */
+export function addLayout(id: string): void {
+  const layout = currentLayout();
+  if (!layout) return;
+  const before = get().items;
+  layOutFrame(layout, id);
+  if (get().items !== before) toast("Added layout", { undo: true });
+}
+
 /**
  * Wrap what is selected in a container, which takes its place: the layout
  * runs the way the pieces sat. The pieces must be components in the same
@@ -185,14 +204,14 @@ function layOutFrame(layout: Layout, id: string): void {
  */
 export function wrapSelection(): void {
   const layout = currentLayout();
-  if (!layout) return toast("Name your layout component in matter.config to wrap things in a container.");
+  if (!layout) return toast("Name your layout component in matter.config first.");
   const { items, selection } = get();
   if (selection.length === 0) return;
   const picked = topmost(items, selection).flatMap((id) => items.find((item) => item.id === id) ?? []);
-  if (picked.length === 1 && picked[0]?.type === "frame") return layOutFrame(layout, picked[0].id);
+  if (picked.length === 1 && picked[0]?.type === "frame") return addLayout(picked[0].id);
   const chosen = picked.filter((item): item is ComponentItem => item.type === "component");
   const first = chosen[0];
-  if (!first || chosen.length !== picked.length) return toast("Only components go in a container.");
+  if (!first || chosen.length !== picked.length) return toast("Only components go in a row or column.");
   if (chosen.some((item) => item.parent !== first.parent || (item.slot ?? FIRST_SLOT) !== (first.slot ?? FIRST_SLOT))) return toast("Select things that are in the same place to wrap them.");
   const seen = chosen.filter((item) => hasPlace(item, measure));
   const boxes = seen.map((item) => boundsOf(item, measure));
@@ -214,6 +233,7 @@ export function unwrapSelection(): void {
   const chosen = topmost(items, selection).filter((id) => isContainer(items.find((item) => item.id === id), layout));
   if (chosen.length === 0) return;
   const freed = chosen.flatMap((id) => childrenOf(items, id).map((child) => child.id));
+  const said = chosen.length === 1 ? `Unwrapped ${layerTitle(items.find((item) => item.id === chosen[0]), layout) ?? "Column"}` : `Unwrapped ${chosen.length} things`;
   change((list) => {
     let next = list;
     for (const id of chosen) {
@@ -224,4 +244,5 @@ export function unwrapSelection(): void {
     return next;
   });
   set({ selection: freed, editing: null });
+  toast(said, { undo: true });
 }

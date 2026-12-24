@@ -4,14 +4,15 @@ import type { Item } from "../../shared/board.ts";
 import type { Part } from "../../shared/bridge.ts";
 import type { Layout } from "../../shared/layout.ts";
 import { partRows, RUN_MORE } from "../../shared/parts.ts";
+import { isHeld } from "../../shared/tree.ts";
 import { dropLayersAt, renameItem, selectLayer } from "../app/actions.ts";
-import { containerValues, isContainer, layoutFor } from "../app/layout.ts";
-import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, type DropTarget, type Layer } from "../app/layers.ts";
+import { containerValues, isContainer, layoutFor, screenBody } from "../app/layout.ts";
+import { canDropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, shownTree, type DropTarget, type Layer, type LayerDrop } from "../app/layers.ts";
 import { takesComponents } from "../app/nesting.ts";
 import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
 import { foldOf, layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
-import { EmptyState, ListRow, TextField, type IconType } from "../ui/index.ts";
+import { ListRow, TextField, type IconType } from "../ui/index.ts";
 import { LINE_ICONS, SHAPE_ICONS } from "./kinds.ts";
 
 const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component };
@@ -28,6 +29,7 @@ function partWords(part: Part): string | undefined {
   if (partDirection(part) === undefined) return part.says || undefined;
   return [...new Set(part.parts.map(partName))].join(", ") || undefined;
 }
+
 /** How far the pointer travels before a press on a row counts as a drag. */
 const DRAG_THRESHOLD = 3;
 /** How far in each level of the list starts, and where the first one does. The stylesheet uses the same two. */
@@ -47,7 +49,8 @@ interface Drag {
  * sight, a double press renames it, and a drag moves it in front of or behind
  * its neighbors, or into or out of a section or a frame. Under a component
  * are the parts it draws, shut to start with. Those are only looked at: a
- * press picks one, and nothing renames or moves it.
+ * press picks one, and nothing renames or moves it. An empty board has an
+ * empty list.
  */
 export function Layers() {
   const items = useStore((state) => state.items);
@@ -62,8 +65,15 @@ export function Layers() {
   // The parts of a component are read from what the project drew, so they are read again when that changes.
   useStore((state) => state.drawn);
   const looking = selectedPart({ selection, part: trail });
-  const tree = layerTree(items, measure, takesComponents);
+  const tree = shownTree(layerTree(items, measure, takesComponents), (screen) => screenBody(items, screen, layout));
   const rows = layerRows(tree, (id) => folded[layerFoldKey(id)] === true);
+  /** A drop as the board has it: components let go on a screen go into the row or column that fills it. */
+  const onBoard = (drop: LayerDrop, ids: readonly string[]): LayerDrop => {
+    const now = get().items;
+    const holder = drop.parent === null ? undefined : now.find((item) => item.id === drop.parent);
+    const body = holder ? screenBody(now, holder, layout) : undefined;
+    return body !== undefined && ids.every((id) => now.find((item) => item.id === id)?.type === "component") ? { ...drop, parent: body } : drop;
+  };
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -113,7 +123,7 @@ export function Layers() {
     const part = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height));
     const depth = Math.max(0, Math.floor((event.clientX - box.left - LEAD) / INDENT));
     const target = dropTargetAt(rows, index, part, depth);
-    return target && canDropLayers(get().items, new Set(ids), target.drop, measure, takesComponents) ? target : undefined;
+    return target && canDropLayers(get().items, new Set(ids), onBoard(target.drop, ids), measure, takesComponents) ? target : undefined;
   };
 
   const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
@@ -140,7 +150,7 @@ export function Layers() {
     if (!start?.ids || start.givenUp) return;
     const target = targetAt(event, start.ids);
     setDrag(null);
-    if (target) dropLayersAt(start.ids, target.drop);
+    if (target) dropLayersAt(start.ids, onBoard(target.drop, start.ids));
   };
   const onPointerCancel = () => {
     press.current = undefined;
@@ -156,11 +166,9 @@ export function Layers() {
     setDrag(null);
   };
 
-  if (rows.length === 0) return <EmptyState>Nothing on this board yet</EmptyState>;
-
   const row = (layer: Layer) => {
     const { item, depth } = layer;
-    const name = layerName(item, definitions, items);
+    const name = layerName(item, definitions, items, layout);
     if (renaming === item.id) {
       return (
         <div key={item.id} className="m-row-edit" data-layer={item.id} style={{ paddingLeft: LEAD - FIELD_INSET + depth * INDENT }}>
@@ -189,8 +197,8 @@ export function Layers() {
           grab
           depth={depth}
           icon={iconOf(item, layout)}
-          // A container goes by the way it lays out and the name it was given.
-          note={isContainer(item, layout) ? undefined : layerWords(item, definitions)}
+          // A row or a column says what is in it, each kind once. One that was given a name goes by that alone.
+          note={isContainer(item, layout) ? (item.name ? undefined : [...new Set(layer.children.filter((child) => isHeld(child.item)).map((child) => layerName(child.item, definitions, items, layout)))].join(", ") || undefined) : layerWords(item, definitions)}
           // With one of its parts selected, the part's row is the one that is marked.
           selected={selection.includes(item.id) && looking?.item !== item.id}
           {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : ownParts ? { fold: { open: partsOpen[partsKey(item.id)] !== undefined, onToggle: () => toggleParts(partsKey(item.id)) } } : {})}

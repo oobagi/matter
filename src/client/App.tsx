@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
-import { lastBoard, onServerEvent, openBoard, saveNow } from "./app/board.ts";
+import { lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
 import { followAddress } from "./app/details.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
@@ -17,7 +17,7 @@ import { Offer } from "./panels/Offer.tsx";
 import { RightPanel } from "./panels/RightPanel.tsx";
 import { StyleBar } from "./panels/StyleBar.tsx";
 import { Dock, type DockFit } from "./panels/Toolbar.tsx";
-import { LayerContext } from "./ui/index.ts";
+import { Button, LayerContext } from "./ui/index.ts";
 
 async function start(): Promise<void> {
   const info = await api.info();
@@ -65,6 +65,11 @@ function Toast() {
   return message ? (
     <div key={message.id} role="status" className="m-ui m-toast">
       {message.text}
+      {message.undo && (
+        <Button variant="ghost" onClick={undo}>
+          Undo
+        </Button>
+      )}
     </div>
   ) : null;
 }
@@ -74,6 +79,7 @@ export function App({ host }: { host: HTMLElement }) {
   usePage(host);
   const [dock, setDock] = useState<DockFit>("wide");
   const bare = useStore((state) => state.bare);
+  const previewing = useStore((state) => state.tool === "interact");
   const boardName = useStore((state) => state.name);
   const componentName = useStore((state) => (state.details === null ? undefined : state.runtime.definitions.find((definition) => definition.id === state.details)?.name));
 
@@ -102,7 +108,7 @@ export function App({ host }: { host: HTMLElement }) {
     <LayerContext value={layer}>
       <Canvas host={host} />
       {/* Put away, it is all still there, only unseen and out of reach, so it comes back exactly as it was. */}
-      <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} inert={bare}>
+      <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} data-preview={previewing || undefined} inert={bare}>
         {/* First, so the panels lie over them. */}
         <StyleBar />
         <Offer />

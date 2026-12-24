@@ -142,6 +142,11 @@
   :is(.m-chrome, .m-layer)[data-bare] {
     opacity: 0;
   }
+  /* In Preview the panels are away the same way: only the bars along the bottom are left. */
+  .m-chrome[data-preview] > .m-panel {
+    visibility: hidden;
+    pointer-events: none;
+  }
   .m-layer {
     position: fixed;
     inset: 0;
@@ -194,6 +199,23 @@
   .m-button:disabled {
     opacity: 0.4;
     pointer-events: none;
+  }
+  /* Large: a tool with its word on it, as tall as a large IconButton. */
+  .m-button[data-size="large"] {
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border-radius: 10px;
+    font-weight: 500;
+  }
+  /* With no icon before its words, both ends are as far in. */
+  .m-button[data-size="large"]:not(:has(> svg)) {
+    padding-left: 12px;
+  }
+  .m-button .m-kbd {
+    color: inherit;
+    opacity: 0.6;
+    font-weight: 400;
   }
   :is(.m-button, .m-icon-button, .m-select, .m-switch, .m-menu-item, .m-segment, .m-tab, .m-swatch):focus-visible {
     box-shadow: 0 0 0 2px var(--m-accent);
@@ -1569,6 +1591,26 @@
   .m-tile:focus-visible > .m-tile-picture::after {
     box-shadow: inset 0 0 0 2px var(--m-accent);
   }
+  /* The picture of Row and of Column, which Matter draws itself, so it is on Matter's own background in every theme. */
+  .m-tile-picture[data-own="true"] {
+    background: var(--m-bg);
+  }
+  .m-tile-bars {
+    position: absolute;
+    inset: 16px;
+    display: flex;
+    gap: 6px;
+  }
+  .m-tile-bars[data-direction="column"] {
+    flex-direction: column;
+  }
+  .m-tile-bars > span {
+    display: block;
+    flex: 1;
+    border-radius: 4px;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--m-accent-ring);
+  }
   .m-tile-stage {
     position: absolute;
     display: block;
@@ -1750,6 +1792,7 @@
     left: 12px;
     right: 12px;
     bottom: 16px;
+    container: m-dock / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: end;
@@ -1769,6 +1812,26 @@
   .m-toolbar[data-bar="view"] {
     grid-column: 3;
     justify-self: end;
+  }
+  /* The one bar of Preview: the name of the screen that is shown, and the way back. */
+  .m-toolbar-name {
+    display: block;
+    max-width: 240px;
+    padding: 0 10px 0 12px;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* In a window narrower than the tools, Screen and Preview go without their words and are as large as the tools beside them. */
+  @container m-dock (width < 640px) {
+    .m-toolbar-word {
+      display: none;
+    }
+    .m-toolbar > .m-button[data-size="large"]:has(> .m-toolbar-word) {
+      width: 36px;
+      padding: 0;
+    }
   }
   /* Too narrow for the two side by side, the view bar goes over the tools. Narrower than the tools themselves, they scroll, since nothing else would keep them on screen. */
   .m-chrome[data-dock="stacked"] > .m-dock {
@@ -1811,9 +1874,12 @@
     position: absolute;
     left: 50%;
     bottom: calc(var(--m-dock-room) + 4px);
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     max-width: min(560px, calc(100% - 48px));
-    padding: 8px 14px;
+    min-height: 36px;
+    padding: 4px 14px;
     border-radius: 10px;
     background: var(--m-ink);
     color: #fff;
@@ -1825,6 +1891,17 @@
       opacity: 0;
       translate: -50% 8px;
     }
+  }
+  /* A toast can end in one action. */
+  .m-toast:has(> .m-button) {
+    padding-right: 4px;
+  }
+  .m-toast > .m-button {
+    color: #fff;
+    font-weight: 500;
+  }
+  .m-toast > .m-button:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 }
 
@@ -1872,6 +1949,21 @@
   }
   .m-canvas[data-tool="interact"] .m-world {
     cursor: auto;
+  }
+  /* Preview: one screen on a plain, darker ground. The dots, the names and everything else on the board are away. On a board with no screens data-preview is "board": only the ground changes. */
+  .m-canvas {
+    transition: background-color 160ms var(--m-ease);
+  }
+  .m-canvas[data-preview] {
+    background-color: var(--m-empty-2);
+  }
+  .m-canvas[data-preview="true"] :is(.m-grid, .m-title, .m-screen-play, .m-arrows, .m-arrow-label, .m-world > .m-item:not([data-previewed="true"])) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .m-canvas[data-preview="board"] .m-screen-play {
+    visibility: hidden;
+    pointer-events: none;
   }
   .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
     outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
@@ -2235,6 +2327,40 @@
   .m-item[data-selected="true"] > .m-title {
     color: var(--m-accent);
   }
+  /* The way to try a screen, on the line of its name, at the other end. */
+  .m-screen-play {
+    position: absolute;
+    right: -4px;
+    bottom: 100%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 4px;
+    border-radius: 4px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    transform-origin: right bottom;
+    scale: calc(1 / var(--m-zoom, 1));
+    pointer-events: auto;
+  }
+  .m-screen-play:hover {
+    background: var(--m-hover);
+    color: var(--m-text);
+  }
+  .m-item[data-selected="true"] > .m-screen-play {
+    color: var(--m-accent);
+  }
+  .m-item[data-selected="true"] > .m-screen-play:hover {
+    background: var(--m-accent-soft);
+  }
+  /* The name gives way to it: with its word it is 76 wide, and with its icon alone 20. */
+  .m-frame:has(> .m-screen-play) > .m-title {
+    max-width: calc(100% * var(--m-zoom, 1) - 88px);
+  }
+  .m-frame:has(> .m-screen-play[data-short="true"]) > .m-title {
+    max-width: calc(100% * var(--m-zoom, 1) - 28px);
+  }
   .m-edge {
     position: absolute;
     display: block;
@@ -2263,6 +2389,10 @@
   }
   .m-edge[data-edge="e"] {
     right: -5px;
+  }
+  /* In Preview a screen is used right up to its edge. */
+  .m-canvas[data-tool="interact"] .m-edge {
+    pointer-events: none;
   }
 
   /* Component: the project's own, drawn in the page and slotted in here. */
@@ -2317,11 +2447,6 @@
   }
   .m-canvas[data-tool="select"] .m-component:hover > .m-live {
     outline: calc(1px / var(--m-zoom, 1)) solid var(--m-accent);
-  }
-  /* Opened for use: a soft ring around the selection's line, as around a text box that has the keyboard. It ends where the tag begins. */
-  .m-canvas[data-tool="select"] .m-component[data-open="true"] > .m-live,
-  .m-canvas[data-tool="select"] .m-frame[data-open="true"] > .m-live {
-    outline: calc(4px / var(--m-zoom, 1)) solid var(--m-accent-ring);
   }
   .m-problem {
     display: flex;
@@ -2464,6 +2589,10 @@
     font-weight: 500;
     line-height: 16px;
     white-space: nowrap;
+  }
+  /* No room over it in the window: the name goes inside, in the same corner. */
+  .m-drop-name[data-inside="true"] {
+    translate: 0 0;
   }
   /*
    * Looking inside a component. A part has a purple line and never a blue
@@ -2900,5 +3029,38 @@
     position: relative;
     display: block;
     opacity: 0.8;
+  }
+  /* While something would take it, a dragged component steps down and to the right of the pointer and goes fainter, so the line where it would land is in the clear. */
+  .m-placing {
+    transition: translate 120ms var(--m-ease);
+  }
+  .m-placing[data-taken="true"] {
+    translate: calc(-50% + 12px) calc(-50% + 12px);
+  }
+  .m-placing[data-taken="true"] > .m-placing-box {
+    opacity: 0.6;
+  }
+  .m-placing-box {
+    transition: opacity 120ms var(--m-ease);
+  }
+  /* The same for components dragged on the board itself. */
+  .m-world > .m-component {
+    transition:
+      translate 120ms var(--m-ease),
+      opacity 120ms var(--m-ease);
+  }
+  .m-canvas[data-taken="true"] .m-world > .m-component[data-selected="true"] {
+    translate: calc(12px / var(--m-zoom, 1)) calc(12px / var(--m-zoom, 1));
+    opacity: 0.6;
+  }
+  /* Its line goes with it. */
+  .m-outline[data-lifts="true"] {
+    transition:
+      translate 120ms var(--m-ease),
+      opacity 120ms var(--m-ease);
+  }
+  .m-canvas[data-taken="true"] .m-outline[data-lifts="true"] {
+    translate: 12px 12px;
+    opacity: 0.6;
   }
 }
