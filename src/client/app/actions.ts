@@ -1,5 +1,5 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, linkedFrame, newId, sameEnd, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
+import { DEFAULTS, isBox, LINES, linkedFrame, newId, sameEnd, SHAPES, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Size } from "../../shared/geometry.ts";
 import { resolveLayout } from "../../shared/layout.ts";
@@ -12,7 +12,7 @@ import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./boar
 import { closeDetails } from "./details.ts";
 import { alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, distributeItems, footprint, hasPlace, isUnit, moveBy, removeItems, reorder, withCarried, type AlignTo, type Clones, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
-import { dropLayers, layerName, renameLayer, type LayerDrop } from "./layers.ts";
+import { dropLayers, layerName, renameLayer, stepLayers, type LayerDrop } from "./layers.ts";
 import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { setPanel } from "./sidebar.ts";
@@ -49,6 +49,13 @@ export function setDraw(what: { shape: ShapeKind } | { line: Line }): void {
 const PUT_TOOLS: ReadonlySet<string> = new Set<PutType>(["note", "text", "shape", "section", "image"]);
 
 /** True for a tool that puts an item down where the board is pressed. */
+/** The next shape, or the next kind of connector, after the one the tool puts down now. A tool's key pressed again goes through its kinds. */
+export function nextKind(tool: "shape" | "arrow"): void {
+  const { draw } = get();
+  if (tool === "shape") setDraw({ shape: SHAPES[(SHAPES.indexOf(draw.shape) + 1) % SHAPES.length] as ShapeKind });
+  else setDraw({ line: LINES[(LINES.indexOf(draw.line) + 1) % LINES.length] as Line });
+}
+
 export function isPutTool(tool: Tool): tool is PutType {
   return PUT_TOOLS.has(tool);
 }
@@ -396,6 +403,21 @@ export function bringTo(where: "front" | "back"): void {
       next = putInto(next, [id], { parent: item.parent, ...(item.slot ? { slot: item.slot } : {}), ...(where === "back" && first ? { before: first.id } : {}) });
     }
     return next;
+  });
+}
+
+/**
+ * One place nearer the front or the back, among the things at the same
+ * level. What a row or a column holds has no front or back: it moves one
+ * place along, later for forward, as the arrow keys move it.
+ */
+export function stepOrder(to: "forward" | "backward"): void {
+  const { selection } = get();
+  if (selection.length === 0) return;
+  change((list) => {
+    const later = to === "forward";
+    const along = stepHeld(stepHeld(list, selection, later, true), selection, later, false);
+    return stepLayers(along, new Set(selection), to, measure, takesComponents);
   });
 }
 

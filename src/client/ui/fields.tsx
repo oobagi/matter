@@ -15,11 +15,13 @@ interface TextFieldProps {
   autoFocus?: boolean;
   /** Called when the field is left without a change, or Escape is pressed. */
   onCancel?: () => void;
+  /** The key that puts the keyboard in the field. Its cap is drawn at the end of the field while the key's modifier is held. */
+  shortcut?: string;
   ref?: Ref<HTMLInputElement>;
 }
 
 /** One line of text. */
-export function TextField({ value, onChange, label, placeholder, icon: Icon, live = false, search = false, autoFocus = false, onCancel, ref }: TextFieldProps) {
+export function TextField({ value, onChange, label, placeholder, icon: Icon, live = false, search = false, autoFocus = false, onCancel, shortcut, ref }: TextFieldProps) {
   const [draft, setDraft] = useState(value);
   const [seen, setSeen] = useState(value);
   const cancelled = useRef(false);
@@ -56,7 +58,7 @@ export function TextField({ value, onChange, label, placeholder, icon: Icon, liv
   };
 
   return (
-    <label className="m-field">
+    <label className="m-field" data-keys={shortcut} data-keys-at={shortcut ? "end" : undefined}>
       {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" className="m-field-lead" />}
       <input
         ref={ref}

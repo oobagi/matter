@@ -103,6 +103,51 @@ export function Layers() {
     return () => cancelAnimationFrame(frame);
   }, [last]);
 
+  /** The layer whose row has the keyboard. A row that is taken away, or moved, loses the keyboard without a word, so this still names it then. */
+  const ring = useRef<string | null>(null);
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      ring.current = target instanceof HTMLElement && target.matches(".m-row-label") ? (target.closest<HTMLElement>("[data-layer]")?.dataset.layer ?? null) : null;
+    };
+    const onFocusOut = () => {
+      const left = ring.current;
+      // A row that is taken away is said to lose the keyboard too. What follows the selection hears of it first, and then the row is let go.
+      queueMicrotask(() => {
+        if (ring.current === left) ring.current = null;
+      });
+    };
+    element.addEventListener("focusin", onFocusIn);
+    element.addEventListener("focusout", onFocusOut);
+    return () => {
+      element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
+
+  // The keyboard follows what is selected while it is in the list. When the row it is on is grouped, taken out of
+  // its group, cut or deleted, it goes to the first row that is selected now, and to the board when none is.
+  const before = useRef(selection);
+  useEffect(() => {
+    const was = before.current;
+    before.current = selection;
+    const id = ring.current;
+    const element = list.current;
+    if (id === null || !element || selection.includes(id)) return;
+    const labelOf = (layer: string) => element.querySelector<HTMLElement>(`[data-layer="${CSS.escape(layer)}"] .m-row-label`);
+    const own = labelOf(id);
+    const still = own !== null && (element.getRootNode() as ShadowRoot).activeElement === own;
+    // A row the keyboard was only walked to with Tab, and that was never the selected one, keeps it.
+    if (still && !was.includes(id)) return;
+    const next = [...element.querySelectorAll<HTMLElement>("[data-layer]")].map((row) => row.dataset.layer ?? "").find((layer) => selection.includes(layer));
+    const label = next === undefined ? null : labelOf(next);
+    ring.current = null;
+    if (label) label.focus({ preventScroll: true });
+    else if (still) own.blur();
+  }, [selection]);
+
   // A part that is picked is shown here too: the rows down to it are opened as it is picked, and its row is brought into sight.
   const lookedAt = looking ? partsKey(looking.item, looking.path) : undefined;
   const lookedIn = looking?.item;
@@ -232,6 +277,8 @@ export function Layers() {
           note={isContainer(item, layout) || item.type === "group" ? (item.name ? undefined : [...new Set(layer.children.filter((child) => (item.type === "group" ? child.item.type !== "arrow" : isHeld(child.item))).map((child) => layerName(child.item, definitions, items, layout)))].join(", ") || undefined) : layerWords(item, definitions)}
           // With one of its parts selected, the part's row is the one that is marked.
           selected={selection.includes(item.id) && looking?.item !== item.id}
+          // The one thing selected is renamed here, by its key.
+          shortcut={selection.length === 1 && selection[0] === item.id && !looking ? "alt+enter" : undefined}
           {...(layer.children.length > 0 ? { fold: foldOf(folded, layerFoldKey(item.id)) } : ownParts ? { fold: { open: partsOpen[partsKey(item.id)] !== undefined, onToggle: () => toggleParts(partsKey(item.id)) } } : {})}
           onPointerDown={onPointerDown(item.id)}
           onPointerMove={onPointerMove}

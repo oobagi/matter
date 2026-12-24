@@ -13,6 +13,7 @@ import { loadTokens } from "./app/tokens.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { Placing } from "./canvas/Placing.tsx";
 import { Details } from "./panels/Details.tsx";
+import { KeyHints } from "./panels/KeyHints.tsx";
 import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { Menus } from "./panels/Menus.tsx";
 import { Offer } from "./panels/Offer.tsx";
@@ -125,6 +126,7 @@ export function App({ host }: { host: HTMLElement }) {
         <Toast />
       </div>
       <div className="m-ui m-layer" data-bare={bare || undefined} inert={bare} ref={setLayer} />
+      <KeyHints />
       <Menus />
       <Placing host={host} />
     </LayerContext>

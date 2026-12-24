@@ -86,11 +86,23 @@ function ThingItems({ at }: { at?: Point }) {
         )}
       </MenuGroup>
       <MenuGroup>
-        {code !== undefined && <MenuItem onSelect={() => void copyPage(code)}>Copy code</MenuItem>}
-        {code !== undefined && <MenuItem onSelect={() => void downloadPage(code)}>Download code</MenuItem>}
+        {code !== undefined && (
+          <MenuItem shortcut="alt+x" onSelect={() => void copyPage(code)}>
+            Copy code
+          </MenuItem>
+        )}
+        {code !== undefined && (
+          <MenuItem shortcut="alt+shift+x" onSelect={() => void downloadPage(code)}>
+            Download code
+          </MenuItem>
+        )}
       </MenuGroup>
       <MenuGroup>
-        {rename !== undefined && <MenuItem onSelect={() => renameSelected(rename, inLayers)}>Rename</MenuItem>}
+        {rename !== undefined && (
+          <MenuItem shortcut="alt+enter" onSelect={() => renameSelected(rename, inLayers)}>
+            Rename
+          </MenuItem>
+        )}
         {listed.details && (
           <MenuItem shortcut="alt+o" onSelect={openSelectedDetails}>
             Details
@@ -108,14 +120,21 @@ function ThingItems({ at }: { at?: Point }) {
 
 /** What can be done with a board: the list its row opens on a right-click, and from its button. */
 export function BoardItems({ id }: { id: string }) {
+  // The keys act on the open board, so they are shown on its list alone.
+  const open = useStore((state) => state.boardId === id);
+  const keys = (shortcut: string) => (open ? { shortcut } : {});
   return (
     <MenuGroups>
       <MenuGroup>
-        <MenuItem onSelect={() => set({ renaming: id })}>Rename</MenuItem>
-        <MenuItem onSelect={() => void duplicateBoard(id)}>Duplicate</MenuItem>
+        <MenuItem {...keys("alt+shift+enter")} onSelect={() => set({ renaming: id })}>
+          Rename
+        </MenuItem>
+        <MenuItem {...keys("alt+shift+b")} onSelect={() => void duplicateBoard(id)}>
+          Duplicate
+        </MenuItem>
       </MenuGroup>
       <MenuGroup>
-        <MenuItem danger onSelect={() => void deleteBoard(id)}>
+        <MenuItem danger {...keys("alt+shift+delete")} onSelect={() => void deleteBoard(id)}>
           Delete
         </MenuItem>
       </MenuGroup>
@@ -162,8 +181,15 @@ function Items({ on }: { on: MenuFor }) {
       // From a picture in its details it goes down as that picture shows it. The details are open already, so they are not offered.
       return (
         <>
-          <MenuItem onSelect={() => addToBoard(on.definition, look)}>Add to board</MenuItem>
-          {!on.details && <MenuItem onSelect={() => openDetails(on.definition)}>Details</MenuItem>}
+          {/* The keys are a tile's, with the keyboard on it. */}
+          <MenuItem {...(on.details ? {} : { shortcut: "shift+enter" })} onSelect={() => addToBoard(on.definition, look)}>
+            Add to board
+          </MenuItem>
+          {!on.details && (
+            <MenuItem shortcut="enter" onSelect={() => openDetails(on.definition)}>
+              Details
+            </MenuItem>
+          )}
         </>
       );
     }

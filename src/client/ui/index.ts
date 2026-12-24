@@ -1,6 +1,7 @@
 /** Matter's design system: every control in the app is one of these. */
 export { AlignmentGrid } from "./align-grid.tsx";
-export { Button, cx, EmptyState, IconButton, Kbd, Property, SegmentedControl, Separator, Swatches, Switch, Tooltip, type IconType } from "./basics.tsx";
+export { Button, cx, EmptyState, IconButton, Kbd, KEYS_SHOWN, Property, SegmentedControl, Separator, Swatches, Switch, Tooltip, type IconType, type KeysAt } from "./basics.tsx";
+export { capPoint, spreadCaps, type CapBox, type CapPlace } from "./keycaps.ts";
 export { shortcutLabel } from "../../shared/platform.ts";
 export { ColorField, NumberField, TextField } from "./fields.tsx";
 export { LayerContext } from "./layer.tsx";

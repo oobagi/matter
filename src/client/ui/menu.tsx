@@ -228,7 +228,7 @@ export function Popover({ open, onClose, anchor, label, side = "top", align = "c
 
   if (!open) return null;
   return (
-    <Floating anchor={anchor} side={side} align={align} gap={gap} className={`m-ui m-surface m-popover${className ? ` ${className}` : ""}`} role="dialog" label={label} size={size} follow={follow} ref={box}>
+    <Floating anchor={anchor} side={side} align={align} gap={gap} className={`m-ui m-surface m-popover${className ? ` ${className}` : ""}`} role="dialog" label={label} size={size} follow={follow} pinned={pinned} ref={box}>
       {children}
     </Floating>
   );

@@ -301,6 +301,44 @@
   .m-tooltip .m-kbd {
     color: rgba(255, 255, 255, 0.6);
   }
+
+  /* KeyHints: while a key is held, the keys of every control that has a shortcut, on the control. All of them are in the layer over the panels, so none takes room and no panel's edge cuts one off. */
+  .m-keys {
+    position: absolute;
+    inset: 0;
+    display: block;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+    pointer-events: none !important;
+  }
+  .m-keys[data-shown="true"] {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .m-keys {
+      transition: none;
+    }
+  }
+  /* One key cap. It is placed by its middle, and solid, so it reads the same on a panel, on the lit tool and on the board. */
+  .m-key {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border-radius: 5px;
+    background: var(--m-surface);
+    box-shadow:
+      0 0 0 1px var(--m-line-strong),
+      0 1px 3px rgba(20, 20, 15, 0.16);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    translate: -50% -50%;
+  }
   @keyframes m-fade {
     from {
       opacity: 0;
@@ -1745,10 +1783,12 @@
     pointer-events: none;
   }
 
-  /* The shortcuts sheet: two columns of what a key does and the key. */
+  /* The shortcuts sheet: four columns of what a key does and the key, and fewer where four do not fit. */
   .m-help {
     display: flex;
-    gap: 28px;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    max-width: calc(100vw - 16px);
     max-height: calc(100vh - 96px);
     overflow-y: auto;
   }
@@ -1756,7 +1796,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    width: 236px;
+    width: 264px;
   }
   .m-help-title {
     display: block;

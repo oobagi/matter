@@ -141,7 +141,7 @@ function ContainerLayout({ item, definition, layout, screen = false }: { item: C
   const along = ALONG.filter((place) => layout.justify?.values[place] !== undefined);
   const across = ACROSS.filter((place) => layout.align?.values[place] !== undefined);
   return (
-    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={holds && !screen ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" onClick={unwrapSelection} /> : undefined}>
+    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={holds && !screen ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" keysAt="before" onClick={unwrapSelection} /> : undefined}>
       {layout.direction && (
         <Property label="Direction">
           <SegmentedControl label="Direction" value={now.direction} options={DIRECTIONS} onChange={(next) => setLayout([item.id], { direction: next })} />
@@ -387,8 +387,12 @@ function ScreenProperties({ item }: { item: FrameItem }) {
       {item.page === true && (
         <PanelSection>
           <Property label="Code">
-            <Button onClick={() => void copyPage(item.id)}>Copy</Button>
-            <Button onClick={() => void downloadPage(item.id)}>Download</Button>
+            <Button shortcut="alt+x" onClick={() => void copyPage(item.id)}>
+              Copy
+            </Button>
+            <Button shortcut="alt+shift+x" onClick={() => void downloadPage(item.id)}>
+              Download
+            </Button>
           </Property>
         </PanelSection>
       )}
@@ -476,20 +480,22 @@ function Arrange({ count }: { count: number }) {
   const folded = useStore((state) => state.folded);
   // Things that can be kept together have the way to do it here, where they are lined up.
   const groups = useStore((state) => canGroup(state));
+  // With the row that spaces things right under this one, the keys of these are shown over them, clear of it.
+  const at = count > 2 ? ({ keysAt: "over" } as const) : {};
   return (
-    <PanelSection title="Arrange" fold={foldOf(folded, "arrange")} actions={groups ? <IconButton icon={GroupGlyph} label="Group" shortcut="mod+g" onClick={groupSelection} /> : undefined}>
+    <PanelSection title="Arrange" fold={foldOf(folded, "arrange")} actions={groups ? <IconButton icon={GroupGlyph} label="Group" shortcut="mod+g" keysAt="before" onClick={groupSelection} /> : undefined}>
       <Property label="Align">
-        <IconButton icon={AlignStartVertical} label="Align left" shortcut="alt+a" onClick={() => align("left")} />
-        <IconButton icon={AlignCenterVertical} label="Align centers" shortcut="alt+h" onClick={() => align("center")} />
-        <IconButton icon={AlignEndVertical} label="Align right" shortcut="alt+d" onClick={() => align("right")} />
-        <IconButton icon={AlignStartHorizontal} label="Align top" shortcut="alt+w" onClick={() => align("top")} />
-        <IconButton icon={AlignCenterHorizontal} label="Align middles" shortcut="alt+v" onClick={() => align("middle")} />
-        <IconButton icon={AlignEndHorizontal} label="Align bottom" shortcut="alt+s" onClick={() => align("bottom")} />
+        <IconButton icon={AlignStartVertical} label="Align left" shortcut="alt+a" {...at} onClick={() => align("left")} />
+        <IconButton icon={AlignCenterVertical} label="Align centers" shortcut="alt+h" {...at} onClick={() => align("center")} />
+        <IconButton icon={AlignEndVertical} label="Align right" shortcut="alt+d" {...at} onClick={() => align("right")} />
+        <IconButton icon={AlignStartHorizontal} label="Align top" shortcut="alt+w" {...at} onClick={() => align("top")} />
+        <IconButton icon={AlignCenterHorizontal} label="Align middles" shortcut="alt+v" {...at} onClick={() => align("middle")} />
+        <IconButton icon={AlignEndHorizontal} label="Align bottom" shortcut="alt+s" {...at} onClick={() => align("bottom")} />
       </Property>
       {count > 2 && (
         <Property label="Space">
-          <IconButton icon={AlignHorizontalSpaceAround} label="Space evenly across" onClick={() => distribute("x")} />
-          <IconButton icon={AlignVerticalSpaceAround} label="Space evenly down" onClick={() => distribute("y")} />
+          <IconButton icon={AlignHorizontalSpaceAround} label="Space evenly across" shortcut="alt+shift+h" onClick={() => distribute("x")} />
+          <IconButton icon={AlignVerticalSpaceAround} label="Space evenly down" shortcut="alt+shift+v" onClick={() => distribute("y")} />
         </Property>
       )}
     </PanelSection>
@@ -534,9 +540,9 @@ export function RightPanel() {
       actions={
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}
-          {definition && !looked && <IconButton icon={Info} label="Details" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
+          {definition && !looked && <IconButton icon={Info} label="Details" shortcut="alt+o" tooltipSide="bottom" onClick={() => openDetails(definition.id)} />}
           {only?.type === "group" && <IconButton icon={Ungroup} label="Ungroup" shortcut="mod+shift+g" tooltipSide="bottom" onClick={ungroupSelection} />}
-          <IconButton icon={PanelRight} label={open ? "Hide properties" : "Show properties"} tooltipSide="bottom" onClick={() => togglePanel("right")} />
+          <IconButton icon={PanelRight} label={open ? "Hide properties" : "Show properties"} shortcut={"alt+\\"} tooltipSide="bottom" onClick={() => togglePanel("right")} />
         </>
       }
     >

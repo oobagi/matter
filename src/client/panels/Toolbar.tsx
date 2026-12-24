@@ -92,7 +92,7 @@ function BoardTheme() {
   if (themes.length < 2) return null;
   return (
     <>
-      <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="end" />
+      <ThemeButton theme={theme} onPick={setBoardTheme} size="large" side="top" align="end" shortcut="alt+m" />
       <Separator direction="vertical" />
     </>
   );
@@ -178,8 +178,12 @@ function View() {
         <MenuItem shortcut="mod+0" onSelect={() => zoomTo(1)}>
           Zoom to 100%
         </MenuItem>
-        <MenuItem onSelect={() => zoomTo(0.5)}>Zoom to 50%</MenuItem>
-        <MenuItem onSelect={() => zoomTo(2)}>Zoom to 200%</MenuItem>
+        <MenuItem shortcut="shift+3" onSelect={() => zoomTo(0.5)}>
+          Zoom to 50%
+        </MenuItem>
+        <MenuItem shortcut="shift+4" onSelect={() => zoomTo(2)}>
+          Zoom to 200%
+        </MenuItem>
       </Menu>
       <IconButton size="large" icon={Plus} label="Zoom in" shortcut="mod+=" onClick={() => zoomStep(1)} />
       <Separator direction="vertical" />

@@ -172,7 +172,7 @@ interface TabsProps<T extends string> {
   label: string;
   value: T;
   /** A tab that is `marked` carries a dot: something in it is waiting. `note` says what, for a screen reader. */
-  options: readonly { value: T; label: string; marked?: boolean; note?: string }[];
+  options: readonly { value: T; label: string; marked?: boolean; note?: string; shortcut?: string }[];
   onChange: (value: T) => void;
 }
 
@@ -216,6 +216,7 @@ export function Tabs<T extends string>({ label, value, options, onChange }: Tabs
           className="m-tab"
           data-tab={option.value}
           data-marked={option.marked ?? false}
+          data-keys={option.shortcut}
           aria-label={option.marked && option.note ? `${option.label}, ${option.note}` : undefined}
           aria-selected={option.value === value}
           tabIndex={option.value === value ? 0 : -1}
@@ -248,12 +249,14 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   more?: boolean;
   /** True while a right-click menu is open for the row, which stays filled for as long. */
   menu?: boolean;
+  /** The key that does what the row is for. Its cap is drawn at the end of the row while the key's modifier is held. */
+  shortcut?: string | undefined;
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
 }
 
 /** One row of a list: a board, a layer. The row is a button; `end` holds its other actions. */
-export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, menu = false, className, children, ref, ...rest }: ListRowProps) {
+export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, menu = false, shortcut, className, children, ref, ...rest }: ListRowProps) {
   return (
     <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} data-part={locked || undefined} data-more={more || undefined} data-menu={menu || undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
       {fold ? (
@@ -263,7 +266,7 @@ export function ListRow({ selected = false, end, grab = false, icon: Icon, note,
       ) : (
         depth !== undefined && <span className="m-row-fold" />
       )}
-      <button ref={ref} type="button" className="m-row-label" aria-current={selected || undefined} {...rest}>
+      <button ref={ref} type="button" className="m-row-label" aria-current={selected || undefined} data-keys={shortcut} data-keys-at={shortcut ? "end" : undefined} {...rest}>
         {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" className="m-row-icon" />}
         <span className="m-row-name">{children}</span>
         {note && <span className="m-row-note">{note}</span>}

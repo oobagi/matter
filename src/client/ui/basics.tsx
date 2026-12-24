@@ -15,6 +15,16 @@ export function Kbd({ shortcut }: { shortcut: string }) {
   return <kbd className="m-kbd">{shortcutLabel(shortcut)}</kbd>;
 }
 
+/** Sent to the window when the key caps come up over the controls. A tooltip that is open closes: the cap says the key, and the two would lie over each other. */
+export const KEYS_SHOWN = "matter:keys-shown";
+
+/**
+ * Where the cap for a control's shortcut is drawn while its key is held, by `KeyHints`. `under` is the usual place,
+ * on the control's lower edge. `over` is on its upper edge, for a row of buttons with another row right under it.
+ * `before` is to its left, for a button at the end of a heading. `end` is inside the right end of a row or a field.
+ */
+export type KeysAt = "under" | "over" | "before" | "end";
+
 /** How long the pointer rests on something before its tooltip shows. */
 const SHOW_DELAY_MS = 450;
 /** After one tooltip closes, the next opens at once for this long, so scanning a toolbar is quick. */
@@ -50,6 +60,15 @@ export function Tooltip({ label, shortcut, side = "top", children }: TooltipProp
     });
   };
   useEffect(() => () => clearTimeout(timer.current), []);
+  // The caps say the key, on the control itself. A tooltip that is open, or about to open, gives way to them.
+  useEffect(() => {
+    const giveWay = () => {
+      clearTimeout(timer.current);
+      setOpen(false);
+    };
+    window.addEventListener(KEYS_SHOWN, giveWay);
+    return () => window.removeEventListener(KEYS_SHOWN, giveWay);
+  }, []);
 
   return (
     <span
@@ -84,6 +103,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "medium" | "large";
   /** What its tooltip says, and the key that does the same. With neither it has no tooltip: its words say what it does. */
   tip?: string;
+  /** The key that does the same. It is in the tooltip, and on the button while the key's modifier is held. */
   shortcut?: string;
   ref?: Ref<HTMLButtonElement>;
 }
@@ -91,7 +111,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 /** A button with words on it. For an icon alone, use IconButton. */
 export function Button({ variant = "secondary", icon: Icon, size = "medium", tip, shortcut, className, children, type = "button", ref, ...rest }: ButtonProps) {
   const button = (
-    <button ref={ref} type={type} className={cx("m-button", className)} data-variant={variant} data-size={size === "large" ? size : undefined} {...rest}>
+    <button ref={ref} type={type} className={cx("m-button", className)} data-variant={variant} data-size={size === "large" ? size : undefined} data-keys={shortcut} {...rest}>
       {Icon && <Icon size={size === "large" ? 18 : 14} strokeWidth={1.75} aria-hidden="true" />}
       {children}
     </button>
@@ -109,6 +129,8 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   /** Names the button for the tooltip and for screen readers. */
   label: string;
   shortcut?: string;
+  /** Where the cap for its shortcut is drawn. Left out, under it. */
+  keysAt?: KeysAt;
   /** Large is the toolbar's size, 36 px. The default is 28 px. */
   size?: "medium" | "large";
   /** A tool that is on. */
@@ -118,10 +140,10 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
 }
 
 /** A button that is one icon. Its label shows as a tooltip. */
-export function IconButton({ icon: Icon, label, shortcut, size = "medium", pressed, tooltipSide = "top", className, type = "button", ref, ...rest }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, shortcut, keysAt, size = "medium", pressed, tooltipSide = "top", className, type = "button", ref, ...rest }: IconButtonProps) {
   return (
     <Tooltip label={label} side={tooltipSide} {...(shortcut ? { shortcut } : {})}>
-      <button ref={ref} type={type} className={cx("m-icon-button", className)} data-size={size} aria-label={label} aria-pressed={pressed} {...rest}>
+      <button ref={ref} type={type} className={cx("m-icon-button", className)} data-size={size} aria-label={label} aria-pressed={pressed} data-keys={shortcut} data-keys-at={shortcut ? keysAt : undefined} {...rest}>
         <Icon size={size === "large" ? 18 : 16} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </Tooltip>
@@ -155,7 +177,7 @@ export function SegmentedControl<T extends string>({ label, value, options, onCh
     <div role="radiogroup" aria-label={label} className="m-segmented" data-size={size}>
       {options.map(({ value: choice, label: name, icon: Icon, shortcut }) => {
         const segment = (
-          <button key={choice} type="button" role="radio" className="m-segment" aria-checked={choice === value} aria-label={Icon && name} onClick={() => onChange(choice)}>
+          <button key={choice} type="button" role="radio" className="m-segment" aria-checked={choice === value} aria-label={Icon && name} data-keys={shortcut} onClick={() => onChange(choice)}>
             {Icon ? <Icon size={size === "large" ? 18 : 16} strokeWidth={1.75} aria-hidden="true" /> : name}
           </button>
         );

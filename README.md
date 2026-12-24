@@ -242,15 +242,21 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 
 ## Shortcuts
 
+Everything a button does has a key. Hold `Option` and the keys that go with it show on their buttons, tabs and rows, along with the plain keys. Hold `Cmd` for the ones that go with `Cmd`. Add `Shift` to see only the keys that use both. `?` lists them all.
+
 | | |
 |---|---|
 | Select, Hand | `V`, `H` |
 | New screen | `F` |
 | Note, Text, Shape, Connector, Section, Image | `N`, `T`, `R`, `A`, `S`, `I` |
+| The next shape, the next kind of connector | `R` again, `A` again |
 | Preview, and back to editing | `P`, `Escape` |
+| Copy a screen's code, download it | `Option X`, `Option Shift X` |
 | Pan | Scroll, or hold `Space` and drag |
-| Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -`, `Cmd 0` for 100% |
+| Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -` |
 | Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |
+| Zoom to 50%, 100%, 200% | `Shift 3`, `Cmd 0`, `Shift 4` |
+| Switch the theme | `Option M` |
 | Undo, redo | `Cmd Z`, `Shift Cmd Z` |
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
@@ -260,22 +266,37 @@ Matter watches these files. Edit one by hand, or have an agent write one, and th
 | The next one beside it, the one before | `Tab`, `Shift Tab` |
 | Pick the deepest thing under the pointer | `Cmd` click |
 | Type a component's words where they are | Double click the words |
-| Open the details of the selected component, or of the selected part's component | `Alt O` |
+| Rename what is selected, on its row in Layers | `Option Enter` |
+| Go to the style bar, go to the right panel | `Option Y`, `Option E`. `Tab` goes on, `Escape` comes back |
+| Open the details of the selected component, or of the selected part's component | `Option O` |
 | Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
-| Wrap the selection in a row or column, unwrap one | `Shift A`, `Alt Shift A` |
+| Wrap the selection in a row or column, unwrap one | `Shift A`, `Option Shift A` |
 | Group the selection, ungroup | `Cmd G`, `Shift Cmd G` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Leave a dragged component on the board, over a screen or a row or column | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |
-| Align left, right, top, bottom | `Alt A`, `Alt D`, `Alt W`, `Alt S` |
-| Align centers, middles | `Alt H`, `Alt V` |
+| Align left, right, top, bottom | `Option A`, `Option D`, `Option W`, `Option S` |
+| Align centers, middles | `Option H`, `Option V` |
+| Space evenly across, down | `Option Shift H`, `Option Shift V` |
 | Bring to front, send to back | `]`, `[` |
+| Bring forward, send backward | `Option ]`, `Option [` |
 | Open the menu for what is selected, or for the row or tile the keyboard is on | `Shift F10`, or the Menu key |
+| Go to a board by its place in the list, or to the last one | `Option 1` to `Option 8`, `Option 9` |
+| The board before, the board after | `Option Up`, `Option Down` |
+| New board | `Option B` |
+| Rename, duplicate, delete the open board | `Option Shift Enter`, `Option Shift B`, `Option Shift Delete` |
+| Move the open board up, down | `Option Shift Up`, `Option Shift Down` |
+| Components, Layers, Tokens | `Option C`, `Option L`, `Option K` |
+| Find a component | `/` |
+| On a component's tile: its details, add it to the board | `Enter`, `Shift Enter` |
+| Fold a section of a panel, by its number down the panels | `Option Shift 1` to `Option Shift 9` |
+| Fold the selected layer | `Option Shift L` |
+| Save the tokens, revert them | `Cmd S`, `Option Z` |
 | Hide everything but the board, and show it again | `Cmd \` |
-| Hide the left panel | `Shift Cmd \` |
+| Hide the left panel, the right panel | `Shift Cmd \`, `Option \` |
 | Show all the shortcuts | `?` |
 
-On Windows and Linux, `Ctrl` stands in for `Cmd`.
+On Windows and Linux, `Ctrl` stands in for `Cmd` and `Alt` for `Option`.
 
 ## What it does not do
 

@@ -21,12 +21,14 @@ interface FloatingProps {
   size?: string | undefined;
   /** Where the anchor is, said in any way, when it can move while this is open: it is placed again whenever this changes. */
   follow?: string | undefined;
+  /** Written on it as `data-pinned`: it is part of what is on screen for as long as its tool is, and not something opened over it. */
+  pinned?: boolean | undefined;
   children: ReactNode;
   ref?: RefObject<HTMLDivElement | null>;
 }
 
 /** A box placed next to an anchor, or at a point, and kept inside the window. */
-export function Floating({ anchor, at, side = "bottom", align = "start", gap = 6, className, role, label, size, follow, children, ref }: FloatingProps) {
+export function Floating({ anchor, at, side = "bottom", align = "start", gap = 6, className, role, label, size, follow, pinned, children, ref }: FloatingProps) {
   const layer = useContext(LayerContext);
   const own = useRef<HTMLDivElement>(null);
   const box = ref ?? own;
@@ -58,7 +60,7 @@ export function Floating({ anchor, at, side = "bottom", align = "start", gap = 6
 
   if (!layer) return null;
   return createPortal(
-    <div ref={box} role={role} aria-label={label} className={className} data-size={size} style={style}>
+    <div ref={box} role={role} aria-label={label} className={className} data-size={size} data-pinned={pinned || undefined} style={style}>
       {children}
     </div>,
     layer,

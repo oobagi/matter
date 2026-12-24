@@ -116,6 +116,8 @@ function Boards() {
               grab
               selected={board.id === current}
               menu={menuFor === board.id}
+              // The first eight go by their number, and the last one by 9 when there are more.
+              shortcut={index < 8 ? `alt+${index + 1}` : index === boards.length - 1 ? "alt+9" : undefined}
               onPointerDown={onPointerDown(board.id)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -156,6 +158,8 @@ function LayersTab() {
           <IconButton
             icon={Plus}
             label="New board"
+            shortcut="alt+b"
+            keysAt="before"
             tooltipSide="bottom"
             onClick={() => void createBoard()}
           />
@@ -178,10 +182,10 @@ function UnsavedTokens({ count }: { count: number }) {
       <span className="m-unsaved" role="status">
         {count === 1 ? "1 unsaved token" : `${count} unsaved tokens`}
       </span>
-      <Button variant="ghost" disabled={saving} onClick={revertTokens}>
+      <Button variant="ghost" shortcut="alt+z" disabled={saving} onClick={revertTokens}>
         Revert
       </Button>
-      <Button variant="primary" disabled={saving} onClick={() => void saveTokens()}>
+      <Button variant="primary" shortcut="mod+s" disabled={saving} onClick={() => void saveTokens()}>
         Save
       </Button>
     </>
@@ -203,10 +207,10 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const width = useStore((state) => shownWidth(state, "left"));
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
-  const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string }[] = [
-    { value: "components", label: "Components" },
-    { value: "layers", label: "Layers" },
-    ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes" }] : []),
+  const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut: string }[] = [
+    { value: "components", label: "Components", shortcut: "alt+c" },
+    { value: "layers", label: "Layers", shortcut: "alt+l" },
+    ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes", shortcut: "alt+k" }] : []),
   ];
 
   return (
@@ -217,7 +221,7 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
       open={open}
       width={width}
       edge={{ min: PANEL_WIDTHS.left.min, max: PANEL_WIDTHS.left.max, onResize: (next) => setPanelWidth("left", next) }}
-      actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut="mod+shift+\\" tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={() => togglePanel("left")} />}
+      actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut={"mod+shift+\\"} tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={() => togglePanel("left")} />}
       {...(unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {})}
     >
       <PanelBar>{info && <Tabs label="Show" value={tab} options={tabs} onChange={setLeftTab} />}</PanelBar>

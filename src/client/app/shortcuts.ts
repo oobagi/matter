@@ -1,13 +1,16 @@
 import { watchEscape } from "./escape.ts";
-import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, duplicateSelection, emptyImage, nudge, pasteText, selectAll, setTool, startEditing, stepBesideSelection, stepInSelection, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { groupAround } from "../../shared/groups.ts";
+import { IS_MAC } from "../../shared/platform.ts";
 import { isHeld } from "../../shared/tree.ts";
 import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { groupSelection, ungroupSelection } from "./groups.ts";
+import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, goToBoard, goToRightPanel, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
 import { openMenuByKey } from "./menu.ts";
+import { keyboardIsOn, watchKeyboard } from "./reach.ts";
 import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
 import { startPreview } from "./preview.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
@@ -15,6 +18,90 @@ import { get, selectionFellBack, set, type Tool } from "./store.ts";
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", n: "note", t: "text", r: "shape", s: "section", a: "arrow", i: "image" };
 /** With Alt held. Read from the key's place on the keyboard, because Alt changes the letter it types. */
 const ALIGN_KEYS: Readonly<Record<string, AlignTo>> = { KeyA: "left", KeyD: "right", KeyW: "top", KeyS: "bottom", KeyH: "center", KeyV: "middle" };
+
+/** The letter of a key by its place on the keyboard, which Option does not change: `a` for KeyA. */
+function letterAt(event: KeyboardEvent): string | undefined {
+  return /^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase();
+}
+
+/**
+ * A key pressed with Option, and with Shift or without. Says whether it was
+ * one of Matter's. The boards, the panels and the bars are reached this way,
+ * since in a browser Command with a letter or a digit is mostly the
+ * browser's own.
+ */
+function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
+  const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+  if (event.shiftKey) {
+    // The sections of the panels fold by their number, counted down the left panel and then the right.
+    if (digit) return foldSection(root, Number(digit)), true;
+    switch (event.code) {
+      case "KeyX":
+        return codeOfSelection(true), true;
+      case "KeyH":
+        return void (partIsReadOnly() || distribute("x")), true;
+      case "KeyV":
+        return void (partIsReadOnly() || distribute("y")), true;
+      case "KeyL":
+        return foldSelectedLayer(root), true;
+      case "Enter":
+      case "NumpadEnter":
+        return renameOpenBoard(), true;
+      case "KeyB":
+        return duplicateOpenBoard(), true;
+      case "ArrowUp":
+        return moveOpenBoard(-1), true;
+      case "ArrowDown":
+        return moveOpenBoard(1), true;
+      case "Backspace":
+      case "Delete":
+        return deleteOpenBoard(), true;
+    }
+    return false;
+  }
+  // The first eight boards by their number, and the last one on 9.
+  if (digit) return goToBoard(digit === "9" ? "last" : Number(digit) - 1), true;
+  switch (event.code) {
+    case "ArrowUp":
+      return stepBoard(-1), true;
+    case "ArrowDown":
+      return stepBoard(1), true;
+    case "KeyB":
+      return newBoard(), true;
+    case "KeyC":
+      return showTab("components"), true;
+    case "KeyL":
+      return showTab("layers"), true;
+    case "KeyK":
+      return showTab("tokens"), true;
+    case "Backslash":
+      return togglePanel("right"), true;
+    case "KeyE":
+      return goToRightPanel(root), true;
+    case "KeyY":
+      return goToStyleBar(root), true;
+    case "Enter":
+    case "NumpadEnter":
+      return void (partIsReadOnly() || renameSelection()), true;
+    case "KeyX":
+      return codeOfSelection(false), true;
+    case "KeyO":
+      // What there is to know about the selected component, or about the component a selected part is one of.
+      return openSelectedDetails();
+    case "KeyM":
+      return switchTheme(root), true;
+    case "KeyZ":
+      return revertUnsavedTokens(), true;
+    case "BracketRight":
+      return void (partIsReadOnly() || stepOrder("forward")), true;
+    case "BracketLeft":
+      return void (partIsReadOnly() || stepOrder("backward")), true;
+  }
+  // With two or more things selected the letters line them up. With fewer, Option A, S, H and V are the tools those letters are.
+  const to = ALIGN_KEYS[event.code];
+  if (to && selectedUnits() >= 2) return void (partIsReadOnly() || align(to)), true;
+  return false;
+}
 
 /** True when the key is going into a text box, in Matter or in one of the project's components. */
 function isTyping(event: Event): boolean {
@@ -52,6 +139,7 @@ function componentsInUse(): boolean {
 function viewKey(event: KeyboardEvent): boolean {
   const key = event.key.toLowerCase();
   if (event.metaKey || event.ctrlKey) {
+    if (event.altKey) return false;
     if (key === "=" || key === "+") zoomStep(1);
     else if (key === "-") zoomStep(-1);
     else if (key === "0") zoomTo(1);
@@ -63,7 +151,9 @@ function viewKey(event: KeyboardEvent): boolean {
     const part = selectedPartBox();
     if (part) zoomToFit(part);
     else zoomToSelection();
-  } else return false;
+  } else if (event.code === "Digit3" && !componentsInUse()) zoomTo(0.5);
+  else if (event.code === "Digit4" && !componentsInUse()) zoomTo(2);
+  else return false;
   event.preventDefault();
   return true;
 }
@@ -92,10 +182,26 @@ function menuKey(event: KeyboardEvent, host: HTMLElement): void {
 }
 
 export function attachShortcuts(host: HTMLElement): () => void {
+  const root = host.shadowRoot as ShadowRoot;
+  const unwatch = watchKeyboard(root);
   // What a component on the board itself does with an Escape in Preview is watched as it is for a screen in its own frame.
   const escapes = watchEscape(window);
   const beforeEscape = (event: KeyboardEvent) => {
     if (event.key === "Escape" && componentsInUse()) escapes.before();
+  };
+  /**
+   * Command S writes the tokens that were changed. A board saves itself, so the browser's own Save has nothing to
+   * add here. It is heard before anything else, since a field keeps the keys typed in it to itself.
+   */
+  const onSaveKey = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "s") return;
+    // In Preview, and inside one of the project's components, the key is not Matter's.
+    if (componentsInUse() || inComponent(event)) return;
+    event.preventDefault();
+    const target = event.composedPath()[0];
+    // A value still being typed in a panel is taken first, as leaving its field takes it.
+    if (isTyping(event) && target instanceof HTMLElement && target.closest(".m-panel")) target.blur();
+    saveUnsavedTokens();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const mod = event.metaKey || event.ctrlKey;
@@ -136,12 +242,18 @@ export function attachShortcuts(host: HTMLElement): () => void {
         if (!used && get().tool === "interact") setTool("select");
       });
     }
+    const target = event.composedPath()[0];
     if (isTyping(event)) return;
     // Any other key pressed inside a component in use is the component's.
     if (inside) return;
 
+    // The control the keyboard was taken to, with Tab or with a key that goes to a panel. Enter and Space press it, and Escape leaves it.
+    const onControl = keyboardIsOn(target);
+
     if (viewKey(event)) return;
     if (mod) {
+      // Control with Alt is AltGr on many keyboards, which types a letter. No shortcut uses both.
+      if (event.altKey) return;
       if (key === "z") return handled(), event.shiftKey ? redo() : undo();
       if (key === "y") return handled(), redo();
       if (key === "a") return inUse ? undefined : (handled(), selectAll());
@@ -153,24 +265,39 @@ export function attachShortcuts(host: HTMLElement): () => void {
     }
     // Shift A wraps what is selected in a container, and with Option takes the container away again.
     if (event.shiftKey && event.code === "KeyA") return inUse ? undefined : (handled(), partIsReadOnly() || (event.altKey ? unwrapSelection() : wrapSelection()));
+    // The list of shortcuts is part of what Command \\ puts away, so asking for it brings everything back. Option changes what Shift / types, so it is read by its place too.
+    const asksHelp = event.key === "?" || (event.altKey && event.shiftKey && event.code === "Slash");
     if (event.altKey) {
-      // Option O opens what there is to know about the selected component, or about the component a selected part is one of.
-      if (event.code === "KeyO" && !event.shiftKey && !inUse) return openSelectedDetails() ? handled() : undefined;
-      const to = ALIGN_KEYS[event.code];
-      if (!to || inUse) return;
-      return handled(), partIsReadOnly() || align(to);
+      // In Preview the keys with Option are off, as every key that changes the board is.
+      if (inUse) return;
+      if (optionKey(event, root)) return handled();
+      if (asksHelp) return handled(), set({ help: !state.help, bare: false });
+      // Option with a plain key does what the key alone does: a tool, a screen, Preview, and the field that finds a component.
+      if (event.shiftKey) return;
     }
 
-    if (event.code === "Space") return holdSpace(event);
-    // The list of shortcuts is part of what Command \\ puts away, so asking for it brings everything back.
-    if (event.key === "?") return handled(), set({ help: !state.help, bare: false });
+    if (event.code === "Space") return onControl ? undefined : holdSpace(event);
+    if (asksHelp) return handled(), set({ help: !state.help, bare: false });
 
-    const tool = event.shiftKey ? undefined : TOOL_KEYS[key];
+    // With Option held the letter is read by the key's place, since Option changes what it types.
+    const letter = event.altKey ? letterAt(event) : key;
+    const tool = event.shiftKey || letter === undefined ? undefined : TOOL_KEYS[letter];
+    /** A tool's key picks the tool. Pressed again, Shape goes to the next shape and Connector to the next kind of line. */
+    const pick = (next: Tool) => (next === get().tool && (next === "shape" || next === "arrow") ? nextKind(next) : setTool(next));
     // With the components in use, the only keys left are the ones that pick another tool, which ends Preview.
     if (inUse) return tool ? setTool(tool) : undefined;
     // P tries the board, and F makes a screen at once.
-    if (!event.shiftKey && key === "p") return startPreview();
-    if (!event.shiftKey && key === "f") return newScreen();
+    if (!event.shiftKey && (letter === "p" || letter === "f")) {
+      if (event.altKey) handled();
+      return letter === "p" ? startPreview() : newScreen();
+    }
+    // The slash puts the keyboard in the field that finds a component.
+    if (!event.shiftKey && event.code === "Slash") return handled(), findComponent(root);
+    if (event.altKey) {
+      if (!tool) return;
+      handled();
+      return pick(tool);
+    }
 
     switch (key) {
       case "backspace":
@@ -180,6 +307,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
         if (partIsReadOnly() || selectionFellBack()) return;
         return deleteSelection();
       case "escape":
+        // From a control the keyboard was taken to, Escape comes back to the board and changes nothing on it.
+        if (onControl && target instanceof HTMLElement) return target.blur();
         if (state.editing) stopEditing();
         else if (state.tool !== "select") setTool("select");
         // Out of the selection one level at a time: from a part to its component, to what holds it, then to the page, then to nothing.
@@ -190,6 +319,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
         if (onBoard(event) && (stepBesidePart(event.shiftKey) || stepBesideSelection(event.shiftKey))) handled();
         return;
       case "enter": {
+        // On a control the keyboard was taken to, Enter presses the control.
+        if (onControl) return;
         const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
         // Shift Enter goes out to what holds the selection, and Enter on something that holds others goes in to the first of them, as in Figma.
         if (event.shiftKey) {
@@ -226,16 +357,17 @@ export function attachShortcuts(host: HTMLElement): () => void {
         return handled(), partIsReadOnly() || nudge(0, event.shiftKey ? -10 : -1);
       case "arrowdown":
         return handled(), partIsReadOnly() || nudge(0, event.shiftKey ? 10 : 1);
-      case "]":
-        return void (partIsReadOnly() || bringTo("front"));
-      case "[":
-        return void (partIsReadOnly() || bringTo("back"));
     }
-    if (tool) setTool(tool);
+    // The brackets are read by their place: on many keyboards they are typed with Option, which is a shortcut of its own here.
+    if (!event.shiftKey && event.code === "BracketRight") return void (partIsReadOnly() || bringTo("front"));
+    if (!event.shiftKey && event.code === "BracketLeft") return void (partIsReadOnly() || bringTo("back"));
+    if (tool) pick(tool);
   };
 
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.code === "Space" && get().spaceHeld) set({ spaceHeld: false });
+    // Off a Mac, letting go of Alt puts the keyboard on the browser's menu. Alt is held here for the key caps and the shortcuts, so that is stopped.
+    if (!IS_MAC && event.key === "Alt" && !isTyping(event) && !inComponent(event)) event.preventDefault();
   };
   const onBlur = () => {
     if (get().spaceHeld) set({ spaceHeld: false });
@@ -267,6 +399,7 @@ export function attachShortcuts(host: HTMLElement): () => void {
   };
 
   window.addEventListener("keydown", beforeEscape, true);
+  window.addEventListener("keydown", onSaveKey, true);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
@@ -274,8 +407,10 @@ export function attachShortcuts(host: HTMLElement): () => void {
   document.addEventListener("cut", onCopy);
   document.addEventListener("paste", onPaste);
   return () => {
+    unwatch();
     escapes.stop();
     window.removeEventListener("keydown", beforeEscape, true);
+    window.removeEventListener("keydown", onSaveKey, true);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", onBlur);
