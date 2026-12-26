@@ -58,7 +58,9 @@ A project can have as many boards as you like. Changes save by themselves. Board
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to put the item into or out of a section, a screen or a group. A drag in the list never moves anything on the board: only the order inside a screen's row or column is the layout itself. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item: `Shift` click selects every row from the last one picked to that one, and `Cmd` click adds one row or takes it away. A click never moves the view. Double click a row's icon to zoom to the item, and its name to rename it. Selecting something on the board opens the list down to its row. Drag a row to change the order or to put the item into or out of a section, a screen or a group, and hold it near the top or bottom of the list to scroll. A drag in the list never moves anything on the board: only the order inside a screen's row or column is the layout itself. With something selected, the rows of what it holds are lightly tinted. The button at the top right of the list, Collapse layers, folds everything shut but the way down to what is selected.
+
+Each row has a padlock and an eye at its end, shown on the row under the pointer, on a selected row, and for as long as either is on. **Lock** something and it cannot be picked or moved on the board, and neither can what it holds: a press goes through it to whatever is behind. It can still be picked in the list. **Hide** something and it is not drawn, its row is gray, and in a layout it takes no room. Hidden things are left out of Preview and out of a screen's code. Both are in the right-click menu too, and both are kept in the board file. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -276,6 +278,7 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
 | Wrap the selection in a row or column, unwrap one | `Shift A`, `Option Shift A` |
 | Group the selection, ungroup | `Cmd G`, `Shift Cmd G` |
+| Lock the selection, hide it, and the same key to undo either | `Shift Cmd L`, `Shift Cmd H` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
 | Leave a dragged component on the board, over a screen or a row or column | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |
@@ -295,6 +298,9 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | On a component's tile: its details, add it to the board | `Enter`, `Shift Enter` |
 | Fold a section of a panel, by its number down the panels | `Option Shift 1` to `Option Shift 9` |
 | Fold the selected layer | `Option Shift L` |
+| Collapse layers: fold all but the way to the selection | `Option L`, with Layers open |
+| In Layers: select a run of rows, add or remove one | `Shift` click, `Cmd` click |
+| In Layers: zoom to an item, rename it | Double click its icon, its name |
 | Save the tokens, revert them | `Cmd S`, `Option Z` |
 | Hide everything but the board, and show it again | `Cmd \` |
 | Hide the left panel, the right panel | `Shift Cmd \`, `Option \` |

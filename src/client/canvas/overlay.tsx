@@ -17,7 +17,7 @@ import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
-import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, handlesFor, hasPlace, type Drawn, type FindBox } from "../app/items.ts";
+import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, handlesFor, hasPlace, lockedIn, unseenIn, type Drawn, type FindBox } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
@@ -128,7 +128,7 @@ function ArrowLine({ id, arrow, line, selected = false, hole }: { id?: string; a
 }
 
 /** The words on an arrow, on its line. They are typed where they are, and say how much room they take, so the line can be cut away behind them. */
-function ArrowLabel({ arrow, line, editing, z, onSize }: { arrow: ArrowItem; line: Route; editing: boolean; z: number; onSize: (id: string, size: Size | undefined) => void }) {
+function ArrowLabel({ arrow, line, editing, z, locked, onSize }: { arrow: ArrowItem; line: Route; editing: boolean; z: number; locked: boolean; onSize: (id: string, size: Size | undefined) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const { at } = pointAlong(line.flat, arrow.labelAt ?? 0.5);
   const id = arrow.id;
@@ -145,7 +145,7 @@ function ArrowLabel({ arrow, line, editing, z, onSize }: { arrow: ArrowItem; lin
     };
   }, [id, onSize]);
   return (
-    <div ref={ref} className="m-ui m-arrow-label" data-item={id} data-part="tag" style={{ left: at.x, top: at.y, zIndex: z }}>
+    <div ref={ref} className="m-ui m-arrow-label" data-item={id} data-part="tag" data-locked={locked ? "" : undefined} style={{ left: at.x, top: at.y, zIndex: z }}>
       <Words id={id} text={arrow.label ?? ""} editing={editing} placeholder={LABEL_PLACEHOLDER} onChange={(label) => patchItems([id], (item) => (item.type === "arrow" ? { ...item, label } : item), `label:${id}`)} />
     </div>
   );
@@ -162,7 +162,7 @@ export function labelBox(arrow: ArrowItem, line: Route, size: Size): Rect {
  * own place among the rest: over what is behind it and under what is in
  * front, which `z` says. `find` looks up the boxes its ends are joined to.
  */
-export const ArrowView = memo(function ArrowView({ arrow, find, selected, editing, z }: { arrow: ArrowItem; find: FindBox; selected: boolean; editing: boolean; z: number }) {
+export const ArrowView = memo(function ArrowView({ arrow, find, selected, editing, z, locked = false }: { arrow: ArrowItem; find: FindBox; selected: boolean; editing: boolean; z: number; locked?: boolean }) {
   useStore((state) => state.measured);
   // How much room its words take, known as soon as they are laid out, so the line is never seen running through them.
   const [size, setSize] = useState<Size | undefined>(undefined);
@@ -175,10 +175,10 @@ export const ArrowView = memo(function ArrowView({ arrow, find, selected, editin
   const worded = arrow.label !== undefined || editing;
   return (
     <>
-      <svg className="m-arrows" aria-hidden="true" style={{ zIndex: z }}>
+      <svg className="m-arrows" aria-hidden="true" data-locked={locked ? "" : undefined} style={{ zIndex: z }}>
         <ArrowLine id={arrow.id} arrow={arrow} line={line} selected={selected} hole={worded && size ? labelBox(arrow, line, size) : undefined} />
       </svg>
-      {worded && <ArrowLabel arrow={arrow} line={line} editing={editing} z={z} onSize={onSize} />}
+      {worded && <ArrowLabel arrow={arrow} line={line} editing={editing} z={z} locked={locked} onSize={onSize} />}
     </>
   );
 });
@@ -318,14 +318,16 @@ export function Overlay() {
   const screenBox = (item: BoxItem) => rectToScreen(camera, boundsOf(item, measure));
   // While a component is being placed, the line around it is the only one: it is what will be selected next.
   // Something held that has not been drawn has no box to put a line around.
-  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && hasPlace(item, measure));
+  // What is hidden is not on the board, so it has no line there either, though it is selected in the list.
+  const unseen = unseenIn(items, measure);
+  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && !unseen.has(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
   // A selected group has one line around it all, and what is in it has none of its own.
   const groups =
     placing || sizing
       ? []
       : items.flatMap((item) => {
-          const rect = item.type === "group" && selection.includes(item.id) ? groupRect(items, item.id, camera, find) : undefined;
+          const rect = item.type === "group" && selection.includes(item.id) && !unseen.has(item.id) ? groupRect(items, item.id, camera, find) : undefined;
           return rect ? [{ id: item.id, rect }] : [];
         });
   const several = chosen.length + groups.length > 1;
@@ -339,7 +341,10 @@ export function Overlay() {
   const looking = placing || sizing ? undefined : selectedPart({ selection, part });
   const looked = looking ? partAt(partsOf(looking.item), looking.path) : undefined;
   const pointedPart = overPart && !placing && !dragging && !(looking?.item === overPart.item && looking.path.length === overPart.path.length && looking.path.every((index, level) => index === overPart.path[level])) ? partAt(partsOf(overPart.item), overPart.path) : undefined;
-  const quiet = editing !== null || tool !== "select" || looking !== undefined;
+  // What is locked is not moved or sized on the board: selected in the list, it has its line and nothing to drag.
+  const locked = lockedIn(items, measure);
+  const fixed = selection.some((id) => locked.has(id));
+  const quiet = editing !== null || tool !== "select" || looking !== undefined || fixed;
   const handles = quiet || taking ? [] : groups.length > 0 ? (chosen.some(isHeld) ? [] : CORNERS) : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
   // A size is worth reading on things that are sized by hand: not on a note, a shape or a line of text.

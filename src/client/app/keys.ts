@@ -5,11 +5,14 @@
  */
 import { createBoard, deleteBoard, duplicateBoard, moveBoard, openBoard, setBoardTheme } from "./board.ts";
 import { copyPage, downloadPage } from "./export.ts";
+import { layerRows, layersToFold, layerTree } from "./layers.ts";
 import { currentLayout } from "./layout.ts";
 import { listedFor } from "./menu.ts";
 import { findField, firstField, focusSoon, foldHeadings, layerFold, styleBarStart, themeButton } from "./reach.ts";
-import { setLeftTab, setPanel, showBoards, toggleFold } from "./sidebar.ts";
-import { get, set, type LeftTab } from "./store.ts";
+import { takesComponents } from "./nesting.ts";
+import { collapseParts } from "./parts.ts";
+import { setLayerFolds, setLeftTab, setPanel, showBoards, toggleFold } from "./sidebar.ts";
+import { get, measure, set, type LeftTab, type State } from "./store.ts";
 import { currentBoardTheme, otherTheme } from "./themes.ts";
 import { revertTokens, saveTokens } from "./tokens.ts";
 
@@ -62,6 +65,29 @@ export function showTab(tab: LeftTab): void {
   if (tab === "tokens" && (get().info?.tokens.length ?? 0) === 0) return;
   setPanel("left", true);
   setLeftTab(tab);
+}
+
+/** True while the Layers tab is the one in sight, which is when its key folds the layers instead of opening it. */
+export function layersShown(state: Pick<State, "panels" | "leftTab"> = get()): boolean {
+  return state.panels.left && state.leftTab === "layers";
+}
+
+/**
+ * Fold every layer shut but the ones on the way down to what is selected,
+ * and the lists of parts with them. Nothing on the board changes.
+ */
+export function collapseLayers(): void {
+  const { items, selection, part } = get();
+  const rows = layerRows(layerTree(items, measure, takesComponents));
+  // With a part selected, its component stays open as well: the part's row is under it.
+  setLayerFolds(layersToFold(rows, selection).filter((id) => !(part !== null && selection.includes(id))));
+  collapseParts();
+}
+
+/** Option L: the Layers tab, and once that is in sight, its layers folded shut. */
+export function layersKey(): void {
+  if (layersShown()) collapseLayers();
+  else showTab("layers");
 }
 
 /** Put the keyboard in the field that finds a component. */

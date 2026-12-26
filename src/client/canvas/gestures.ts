@@ -26,7 +26,7 @@ import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, dropAt, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, takenIn, withCarried, type Measure, type PutType } from "../app/items.ts";
+import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, dropAt, everyBox, hasPlace, itemAt, lockedIn, moveBy, resizeItems, resizeStart, takenIn, unlocked, unseenIn, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { screenBody } from "../app/layout.ts";
 import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
@@ -177,8 +177,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // Line up with what the person can see, not with things far off screen.
     const corner = toWorld(state.camera, { x: 0, y: 0 });
     const visible = { ...corner, w: state.viewport.w / state.camera.z, h: state.viewport.h / state.camera.z };
+    // And never with what is hidden.
+    const unseen = unseenIn(state.items, measure);
     return state.items
-      .filter((item): item is BoxItem => isBox(item) && !isHeld(item) && !moving.has(item.id))
+      .filter((item): item is BoxItem => isBox(item) && !isHeld(item) && !moving.has(item.id) && !unseen.has(item.id))
       .map((item) => boundsOf(item, measure))
       .filter((box) => intersects(box, visible));
   };
@@ -186,7 +188,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   /** A drag of the selection, and of what its sections and frames hold, from `start`. */
   const moveOf = (start: Point, pressed: string, narrowOnClick: boolean): Gesture => {
     const state = get();
-    const ids = withCarried(state.items, state.selection, measure);
+    // What is locked stays where it is, though it was picked in the list.
+    const ids = withCarried(state.items, unlocked(state.items, state.selection, measure), measure);
     // The whole group snaps as one box, so the things in it keep their places among themselves.
     const bounds = union(state.items.filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id)).map((item) => boundsOf(item, measure)));
     const chosen = state.items.filter((item) => state.selection.includes(item.id));
@@ -197,7 +200,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   /** A drag of the held components in the selection, from `start`. */
   const carryOf = (start: Point, pressed: string, narrowOnClick: boolean): Gesture => {
     const state = get();
-    const held = state.items.filter((item): item is BoxItem => isBox(item) && isHeld(item) && state.selection.includes(item.id));
+    const free = unlocked(state.items, state.selection, measure);
+    const held = state.items.filter((item): item is BoxItem => isBox(item) && isHeld(item) && free.includes(item.id));
     const ids = topmost(state.items, held.map((item) => item.id));
     const boxes = new Map(held.filter((item) => ids.includes(item.id) && hasPlace(item, measure)).map((item) => [item.id, boundsOf(item, measure)]));
     return { kind: "carry", start, ids, moved: false, pressed, narrowOnClick, boxes };
@@ -316,7 +320,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, { kind: "bend", id, axis: target.run, origin: state.items });
     }
     if (target.handle) {
-      const begun = resizeStart(state.items, state.selection, measure);
+      // Nothing locked is sized on the board.
+      const begun = unlocked(state.items, state.selection, measure).length === state.selection.length ? resizeStart(state.items, state.selection, measure) : undefined;
       if (!begun) return;
       beginGesture();
       set({ dragging: true });
@@ -614,9 +619,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const marquee = fromPoints(gesture.start, point);
         const area = fromPoints(toWorld(state.camera, gesture.start), world);
         const find = boxFinder(state.items);
+        const locked = lockedIn(state.items, measure);
+        const unseen = unseenIn(state.items, measure);
         const inside = state.items.filter((item) => {
-          // A group is picked by what is in it.
-          if (item.type === "group") return false;
+          // A group is picked by what is in it. What is locked or hidden is not picked on the board.
+          if (item.type === "group" || locked.has(item.id) || unseen.has(item.id)) return false;
           if (!isBox(item)) {
             const line = arrowRoute(item, find, measure);
             return line !== undefined && line.flat.some((corner, index) => index > 0 && lineTouches(area, line.flat[index - 1] as Point, corner));
@@ -732,9 +739,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
         if (done.moved) {
           // Let go over a page or a component that takes others, components go into it. Command or Control leaves them on the board.
           const drop = !dropped && done.nests && !(event.metaKey || event.ctrlKey) ? dropUnder(world, done.ids) : undefined;
-          if (drop) change((items) => putInto(items, items.filter((item) => state.selection.includes(item.id)).map((item) => item.id), drop.place));
+          const free = unlocked(state.items, state.selection, measure);
+          if (drop) change((items) => putInto(items, items.filter((item) => free.includes(item.id)).map((item) => item.id), drop.place));
           // Let go, each thing is in the section or screen under the pointer, and a section takes in what it came to cover. Space held keeps everything in what it was in.
-          else if (!dropped && !state.spaceHeld) change((items) => takenIn(dropAt(items, state.selection, world, measure), sectionsIn(done.ids), measure, done.origin));
+          else if (!dropped && !state.spaceHeld) change((items) => takenIn(dropAt(items, free, world, measure), sectionsIn(done.ids), measure, done.origin));
           endGesture();
         } else if (done.narrowOnClick && !dropped) select([done.pressed]);
         break;

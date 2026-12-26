@@ -29,6 +29,10 @@ interface Placed {
    * smallest section or screen that wholly holds it.
    */
   in?: string | null;
+  /** It cannot be picked or moved on the board, and neither can what it holds. In the Layers list it still can. */
+  locked?: true;
+  /** It is not drawn, and neither is what it holds. In a layout it takes no room. */
+  hidden?: true;
   x: number;
   y: number;
 }
@@ -169,6 +173,8 @@ export interface ArrowItem {
    * nothing: it is in the innermost section or screen both of them are in.
    */
   in?: string | null;
+  locked?: true;
+  hidden?: true;
   type: "arrow";
   from: ArrowEnd;
   to: ArrowEnd;
@@ -203,6 +209,10 @@ export interface GroupItem {
   group?: string;
   /** The id of the section or the screen it is in, or `null` for none. Left out, where what is in it lies decides. */
   in?: string | null;
+  /** What is in it cannot be picked or moved on the board. */
+  locked?: true;
+  /** What is in it is not drawn. */
+  hidden?: true;
 }
 
 export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem | ShapeItem;
@@ -480,7 +490,7 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     const group = str(record.group)?.trim();
     // What a page or a component holds is in that, and in no section of its own.
     const within = record.in === null ? null : str(record.in)?.trim() || undefined;
-    items.push({ ...item, ...(name ? { name } : {}), ...(group ? { group } : {}), ...(within !== undefined && parentOf(item) === undefined ? { in: within } : {}) });
+    items.push({ ...item, ...(name ? { name } : {}), ...(group ? { group } : {}), ...(within !== undefined && parentOf(item) === undefined ? { in: within } : {}), ...(record.locked === true ? { locked: true as const } : {}), ...(record.hidden === true ? { hidden: true as const } : {}) });
   });
 
   const freed = freeStrays(items, problems);
@@ -706,7 +716,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return id === undefined || items.some((item) => item.id === id && isBox(item));
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "in", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "in", "locked", "hidden", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

@@ -1,7 +1,7 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
 import { DEFAULTS, isBox, LINES, linkedFrame, newId, sameEnd, SHAPES, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
-import { clampZoom, contains, fitScale, rectToScreen, toWorld, zoomAt, type Point, type Rect, type Size } from "../../shared/geometry.ts";
+import { clampZoom, contains, fitScale, toWorld, zoomAt, type Point, type Rect, type Size } from "../../shared/geometry.ts";
 import { resolveLayout } from "../../shared/layout.ts";
 import { groupAround } from "../../shared/groups.ts";
 import { placeNew } from "../../shared/placement.ts";
@@ -10,7 +10,7 @@ import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, slotOf, topmost, with
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { addIn, afterMove, alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, dissolve, distributeItems, footprint, hasPlace, holdersOf, isHolder, isUnit, kidsOf, landAt, landingFor, moveBy, removeItems, reorder, rootsOf, settled, takenIn, withCarried, type AlignTo, type Clones, type Landing, type PutType } from "./items.ts";
+import { addIn, afterMove, alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, dissolve, distributeItems, footprint, hasPlace, holdersOf, isHolder, isUnit, kidsOf, landAt, lockedIn, landingFor, moveBy, removeItems, reorder, rootsOf, settled, takenIn, toggled, unlocked, unseenIn, withCarried, type AlignTo, type Clones, type Landing, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, stepLayers, type LayerDrop } from "./layers.ts";
 import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
@@ -67,7 +67,11 @@ export function select(selection: string[]): void {
 
 /** Everything on the board itself, a group as one thing. What those things hold goes wherever they go. */
 export function selectAll(): void {
-  set({ selection: get().items.filter((item) => !isHeld(item) && item.group === undefined).map((item) => item.id), editing: null });
+  const { items } = get();
+  // But for what is locked or hidden, which is picked only in the list.
+  const locked = lockedIn(items, measure);
+  const unseen = unseenIn(items, measure);
+  set({ selection: items.filter((item) => !isHeld(item) && item.group === undefined && !locked.has(item.id) && !unseen.has(item.id)).map((item) => item.id), editing: null });
 }
 
 /** The section, frame or group that everything selected is straight in, when it is loose and they share one. */
@@ -436,7 +440,9 @@ function stepHeld(list: Item[], selection: readonly string[], later: boolean, ac
 }
 
 export function nudge(dx: number, dy: number): void {
-  const { items, selection } = get();
+  const { items } = get();
+  // What is locked is not moved by a key.
+  const selection = unlocked(items, get().selection, measure);
   if (selection.length === 0) return;
   // What something else holds has no place to nudge: an arrow key moves it among its neighbors there, along the way they run.
   const held = items.filter((item) => selection.includes(item.id)).every(isHeld);
@@ -472,12 +478,12 @@ export function setNumber(id: string, key: "x" | "y" | "w" | "h", value: number 
 
 export function align(to: AlignTo): void {
   if (selectedUnits() < 2) return;
-  change((list) => afterMove(alignItems(list, new Set(get().selection), to, measure), list, get().selection, measure));
+  change((list) => afterMove(alignItems(list, new Set(unlocked(list, get().selection, measure)), to, measure), list, unlocked(list, get().selection, measure), measure));
 }
 
 export function distribute(axis: "x" | "y"): void {
   if (selectedUnits() < 3) return;
-  change((list) => afterMove(distributeItems(list, new Set(get().selection), axis, measure), list, get().selection, measure));
+  change((list) => afterMove(distributeItems(list, new Set(unlocked(list, get().selection, measure)), axis, measure), list, unlocked(list, get().selection, measure), measure));
 }
 
 export function bringTo(where: "front" | "back"): void {
@@ -733,30 +739,33 @@ export function zoomToSelection(): void {
   if (bounds) zoomToFit(bounds);
 }
 
-/**
- * Bring items into sight. What is already wholly in the free part of the
- * canvas stays put. Otherwise the board slides to put it in the middle, and
- * zooms out only when it is too large to fit as it is.
- */
-export function revealItems(targets: readonly string[]): void {
-  const { items, camera } = get();
-  const bounds = boundsOfAll(items.filter((item) => targets.includes(item.id)), measure, items);
-  if (!bounds) return;
-  const area = freeArea();
-  const onScreen = rectToScreen(camera, bounds);
-  if (contains(area, onScreen)) return;
-  if (onScreen.w > area.w - 32 || onScreen.h > area.h - 32) return zoomToFit(bounds);
-  set({ camera: { ...camera, x: Math.round(camera.x + area.x + area.w / 2 - (onScreen.x + onScreen.w / 2)), y: Math.round(camera.y + area.y + area.h / 2 - (onScreen.y + onScreen.h / 2)) } });
-  rememberCamera();
+/** Pick a layer from the list. Only the selection changes: nothing moves on the board, and neither does the view. With `add`, it joins the selection or leaves it. */
+export function selectLayer(id: string, add = false): void {
+  const { selection } = get();
+  selectLayers(add ? (selection.includes(id) ? selection.filter((other) => other !== id) : [...selection, id]) : [id]);
 }
 
-/** Pick a layer from the list: it is selected and brought into sight. With `add`, it joins the selection or leaves it. */
-export function selectLayer(id: string, add = false): void {
-  const { selection, tool } = get();
-  const next = add ? (selection.includes(id) ? selection.filter((other) => other !== id) : [...selection, id]) : [id];
+/** Pick these layers from the list, and nothing else. */
+export function selectLayers(picked: readonly string[]): void {
   // The list arranges the board, so it puts down whatever tool was being used on it.
-  set({ selection: next, editing: null, placing: null, ...(tool === "select" ? {} : { tool: "select" as const }) });
-  if (next.includes(id)) revealItems([id]);
+  set({ selection: [...picked], editing: null, placing: null, ...(get().tool === "select" ? {} : { tool: "select" as const }) });
+}
+
+/** Zoom the board to these things, as a double click on a row's icon does. */
+export function zoomToItems(targets: readonly string[]): void {
+  const { items } = get();
+  const bounds = boundsOfAll(items.filter((item) => targets.includes(item.id)), measure, items);
+  if (bounds) zoomToFit(bounds);
+}
+
+/** Lock these things, or what is selected: they cannot be picked or moved on the board. When all of them are locked already, unlock them. */
+export function toggleLocked(targets: readonly string[] = get().selection): void {
+  change((list) => toggled(list, targets, "locked"));
+}
+
+/** Hide these things, or what is selected: they are not drawn. When all of them are hidden already, show them. */
+export function toggleHidden(targets: readonly string[] = get().selection): void {
+  change((list) => toggled(list, targets, "hidden"));
 }
 
 export function renameItem(id: string, name: string): void {

@@ -122,6 +122,15 @@ export function toggleFold(id: string, shut = !get().folded[id]): void {
   keep("folded", JSON.stringify(Object.keys(folded)));
 }
 
+/** Fold shut these layers of the open board, and open every other one of it, in one go. */
+export function setLayerFolds(shut: readonly string[]): void {
+  const prefix = layerFoldKey("");
+  const rest = Object.entries(get().folded).filter(([name]) => !name.startsWith(prefix));
+  const folded = Object.fromEntries([...rest, ...shut.map((id) => [layerFoldKey(id), true as const] as const)]);
+  set({ folded });
+  keep("folded", JSON.stringify(Object.keys(folded)));
+}
+
 /** What a section needs to fold: whether it is open, and the press that changes it. Read through `useStore`, so the section draws again when it folds. */
 export function foldOf(folded: Readonly<Record<string, true>>, id: string): { open: boolean; onToggle: () => void } {
   return { open: folded[id] !== true, onToggle: () => toggleFold(id) };

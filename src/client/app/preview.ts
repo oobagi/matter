@@ -10,7 +10,7 @@ import type { FrameItem, Item } from "../../shared/board.ts";
 import { clampZoom, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
-import { aboveOf, boundsOf, insideOf } from "./items.ts";
+import { aboveOf, boundsOf, insideOf, unseenIn } from "./items.ts";
 import { get, measure, set, type State } from "./store.ts";
 
 /** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
@@ -35,13 +35,15 @@ function distance(box: Rect, x: number, y: number): number {
  */
 export function screenToPreview(state: Pick<State, "items" | "selection" | "camera" | "viewport"> = get()): string | undefined {
   const { items, selection, camera, viewport } = state;
-  const all = screens(items);
+  // A hidden screen is not drawn, so there is nothing of it to show.
+  const unseen = unseenIn(items, measure);
+  const all = screens(items).filter((screen) => !unseen.has(screen.id));
   if (all.length === 0) return undefined;
   for (const id of selection.toReversed()) {
     const item = items.find((other) => other.id === id);
     if (!item) continue;
     const root = items.find((other) => other.id === rootOf(items, id));
-    if (root?.type === "frame") return root.id;
+    if (root?.type === "frame" && !unseen.has(root.id)) return root.id;
     // Something loose on the board is in the nearest screen it is in.
     const holder = root ? aboveOf(items, root.id, measure).find((up) => all.some((screen) => screen.id === up)) : undefined;
     if (holder) return holder;

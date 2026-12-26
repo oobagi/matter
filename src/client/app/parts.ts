@@ -155,6 +155,13 @@ export function showMoreParts(key: string, more: number): void {
   set({ partsOpen: { ...open, [key]: (open[key] ?? 0) + more } });
 }
 
+/** Shut every list of parts in Layers but the ones on the way down to the part that is selected. */
+export function collapseParts(): void {
+  const state = get();
+  const looking = selectedPart(state);
+  set({ partsOpen: looking ? opened({ ...state, partsOpen: {} }, looking.item, looking.path) : {} });
+}
+
 /** Open the lists in Layers down to a part, so its row can be seen. */
 function opened(state: State, item: string, path: PartPath): State["partsOpen"] {
   let open = state.partsOpen;

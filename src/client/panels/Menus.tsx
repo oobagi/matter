@@ -1,5 +1,5 @@
 import type { Point } from "../../shared/geometry.ts";
-import { bringTo, deleteSelection, duplicateSelection, selectAll, zoomTo } from "../app/actions.ts";
+import { bringTo, deleteSelection, duplicateSelection, selectAll, toggleHidden, toggleLocked, zoomTo } from "../app/actions.ts";
 import { deleteBoard, duplicateBoard, zoomToFit } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
 import { groupSelection, ungroupSelection } from "../app/groups.ts";
@@ -20,6 +20,10 @@ function ThingItems({ at }: { at?: Point }) {
   const { preview, code, rename } = listed;
   // Add layout is what Wrap does to an older frame, so the two are never listed together.
   const layOut = listed.wrap ? undefined : listed.addLayout;
+  // Each says what it would do: with all of what is selected locked already, or hidden, it takes that off.
+  const picked = items.filter((item) => selection.includes(item.id));
+  const locked = picked.length > 0 && picked.every((item) => item.locked === true);
+  const hidden = picked.length > 0 && picked.every((item) => item.hidden === true);
   return (
     <MenuGroups>
       <MenuGroup>
@@ -84,6 +88,14 @@ function ThingItems({ at }: { at?: Point }) {
             Add layout
           </MenuItem>
         )}
+      </MenuGroup>
+      <MenuGroup>
+        <MenuItem shortcut="mod+shift+l" onSelect={() => toggleLocked()}>
+          {locked ? "Unlock" : "Lock"}
+        </MenuItem>
+        <MenuItem shortcut="mod+shift+h" onSelect={() => toggleHidden()}>
+          {hidden ? "Show" : "Hide"}
+        </MenuItem>
       </MenuGroup>
       <MenuGroup>
         {code !== undefined && (

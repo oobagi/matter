@@ -132,6 +132,8 @@ The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` poi
 
 **`name`** is what the Layers list in the app calls an item. Any item but a section or a frame may have one; those two go by their `title`. Without a name, a note or a text goes by its first line, a picture by its file name, a component by its definition's name and state, a shape by its first line or its kind, and a connector by its label or by what it joins. A component without a name also shows its own words after that, in gray: what its label, title or name control holds. A name is for the list only and is left out of exported code.
 
+**`locked`** and **`hidden`** are `true` or left out, on any item. A locked item cannot be picked or moved on the board, and neither can anything [in it](#what-contains-what); it can still be picked in the Layers list. A hidden item is not drawn, and neither is anything in it or a connector attached to it. A hidden component in a layout takes no room there. Hidden things are left out of Preview and out of a screen's code. Matter writes neither field when it is off, and reads anything but `true` as off.
+
 Text in a note, a text item, a shape or a label is plain. A line break is `\n`.
 
 ### Components

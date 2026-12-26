@@ -82,6 +82,36 @@ export function layerRows(tree: readonly Layer[], folded: (id: string) => boolea
   return tree.flatMap((node) => [node, ...(folded(node.item.id) ? [] : layerRows(node.children, folded))]);
 }
 
+/**
+ * The rows from one to another, both counted, as a Shift click picks them:
+ * every row between the two as the list shows them, in the order from the
+ * first to the second. A row under another that is picked is left out, since
+ * what holds it takes it along. Nothing, when either is not a row.
+ */
+export function rangeOf(rows: readonly Layer[], from: string, to: string): string[] {
+  const a = rows.findIndex((row) => row.item.id === from);
+  const b = rows.findIndex((row) => row.item.id === to);
+  if (a === -1 || b === -1) return [];
+  const run = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+  const picked = new Set<string>();
+  // Rows are listed with what holds them first, so one pass finds what is under a picked row.
+  const under = new Set<string>();
+  for (const row of run) {
+    if (row.parent !== null && (picked.has(row.parent) || under.has(row.parent))) under.add(row.item.id);
+    else picked.add(row.item.id);
+  }
+  const ids = run.filter((row) => picked.has(row.item.id)).map((row) => row.item.id);
+  return a <= b ? ids : ids.toReversed();
+}
+
+/** The layers that hold others and are not on the way down to any of `chosen`: what Collapse layers folds shut. */
+export function layersToFold(rows: readonly Layer[], chosen: Iterable<string>): string[] {
+  const parents = new Map(rows.map((row) => [row.item.id, row.parent]));
+  const open = new Set<string>();
+  for (const id of chosen) for (let up = parents.get(id) ?? null; up !== null && !open.has(up); up = parents.get(up) ?? null) open.add(up);
+  return rows.filter((row) => row.children.length > 0 && !open.has(row.item.id)).map((row) => row.item.id);
+}
+
 /** What each shape is called. */
 export const SHAPE_NAMES: Readonly<Record<ShapeKind, string>> = { rectangle: "Rectangle", rounded: "Rounded rectangle", ellipse: "Ellipse", diamond: "Diamond", parallelogram: "Parallelogram", cylinder: "Cylinder" };
 

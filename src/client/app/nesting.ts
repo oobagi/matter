@@ -9,7 +9,7 @@ import type { Point } from "../../shared/geometry.ts";
 import { hasPoint } from "../../shared/geometry.ts";
 import { clickPick, drillPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
 import { deepOrder, dropAt, FIRST_SLOT, heldTrees, type Drop, type TreeNode } from "../../shared/tree.ts";
-import { boundsOf, everyBox, hasPlace } from "./items.ts";
+import { boundsOf, everyBox, hasPlace, lockedIn } from "./items.ts";
 import { get, measure, sitsInRow } from "./store.ts";
 
 const PAGE_SLOTS: readonly string[] = [FIRST_SLOT];
@@ -39,7 +39,9 @@ export function heldAt(root: string, point: Point): string | undefined {
   const { items } = get();
   const top = items.find((item) => item.id === root);
   if (!top || !isBox(top)) return undefined;
-  return deepOrder(items, [top]).findLast((item) => item.id !== root && hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point))?.id;
+  // What is locked takes no press: the press is on what is behind it.
+  const locked = lockedIn(items, measure);
+  return deepOrder(items, [top]).findLast((item) => item.id !== root && !locked.has(item.id) && hasPlace(item, measure) && hasPoint(boundsOf(item, measure), point))?.id;
 }
 
 /**

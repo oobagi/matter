@@ -233,6 +233,8 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
   selected?: boolean;
   /** Shown at the end of the row while the pointer is over it. */
   end?: ReactNode;
+  /** True for a row whose end stays in sight without the pointer: something in it is on. */
+  endKept?: boolean;
   /** True for a row that can be dragged somewhere. */
   grab?: boolean;
   /** What kind of thing the row is, shown before its name. */
@@ -256,9 +258,9 @@ interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ch
 }
 
 /** One row of a list: a board, a layer. The row is a button; `end` holds its other actions. */
-export function ListRow({ selected = false, end, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, menu = false, shortcut, className, children, ref, ...rest }: ListRowProps) {
+export function ListRow({ selected = false, end, endKept = false, grab = false, icon: Icon, note, depth, fold, locked = false, more = false, menu = false, shortcut, className, children, ref, ...rest }: ListRowProps) {
   return (
-    <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} data-part={locked || undefined} data-more={more || undefined} data-menu={menu || undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
+    <div className={cx("m-row", className)} data-selected={selected} data-grab={grab} data-tree={depth !== undefined} data-part={locked || undefined} data-more={more || undefined} data-menu={menu || undefined} data-end-kept={endKept || undefined} style={depth ? ({ "--m-depth": depth } as CSSProperties) : undefined}>
       {fold ? (
         <button type="button" className="m-row-fold m-fold" aria-expanded={fold.open} aria-label={fold.open ? "Fold" : "Unfold"} tabIndex={-1} onClick={fold.onToggle}>
           <ChevronRight size={12} strokeWidth={2} aria-hidden="true" className="m-fold-mark" />

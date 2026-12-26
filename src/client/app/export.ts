@@ -5,7 +5,7 @@
  */
 import { isPage } from "../../shared/board.ts";
 import { pageCode, type PageCode } from "../../shared/page-code.ts";
-import { pageNodes } from "../../shared/tree.ts";
+import { pageNodes, shownIn } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { getRuntime } from "./runtime.ts";
 import { get, toast } from "./store.ts";
@@ -27,7 +27,8 @@ export async function pageFile(id: string): Promise<PageCode | undefined> {
   if (!isPage(frame) || !runtime) return undefined;
   const sources = await api.sources();
   const modules = await Promise.all(sources.modules.map((module) => load(module.url)));
-  const drawn = runtime.capture(pageNodes(get().items, id), modules);
+  // What is hidden in the page is left out of its code.
+  const drawn = runtime.capture(pageNodes(shownIn(get().items, id), id), modules);
   return pageCode({ title: frame.title, nodes: drawn.nodes, sources: sources.modules, folder: sources.folder, problems: drawn.problems });
 }
 

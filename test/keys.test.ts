@@ -213,8 +213,8 @@ describe("the shortcuts sheet", () => {
     }
   });
 
-  it("gives each key to one thing, but for Enter and Escape, which go by what is selected", () => {
-    const shared = new Set(["enter", "escape", "shift+enter"]);
+  it("gives each key to one thing, but for Enter and Escape, which go by what is selected, and Option L, which goes by what is open", () => {
+    const shared = new Set(["enter", "escape", "shift+enter", "alt+l"]);
     const seen = new Map<string, string>();
     for (const { shortcut, keys } of chords) {
       if (shared.has(keys)) continue;

@@ -1,10 +1,11 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { Ellipsis, PanelLeft, Plus } from "lucide-react";
+import { ChevronsDownUp, Ellipsis, PanelLeft, Plus } from "lucide-react";
 import { togglePanel } from "../app/actions.ts";
 import { placeAfterMove } from "../../shared/order.ts";
 import { isMenuPress } from "../../shared/platform.ts";
 import { createBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
+import { collapseLayers } from "../app/keys.ts";
 import { openMenu } from "../app/menu.ts";
 import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { get, set, useStore, type LeftTab } from "../app/store.ts";
@@ -167,7 +168,12 @@ function LayersTab() {
       >
         <Boards />
       </PanelSection>
-      <PanelSection title="Layers" fold={foldOf(folded, "layers")}>
+      <PanelSection
+        title="Layers"
+        fold={foldOf(folded, "layers")}
+        // Folds every layer shut but the way down to what is selected. Option L does it too, once this tab is the one in sight.
+        actions={<IconButton icon={ChevronsDownUp} label="Collapse layers" shortcut="alt+l" keysAt="before" tooltipSide="bottom" onClick={collapseLayers} />}
+      >
         <Layers />
       </PanelSection>
     </Scroll>
@@ -207,9 +213,10 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const width = useStore((state) => shownWidth(state, "left"));
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
-  const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut: string }[] = [
+  const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut?: string }[] = [
     { value: "components", label: "Components", shortcut: "alt+c" },
-    { value: "layers", label: "Layers", shortcut: "alt+l" },
+    // Once Layers is in sight its key folds the layers, and is drawn on the button that does.
+    { value: "layers", label: "Layers", ...(open && tab === "layers" ? {} : { shortcut: "alt+l" }) },
     ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes", shortcut: "alt+k" }] : []),
   ];
 

@@ -130,7 +130,7 @@ export function isHolder(item: Item): item is Holder {
 }
 
 /** What holds what, and the paint order that follows from it, for the board they were last worked out for. */
-let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; kids?: Map<string | null, Item[]>; order?: Item[] } | undefined;
+let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; kids?: Map<string | null, Item[]>; order?: Item[]; locked?: ReadonlySet<string>; unseen?: ReadonlySet<string> } | undefined;
 
 function knownFor(items: readonly Item[], measure: Measure): NonNullable<typeof known> {
   if (known?.items !== items || known.measure !== measure) known = { items, measure };
@@ -298,6 +298,78 @@ export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap
   }
   kept.holders = out;
   return out;
+}
+
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/** Everything that is `flag`, or is in something that is: what a section, a frame or a group holds, and what a page or a component holds by name. */
+function flagged(items: readonly Item[], measure: Measure, flag: "locked" | "hidden"): ReadonlySet<string> {
+  if (!items.some((item) => item[flag])) return NO_IDS;
+  const holders = holdersOf(items, measure);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const found = new Map<string, boolean>();
+  const has = (item: Item): boolean => {
+    const seen = found.get(item.id);
+    if (seen !== undefined) return seen;
+    // Set first, so a ring in a broken file ends here.
+    found.set(item.id, false);
+    const up = byId.get(isHeld(item) ? item.parent : (holders.get(item.id) ?? ""));
+    const result = item[flag] === true || (up !== undefined && has(up));
+    found.set(item.id, result);
+    return result;
+  };
+  return new Set(items.filter(has).map((item) => item.id));
+}
+
+/** What cannot be picked or moved on the board: everything locked, and everything in something locked. */
+export function lockedIn(items: readonly Item[], measure: Measure): ReadonlySet<string> {
+  const kept = knownFor(items, measure);
+  kept.locked ??= flagged(items, measure, "locked");
+  return kept.locked;
+}
+
+/**
+ * What is not drawn: everything hidden, and everything in something hidden.
+ * A connector attached to one of those has nothing to run to, so it is not
+ * drawn either.
+ */
+export function unseenIn(items: readonly Item[], measure: Measure): ReadonlySet<string> {
+  const kept = knownFor(items, measure);
+  if (kept.unseen) return kept.unseen;
+  const hidden = flagged(items, measure, "hidden");
+  if (hidden.size === 0) return (kept.unseen = hidden);
+  const unseen = new Set(hidden);
+  for (const item of items) {
+    if (item.type !== "arrow") continue;
+    const ends = [endItem(item.from), endItem(item.to)];
+    if (ends.some((end) => end !== undefined && hidden.has(end))) unseen.add(item.id);
+  }
+  return (kept.unseen = unseen);
+}
+
+/** `ids` without what is locked: what the pointer and the keys may move. */
+export function unlocked(items: readonly Item[], ids: readonly string[], measure: Measure): string[] {
+  const locked = lockedIn(items, measure);
+  return locked.size === 0 ? [...ids] : ids.filter((id) => !locked.has(id));
+}
+
+/** The board without what is not drawn: what is put on the screen, shown in Preview and written as code. The list it was given, when nothing is hidden. */
+export function drawnItems<T extends readonly Item[]>(items: T, measure: Measure): T | Item[] {
+  const unseen = unseenIn(items, measure);
+  return unseen.size === 0 ? items : items.filter((item) => !unseen.has(item.id));
+}
+
+/** `ids` with a flag set on each of them, or with it taken off when all of them had it. Hands back the list it was given when none of them is on the board. */
+export function toggled(items: Item[], ids: Iterable<string>, flag: "locked" | "hidden"): Item[] {
+  const chosen = new Set(ids);
+  const picked = items.filter((item) => chosen.has(item.id));
+  if (picked.length === 0) return items;
+  const on = !picked.every((item) => item[flag] === true);
+  return items.map((item) => {
+    if (!chosen.has(item.id) || (item[flag] === true) === on) return item;
+    const { [flag]: _was, ...rest } = item;
+    return (on ? { ...rest, [flag]: true } : rest) as Item;
+  });
 }
 
 /** True for a loose thing that says which section or frame it is in, or would: everything loose but a connector attached at both ends. */
@@ -752,7 +824,10 @@ export function footprint(type: PutType, point: Point): Rect {
 
 /** Everything with a box, back to front: each thing on the board itself, and after it what it holds, the deepest last. */
 export function everyBox(items: readonly Item[], measure: Measure): BoxItem[] {
-  return deepOrder(items, paintOrder(items, measure).filter(isBox));
+  const all = deepOrder(items, paintOrder(items, measure).filter(isBox));
+  // What is not drawn is not there to be pressed, aimed at or let go on.
+  const unseen = unseenIn(items, measure);
+  return unseen.size === 0 ? all : all.filter((item) => !unseen.has(item.id));
 }
 
 /** The front-most box under a world point: of what is held, the deepest. */

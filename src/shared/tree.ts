@@ -112,6 +112,24 @@ function nodeOf(within: ReadonlyMap<string, HeldItem[]>, item: ComponentItem, se
   return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
 }
 
+/**
+ * A page's items without what is hidden in it: each hidden component it
+ * holds, and all that one holds. The page itself stays, hidden or not.
+ */
+export function shownIn(items: readonly Item[], page: string): Item[] {
+  if (!items.some((item) => item.hidden && isHeld(item))) return items as Item[];
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const gone = (item: Item): boolean => {
+    const seen = new Set<string>();
+    for (let at: Item | undefined = item; at && at.id !== page && !seen.has(at.id); at = isHeld(at) ? byId.get(at.parent) : undefined) {
+      if (at.hidden && isHeld(at)) return true;
+      seen.add(at.id);
+    }
+    return false;
+  };
+  return items.filter((item) => !gone(item));
+}
+
 /** What a page holds, top to bottom, each with everything in it. */
 export function pageNodes(items: readonly Item[], page: string): TreeNode[] {
   const within = byParent(items);

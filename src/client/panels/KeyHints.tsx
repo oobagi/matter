@@ -55,6 +55,16 @@ function boxOf(element: Element): CapBox {
   return { left, top, right, bottom };
 }
 
+/** The row `target` is in, as far as the padlock and the eye a layer shows at its end, so that a cap covers neither. */
+function rowBox(target: HTMLElement): CapBox {
+  const row = target.closest<HTMLElement>(".m-row");
+  if (!row) return boxOf(target);
+  const box = boxOf(row);
+  const end = row.dataset.tree === "true" ? row.querySelector(":scope > .m-row-end") : null;
+  const taken = end ? boxOf(end) : undefined;
+  return taken && taken.right > taken.left ? { ...box, right: taken.left } : box;
+}
+
 /** Where the cap for `target` wants its middle, or undefined when the control is scrolled away, covered or switched off. */
 function pointFor(root: ShadowRoot, cap: Cap, width: number): { x: number; y: number } | undefined {
   const { target, place } = cap;
@@ -69,7 +79,7 @@ function pointFor(root: ShadowRoot, cap: Cap, width: number): { x: number; y: nu
     return capPoint(place, { ...own, right: mark ? boxOf(mark).right : own.right }, width);
   }
   // At the end of the whole row, which is wider than the part of it that is pressed.
-  if (place === "end") return capPoint(place, boxOf(target.closest(".m-row") ?? target), width);
+  if (place === "end") return capPoint(place, rowBox(target), width);
   // A tab or a segment is inside its track, and the cap is on the track's edge.
   const track = target.matches(".m-tab, .m-segment") && target.parentElement ? boxOf(target.parentElement) : own;
   return capPoint(place, own, width, track);

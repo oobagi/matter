@@ -1,5 +1,5 @@
 import { watchEscape } from "./escape.ts";
-import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, selectionParent, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, selectionParent, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, toggleHidden, toggleLocked, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { groupAround } from "../../shared/groups.ts";
 import { IS_MAC } from "../../shared/platform.ts";
@@ -8,7 +8,7 @@ import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { groupSelection, ungroupSelection } from "./groups.ts";
-import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, goToBoard, goToRightPanel, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
+import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToRightPanel, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
 import { openMenuByKey } from "./menu.ts";
 import { keyboardIsOn, watchKeyboard } from "./reach.ts";
 import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
@@ -71,7 +71,8 @@ function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
     case "KeyC":
       return showTab("components"), true;
     case "KeyL":
-      return showTab("layers"), true;
+      // With Layers in sight already, its layers are folded shut.
+      return layersKey(), true;
     case "KeyK":
       return showTab("tokens"), true;
     case "Backslash":
@@ -261,6 +262,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
       // Command G keeps what is selected together, and with Shift takes a selected group apart. With nothing selected the key is the browser's own.
       if (key === "g" && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (event.shiftKey ? ungroupSelection() : groupSelection());
       if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
+      // Shift Command L locks what is selected and Shift Command H hides it, as in Figma, and the same key takes that off again. With nothing selected the key is the browser's own.
+      if (event.shiftKey && (key === "l" || key === "h") && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (key === "l" ? toggleLocked() : toggleHidden());
       // Command Delete takes a section away and leaves what is in it. On anything else it is Delete.
       if ((key === "backspace" || key === "delete") && !inUse && !onControl) return handled(), partIsReadOnly() || selectionFellBack() || deleteSelection(true);
       return;

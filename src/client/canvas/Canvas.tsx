@@ -5,7 +5,7 @@ import { Image as ImageIcon } from "lucide-react";
 import { DEFAULTS } from "../../shared/board.ts";
 import { toWorld } from "../../shared/geometry.ts";
 import { isPutTool } from "../app/actions.ts";
-import { boxFinder, footprint, paintOrder } from "../app/items.ts";
+import { boxFinder, footprint, lockedIn, paintOrder, unseenIn } from "../app/items.ts";
 import { keptTrees } from "../app/nesting.ts";
 import { attachParts, redrawn } from "../app/parts.ts";
 import { withPlayed } from "../app/play.ts";
@@ -102,6 +102,15 @@ function stack(world: HTMLElement | null, depth: ReadonlyMap<string, number>): v
   }
 }
 
+/** Say on each thing drawn in the world whether it is locked: a press goes through what is, to whatever is behind it. */
+function mark(world: HTMLElement | null, locked: ReadonlySet<string>): void {
+  for (const child of world?.children ?? []) {
+    // A connector says so itself: it is drawn in a layer of its own, which has no name.
+    const id = child instanceof HTMLElement && child.classList.contains("m-item") ? child.dataset.item : undefined;
+    if (id !== undefined) child.toggleAttribute("data-locked", locked.has(id));
+  }
+}
+
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -170,15 +179,21 @@ export function Canvas({ host }: { host: HTMLElement }) {
   // In the page everything stays in the order it was first drawn in, and says what it is painted over with a number.
   // An element that is moved in the page starts over: a screen under Preview loads again, a list scrolled in a component goes back to its top. So nothing is ever moved.
   const [seen] = useState(() => new Map<string, number>());
+  // What is hidden is not drawn, and neither is what it holds. In a layout it is left out, so it takes no room there.
+  const unseen = unseenIn(items, measure);
+  const drawn = useMemo(() => (unseen.size === 0 ? shown : shown.filter((item) => !unseen.has(item.id))), [shown, unseen]);
+  const locked = lockedIn(items, measure);
   const inPage = useMemo(() => {
     for (const id of depth.keys()) if (!seen.has(id)) seen.set(id, seen.size);
-    return shown.filter((item) => depth.has(item.id)).toSorted((a, b) => (seen.get(a.id) ?? 0) - (seen.get(b.id) ?? 0));
-  }, [shown, depth, seen]);
+    return drawn.filter((item) => depth.has(item.id)).toSorted((a, b) => (seen.get(a.id) ?? 0) - (seen.get(b.id) ?? 0));
+  }, [drawn, depth, seen]);
   // The number is put on what is drawn here, and not handed to each item, so a change of order draws none of them again.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a component that is run again is drawn again, and needs its number again.
   useLayoutEffect(() => stack(board.current, depth), [depth, runs]);
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- what is drawn again, or for the first time, is marked again.
+  useLayoutEffect(() => mark(board.current, locked), [locked, runs, inPage]);
   const find = useMemo(() => boxFinder(items), [items]);
-  const held = useMemo(() => keptTrees(shown), [shown]);
+  const held = useMemo(() => keptTrees(drawn), [drawn]);
   // Preview shows one screen and nothing else. The rest stays as it is drawn, unseen, so going back to editing is at once.
   const only = useMemo(() => (tool === "interact" ? previewed({ items, preview }) : undefined), [tool, items, preview]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
@@ -195,7 +210,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
       <div ref={board} className="m-world" style={world}>
         {inPage.map((item) =>
           item.type === "group" ? null : item.type === "arrow" ? (
-            <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} />
+            <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} locked={locked.has(item.id)} />
           ) : (
             <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
           ),

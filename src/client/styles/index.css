@@ -1575,6 +1575,51 @@
   .m-row[data-grab="true"] .m-row-label {
     cursor: grab;
   }
+  /* Layers: a padlock and an eye at the end of a row. They take room only where they show: on the row under the pointer, on a selected row, and on a row that is locked or hidden. */
+  .m-row[data-tree="true"] > .m-row-end {
+    display: none;
+    opacity: 1;
+  }
+  .m-row[data-tree="true"]:is(:hover, [data-selected="true"], [data-end-kept="true"]) > .m-row-end {
+    display: flex;
+  }
+  /* On a row that shows them only because one is on, the other keeps its place and is not seen. */
+  .m-row[data-tree="true"][data-end-kept="true"]:not(:hover, [data-selected="true"]) > .m-row-end [data-on="false"] {
+    visibility: hidden;
+  }
+  /* The one that is on has the color of the words, and the one that is off the quieter one. */
+  .m-row-end [data-on="true"] {
+    color: var(--m-text);
+  }
+  /* What goes with a selected row: the rows of what it holds, in a lighter shade of its color, as one block with it. */
+  .m-list-row[data-within="true"] > .m-row:not([data-selected="true"]) {
+    background: color-mix(in srgb, var(--m-accent-soft) 45%, transparent);
+    border-radius: 0;
+  }
+  /* The 2 px between two rows of the block are filled too. */
+  .m-list-row[data-within="true"]::before {
+    content: "";
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 2px;
+    background: color-mix(in srgb, var(--m-accent-soft) 45%, transparent);
+    pointer-events: none;
+  }
+  .m-list-row[data-within="true"] > .m-row:not([data-selected="true"]):hover {
+    background: color-mix(in srgb, var(--m-accent-soft) 75%, transparent);
+  }
+  .m-list-row:has(+ .m-list-row[data-within="true"]) > .m-row:is([data-selected="true"], :not(:hover)) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .m-list-row[data-within="true"]:not(:has(+ .m-list-row[data-within="true"])) > .m-row:not([data-selected="true"]) {
+    border-bottom-left-radius: var(--m-radius-control);
+    border-bottom-right-radius: var(--m-radius-control);
+  }
+  /* What is hidden, and what is in something hidden, is not drawn on the board, and is gray here. */
+  .m-list-row[data-unseen="true"] :is(.m-row-name, .m-row-note, .m-row-icon) {
+    color: var(--m-text-3);
+  }
   /* Tile: a picture with its name under it, two to a row, or one where the picture is wide */
   /* Two to a row, and three once the panel is wide enough for them. */
   .m-tiles {
@@ -2023,6 +2068,11 @@
   }
   .m-canvas[data-preview="board"] .m-screen-play {
     visibility: hidden;
+    pointer-events: none;
+  }
+  /* What is locked takes no press with the Select tool: the press is on whatever is behind it. Its Preview button is still a button, and in Preview it is used like anything else. */
+  .m-canvas[data-tool="select"] .m-world > [data-locked],
+  .m-canvas[data-tool="select"] .m-world > [data-locked] *:not(.m-screen-play, .m-screen-play *) {
     pointer-events: none;
   }
   .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
