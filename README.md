@@ -48,7 +48,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 | **Note** | A sticky note in one of six colors. It starts square, grows with what you type, and its words step down in size as they fill it. |
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
-| **Section** | A labeled area. Move it and everything inside comes along. Click anywhere in it to select it. |
+| **Section** | A labeled area. Move it and everything in it comes along. Click anywhere in it to select it. |
 | **Screen** | A screen of your app, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section, and holds your components the way a real screen does. |
 | **Shape** | A rectangle, a rounded rectangle, an ellipse, a diamond, a parallelogram or a cylinder, with words inside. Enough for a flow chart. |
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
@@ -58,7 +58,7 @@ A project can have as many boards as you like. Changes save by themselves. Board
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to move the item into or out of a section or a screen. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item and bring it into view, double click to rename it, and drag it to change the order or to put the item into or out of a section, a screen or a group. A drag in the list never moves anything on the board: only the order inside a screen's row or column is the layout itself. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -69,6 +69,8 @@ A component can be linked to a screen: pick the screen beside **Link to** in the
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
 A click on the empty part of a section or a screen selects it. A drag from there draws a selection box, as on the bare board, so what is inside can be swept up. Once the section is selected the same drag moves it, and its name always does.
+
+What is in a section or a screen is kept, as in Figma, and does not change because a thing was nudged over an edge. Let go of a drag and the thing is in the section or screen under the pointer, if it fits there, on top of what that holds. Hold `Space` as you let go to keep it in what it was in. The arrow keys take a thing out only once it is wholly outside, and into a section once it is wholly inside one. A section that you draw, move or resize takes in what it comes to cover. `Delete` on a section deletes what is in it, and `Cmd Delete` takes the section away and leaves what was in it where it is. `Shift Enter` goes from a thing to the section it is in, and `Enter` on a section goes in.
 
 **Group** two or more things with `Cmd G`. A click on any of them then picks the whole group, which moves, copies, deletes and sizes from its corners as one. Double click, or press `Enter`, to go in and work on one thing, and `Escape` to come back out. `Cmd` click picks the thing itself. `Shift Cmd G` takes the group apart. In Layers a group is one row with its things under it, and dragging a row into or out of it moves nothing on the board. Things in a screen's layout are kept together with Wrap instead.
 
@@ -260,6 +262,8 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | Undo, redo | `Cmd Z`, `Shift Cmd Z` |
 | Copy, cut, paste, duplicate | `Cmd C`, `Cmd X`, `Cmd V`, `Cmd D` |
 | Select all, delete | `Cmd A`, `Delete` |
+| Delete a section and keep what is in it | `Cmd Delete` |
+| Keep a dragged thing in the section it was in | Hold `Space` as you let go |
 | Type in the selected note or text, or choose a file for the selected empty picture | `Enter`, or double click |
 | Go into what is selected, one layer at a time, and on into the parts a component draws | `Enter`, or double click |
 | Go out to what holds it | `Shift Enter`, `Escape` |

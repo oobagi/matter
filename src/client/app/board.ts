@@ -1,11 +1,11 @@
 /** The open board: loading it, saving it, and its undo history. */
-import { BOARD_VERSION, parseBoard, serializeBoard, tidyGroups, type Item } from "../../shared/board.ts";
+import { BOARD_VERSION, parseBoard, serializeBoard, tidyGroups, tidyParents, type Item } from "../../shared/board.ts";
 import type { BoardInfo, ServerEvent } from "../../shared/bridge.ts";
 import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { moved } from "../../shared/order.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
-import { boundsOfAll } from "./items.ts";
+import { boundsOfAll, forFile, keptIn, settled } from "./items.ts";
 import { panelReach, showBoards } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
@@ -35,7 +35,7 @@ function snapshot(): Snapshot {
 
 function currentText(): string {
   const { name, items, theme } = get();
-  return serializeBoard({ version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items });
+  return serializeBoard({ version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: forFile(items, measure) });
 }
 
 function fileHolds(text: string, board = text): void {
@@ -54,13 +54,29 @@ export interface ChangeOptions {
   record?: boolean;
 }
 
-/** Change the board's items. Every edit goes through here, so every edit is saved and can be undone. */
+/**
+ * Change the board's items. Every edit goes through here, so every edit is
+ * saved and can be undone.
+ *
+ * A board that was only looked at may hold things that do not say which
+ * section or frame they are in, and are placed by where they lie. Before the
+ * person's first change each of them is made to say it, as it is then, and
+ * every change after keeps them saying it. So nothing changes hands because
+ * it was nudged over an edge: only an act that means to does that.
+ */
 export function change(next: Item[] | ((items: Item[]) => Item[]), options: ChangeOptions = {}): void {
-  const before = get().items;
+  const held = get().items;
+  // A drag that is given up puts back the very board it began on, which is then no change at all.
+  if (gesture && next === gesture.items) {
+    if (next !== held) set({ items: next });
+    return;
+  }
+  const own = options.record !== false;
+  const before = own ? settled(held, measure) : held;
   const made = typeof next === "function" ? next(before) : next;
-  if (made === before) return;
-  // A group left with one thing in it, or none, is gone, however that came about.
-  const after = tidyGroups(made);
+  if (made === before || made === held) return;
+  // A group left with one thing in it, or none, is gone, however that came about. A thing in a section that is gone is in none.
+  const after = tidyParents(tidyGroups(own ? keptIn(made, before, measure) : made));
   // A toast that offers to undo is about the change before this one.
   if (options.record !== false) dropUndoToast();
   if (options.record !== false && !gesture) history.record(snapshot(), options.merge);

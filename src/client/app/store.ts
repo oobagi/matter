@@ -136,6 +136,8 @@ export interface State {
   offer: { arrow: string; x: number; y: number } | null;
   /** A drag is moving or sizing what is selected. */
   dragging: boolean;
+  /** What a drag is moving across the board, which is painted over everything until it is let go. */
+  lifted: ReadonlySet<string> | null;
   camera: Camera;
   viewport: Size;
   /** Which side panels are open. One that is not is rolled up into its header. */
@@ -239,6 +241,7 @@ let state: State = {
   preview: null,
   offer: null,
   dragging: false,
+  lifted: null,
   camera: { x: 0, y: 0, z: 1 },
   viewport: { w: 0, h: 0 },
   panels: { left: true, right: true },

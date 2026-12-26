@@ -153,7 +153,7 @@ export function addToBoard(id: string, look: Look): void {
   // One that has not drawn yet goes by what its definition says of its size.
   const start = boardSize(definition, look.state);
   const offered = startSize(definition, look.state);
-  addComponent(definition, freeSpot({ w: start?.w ?? offered.width ?? 240, h: start?.h ?? offered.height ?? 80 }), look);
+  addComponent(definition, freeSpot({ w: start?.w ?? offered.width ?? 240, h: start?.h ?? offered.height ?? 80 }), look, false);
 }
 
 /**

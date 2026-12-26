@@ -156,14 +156,17 @@ export function groupItems(items: Item[], ids: readonly string[], id: string): I
   if (!chosen || items.some((item) => item.id === id)) return items;
   const picked = new Set(chosen.map((item) => item.id));
   const outer = chosen[0]?.group;
-  const group: GroupItem = { id, type: "group", ...(outer === undefined ? {} : { group: outer }) };
+  // The group is in the section or screen the one of them furthest forward is in, and they are straight in the group.
+  const house = chosen.at(-1)?.in;
+  const group: GroupItem = { id, type: "group", ...(outer === undefined ? {} : { group: outer }), ...(house === undefined ? {} : { in: house }) };
   const front = items.findLastIndex((item) => picked.has(item.id));
-  return items.flatMap((item, index): Item[] => (index === front ? [group, ...chosen.map((member): Item => ({ ...member, group: id }))] : picked.has(item.id) ? [] : [item]));
+  const inGroup = (member: Item): Item => ({ ...member, group: id, ...(member.in === undefined ? {} : { in: null }) }) as Item;
+  return items.flatMap((item, index): Item[] => (index === front ? [group, ...chosen.map(inGroup)] : picked.has(item.id) ? [] : [item]));
 }
 
 /**
  * Take a group away and leave what was in it: in the group that one was in,
- * or in none, where its line was. Hands back the list it was given when `id`
+ * or in none, and in the section or screen it was in, where its line was. Hands back the list it was given when `id`
  * is not a group.
  */
 export function ungroupItems(items: Item[], id: string): Item[] {
@@ -172,7 +175,9 @@ export function ungroupItems(items: Item[], id: string): Item[] {
   const outer = group.group;
   const freed = membersOf(items, id).map((member): Item => {
     const { group: _group, ...rest } = member;
-    return (outer === undefined ? rest : { ...rest, group: outer }) as Item;
+    const out = (outer === undefined ? rest : { ...rest, group: outer }) as Item;
+    // Straight in the group, it is now in the section or screen the group was in.
+    return member.in === null && typeof group.in === "string" ? ({ ...out, in: group.in } as Item) : out;
   });
   const inside = new Set(freed.map((member) => member.id));
   return items.flatMap((item) => (item.id === id ? freed : inside.has(item.id) ? [] : [item]));

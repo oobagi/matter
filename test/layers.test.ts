@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../src/client/app/items.ts";
-import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, looseTargetAt, placeInside, renameLayer, shownTree, stepLayers, type Layer } from "../src/client/app/layers.ts";
+import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, looseTargetAt, renameLayer, shownTree, stepLayers, type Layer } from "../src/client/app/layers.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 import type { DefinitionInfo } from "../src/shared/definitions.ts";
 import { contains } from "../src/shared/geometry.ts";
@@ -125,26 +125,6 @@ describe("names", () => {
   });
 });
 
-describe("a place inside", () => {
-  const holder = { x: 0, y: 0, w: 400, h: 300 };
-
-  it("is a gap in from the corner when nothing is there", () => {
-    expect(placeInside({ w: 100, h: 100 }, holder, [])).toEqual({ x: 24, y: 24 });
-  });
-
-  it("is beside what is there, a gap away", () => {
-    expect(placeInside({ w: 100, h: 100 }, holder, [{ x: 24, y: 24, w: 100, h: 100 }])).toEqual({ x: 148, y: 24 });
-  });
-
-  it("is the corner itself for something as large as the holder", () => {
-    expect(placeInside({ w: 400, h: 300 }, holder, [])).toEqual({ x: 0, y: 0 });
-  });
-
-  it("is the first corner when every place is taken", () => {
-    expect(placeInside({ w: 100, h: 100 }, holder, [holder])).toEqual({ x: 24, y: 24 });
-  });
-});
-
 describe("dropping a layer", () => {
   const order = (items: readonly Item[]) => items.map((item) => item.id).join(" ");
 
@@ -166,25 +146,37 @@ describe("dropping a layer", () => {
     expect(dropLayers(board, new Set(["b"]), { parent: "f", before: "a" }, none)).toBe(board);
   });
 
-  it("puts it into a frame, at a free place there", () => {
+  it("puts it into a frame, and leaves it where it is drawn", () => {
     const next = dropLayers(board, new Set(["out"]), { parent: "f", before: "b" }, none);
     expect(parentOf(next, "out")).toBe("f");
-    expect(contains(box(next, "f"), box(next, "out"))).toBe(true);
-    for (const other of ["a", "b"]) expect(box(next, "out")).not.toEqual(box(next, other));
+    expect(next.find((item) => item.id === "out")).toMatchObject({ in: "f" });
+    expect(box(next, "out")).toEqual(box(board, "out"));
+    expect(contains(box(next, "f"), box(next, "out"))).toBe(false);
     expect(ids(layerTree(next, none))).toEqual(["arrow", ["s", ["loose", ["f", ["out", "b", "a"]]]]]);
   });
 
-  it("takes it out of a frame, into the section around it", () => {
+  it("takes it out of a frame, into the section around it, and leaves it where it is drawn", () => {
     const next = dropLayers(board, new Set(["a"]), { parent: "s", before: "loose" }, none);
     expect(parentOf(next, "a")).toBe("s");
-    expect(contains(box(next, "f"), box(next, "a"))).toBe(false);
+    expect(box(next, "a")).toEqual(box(board, "a"));
+    expect(contains(box(next, "f"), box(next, "a"))).toBe(true);
   });
 
-  it("takes it out onto the board, beside the section it was in", () => {
+  it("takes it out onto the board, and leaves it where it is drawn", () => {
     const next = dropLayers(board, new Set(["a"]), { parent: null, before: "out" }, none);
     expect(parentOf(next, "a")).toBe(null);
-    expect(box(next, "a").x).toBeGreaterThanOrEqual(1000);
+    expect(next.find((item) => item.id === "a")).toMatchObject({ in: null });
+    expect(box(next, "a")).toEqual(box(board, "a"));
     expect(ids(layerTree(next, none))[1]).toBe("a");
+  });
+
+  it("moves nothing on the board, whatever is dropped where", () => {
+    for (const [id, parent] of [["out", "s"], ["loose", "f"], ["f", null], ["b", null], ["arrow", "f"]] as const) {
+      const next = dropLayers(board, new Set([id]), { parent, before: null }, none);
+      expect(next).not.toBe(board);
+      for (const item of board) if (item.type !== "arrow") expect(box(next, item.id)).toEqual(box(board, item.id));
+      expect(next.find((item) => item.id === "arrow")).toMatchObject({ from: "out", to: { x: 1500, y: 300 } });
+    }
   });
 
   it("carries what a frame holds", () => {
@@ -211,10 +203,14 @@ describe("dropping a layer", () => {
     expect(canDropLayers(board, new Set(["f"]), { parent: "f", before: null }, none)).toBe(false);
     // Into something that is not a section or a frame.
     expect(canDropLayers(board, new Set(["out"]), { parent: "a", before: null }, none)).toBe(false);
-    // Something too large for where it is going.
-    expect(canDropLayers([...board, frame("big", 3000, 0, 900, 900)], new Set(["big"]), { parent: "f", before: null }, none)).toBe(false);
-    // An arrow goes where its ends are.
-    expect(canDropLayers(board, new Set(["arrow"]), { parent: "f", before: null }, none)).toBe(false);
+    // Something larger than where it is going goes in all the same: the list never asks how large a thing is.
+    expect(canDropLayers([...board, frame("big", 3000, 0, 900, 900)], new Set(["big"]), { parent: "f", before: null }, none)).toBe(true);
+    // A connector attached at both ends is where its ends are. One with a loose end goes where it is put.
+    const joined: Item[] = [...board, { id: "joined", type: "arrow", from: "a", to: "b" }];
+    expect(parentOf(joined, "joined")).toBe("f");
+    expect(canDropLayers(joined, new Set(["joined"]), { parent: "s", before: null }, none)).toBe(false);
+    expect(canDropLayers(joined, new Set(["joined"]), { parent: "f", before: "a" }, none)).toBe(true);
+    expect(canDropLayers(board, new Set(["arrow"]), { parent: "f", before: null }, none)).toBe(true);
     expect(canDropLayers(board, new Set(["out"]), { parent: "f", before: null }, none)).toBe(true);
     expect(dropLayers(board, new Set(["s"]), { parent: "f", before: null }, none)).toBe(board);
   });
@@ -384,12 +380,11 @@ describe("pages and components that take others", () => {
     expect(dropLayers(withFooter, new Set(["free"]), { parent: "stack", before: "one" }, seen, takes).find((item) => item.id === "free")).not.toHaveProperty("slot");
   });
 
-  it("let a component out onto the board, where it was drawn or beside the page", () => {
+  it("let a component out onto the board, where it was drawn", () => {
     const out = dropLayers(items, new Set(["two"]), { parent: null, before: null }, seen, takes);
     const two = out.find((item) => item.id === "two");
     expect(two).not.toHaveProperty("parent");
-    // Clear of the page it came from.
-    expect((two as BoxItem).x).toBeGreaterThanOrEqual(600);
+    expect(two).toMatchObject({ x: seen("two")?.x, y: seen("two")?.y, in: null });
     expect(order(out, "stack")).toEqual(["one"]);
   });
 

@@ -313,7 +313,7 @@ describe("a group in the Layers list", () => {
   it("lets a thing go out of it without moving it on the board", () => {
     const three: Item[] = [...board, note("c", 1000, 0, "g")];
     const out = dropLayers(three, new Set(["c"]), { parent: null, before: "free" }, none);
-    expect(out.find((item) => item.id === "c")).toEqual(note("c", 1000, 0));
+    expect(out.find((item) => item.id === "c")).toEqual({ ...note("c", 1000, 0), in: null });
     expect(tree(layerTree(out, none))).toEqual(["c", "free", ["g", ["b", "a"]], ["s", ["on"]]]);
   });
 

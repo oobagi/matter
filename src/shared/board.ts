@@ -22,6 +22,13 @@ interface Placed {
   name?: string;
   /** The id of the group it is in. Something a page or a component holds is in none. */
   group?: string;
+  /**
+   * The id of the section or the screen it is in, or `null` for none: it is
+   * then on the board itself, or straight in its group. Left out, where it
+   * lies decides, as on a board from before this was kept: it is in the
+   * smallest section or screen that wholly holds it.
+   */
+  in?: string | null;
   x: number;
   y: number;
 }
@@ -156,6 +163,12 @@ export interface ArrowItem {
   name?: string;
   /** The id of the group it is in. */
   group?: string;
+  /**
+   * The id of the section or the screen it is in, or `null` for none. Only
+   * for one with an end left at a point. One attached at both ends says
+   * nothing: it is in the innermost section or screen both of them are in.
+   */
+  in?: string | null;
   type: "arrow";
   from: ArrowEnd;
   to: ArrowEnd;
@@ -188,6 +201,8 @@ export interface GroupItem {
   type: "group";
   /** The id of the group this one is in. */
   group?: string;
+  /** The id of the section or the screen it is in, or `null` for none. Left out, where what is in it lies decides. */
+  in?: string | null;
 }
 
 export type BoxItem = NoteItem | TextItem | ImageItem | SectionItem | FrameItem | ComponentItem | ShapeItem;
@@ -463,7 +478,9 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     // A section or a frame goes by its title.
     const name = item.type === "section" || item.type === "frame" ? undefined : str(record.name)?.trim();
     const group = str(record.group)?.trim();
-    items.push({ ...item, ...(name ? { name } : {}), ...(group ? { group } : {}) });
+    // What a page or a component holds is in that, and in no section of its own.
+    const within = record.in === null ? null : str(record.in)?.trim() || undefined;
+    items.push({ ...item, ...(name ? { name } : {}), ...(group ? { group } : {}), ...(within !== undefined && parentOf(item) === undefined ? { in: within } : {}) });
   });
 
   const freed = freeStrays(items, problems);
@@ -494,11 +511,80 @@ export function parseBoard(text: string, fallbackName: string): ParsedBoard {
     }
   }
 
+  // What a thing says it is in is a section or a screen on the board, and never itself or something inside it.
+  const placed = tidyParents(grouped);
+  if (placed !== grouped) {
+    for (const [index, item] of placed.entries()) {
+      const was = grouped[index] as Item;
+      if (was.in !== item.in && typeof was.in === "string") problems.push(`"${item.id}" is not in "${was.in}": ${whyNotIn(grouped, was)}.`);
+    }
+  }
+
   const name = str(file.name)?.trim() || fallbackName;
   const theme = str(file.theme)?.trim();
   // A board from before the order of the file was the order of the paint is put in the order it was painted in.
   const version = typeof file.version === "number" ? file.version : 1;
-  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: version < 2 ? inPaintedOrder(grouped) : grouped }, problems };
+  return { board: { version: BOARD_VERSION, name, ...(theme ? { theme } : {}), items: version < 2 ? inPaintedOrder(placed) : placed }, problems };
+}
+
+/** True for an arrow attached to something at both ends. Where it is follows from where those are. */
+export function isJoined(item: Item): boolean {
+  return item.type === "arrow" && endItem(item.from) !== undefined && endItem(item.to) !== undefined;
+}
+
+/** What a thing that says it is in `item.in` is told when it cannot be. */
+function whyNotIn(items: readonly Item[], item: Item): string {
+  const holder = items.find((other) => other.id === item.in);
+  if (isJoined(item)) return "a connector attached at both ends is where its ends are";
+  if (!holder) return "nothing on this board has that id";
+  if (holder.type !== "section" && holder.type !== "frame") return "only a section or a screen has things in it";
+  return "it would be inside itself";
+}
+
+/**
+ * The same items with what each says it is in put right, which every change
+ * to a board ends with. `in` names a section or a screen on the board, and
+ * going up from a thing, through what it is in and the group it is in, never
+ * comes back to it. One that names anything else is in none. A connector
+ * attached at both ends says nothing, and neither does something a page or
+ * a component holds. Hands back the list it was given when nothing needed
+ * putting right.
+ */
+export function tidyParents(items: Item[]): Item[] {
+  if (!items.some((item) => item.in !== undefined)) return items;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const holds = (id: string) => {
+    const holder = byId.get(id);
+    return holder?.type === "section" || holder?.type === "frame";
+  };
+  // What is over each thing, as far as the file says: the section or screen it names, or else its group.
+  const up = (item: Item): string | undefined => (typeof item.in === "string" && holds(item.in) ? item.in : item.group);
+  const drop = new Map<string, null | undefined>();
+  for (const item of items) {
+    if (item.in === undefined) continue;
+    if (parentOf(item) !== undefined || isJoined(item)) drop.set(item.id, undefined);
+    else if (item.in !== null && (!holds(item.in) || item.in === item.id)) drop.set(item.id, null);
+  }
+  for (const item of items) {
+    if (typeof item.in !== "string" || drop.has(item.id)) continue;
+    const seen = new Set([item.id]);
+    for (let at: Item | undefined = byId.get(item.in); at; ) {
+      if (seen.has(at.id)) {
+        // Round to itself, it is in none. A ring further up is for the things in it to break.
+        if (at.id === item.id) drop.set(item.id, null);
+        break;
+      }
+      seen.add(at.id);
+      const next: string | undefined = drop.has(at.id) ? at.group : up(at);
+      at = next === undefined ? undefined : byId.get(next);
+    }
+  }
+  if (drop.size === 0) return items;
+  return items.map((item) => {
+    if (!drop.has(item.id)) return item;
+    const { in: _in, ...rest } = item;
+    return (drop.get(item.id) === null ? { ...rest, in: null } : rest) as Item;
+  });
 }
 
 /**
@@ -538,6 +624,7 @@ export function tidyGroups(items: Item[]): Item[] {
     }
   }
   let changed = false;
+  const byId = new Map(items.map((item) => [item.id, item]));
   const next = items.flatMap((item): Item[] => {
     if (gone.has(item.id)) {
       changed = true;
@@ -547,7 +634,11 @@ export function tidyGroups(items: Item[]): Item[] {
     if (to === item.group) return [item];
     changed = true;
     const { group: _group, ...rest } = item;
-    return [(to === undefined ? rest : { ...rest, group: to }) as Item];
+    const freed = (to === undefined ? rest : { ...rest, group: to }) as Item;
+    // Straight in a group that is gone, it is in the section or screen the group was in.
+    let house = item.in;
+    for (let at = item.group; house === null && at !== undefined && gone.has(at); at = byId.get(at)?.group) house = byId.get(at)?.in;
+    return [typeof house === "string" && house !== item.in ? ({ ...freed, in: house } as Item) : freed];
   });
   return changed ? next : items;
 }
@@ -615,7 +706,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return id === undefined || items.some((item) => item.id === id && isBox(item));
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "in", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

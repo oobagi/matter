@@ -26,7 +26,7 @@ import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
 import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
-import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, withCarried, type Measure, type PutType } from "../app/items.ts";
+import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, dropAt, everyBox, hasPlace, itemAt, moveBy, resizeItems, resizeStart, takenIn, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { screenBody } from "../app/layout.ts";
 import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
@@ -562,7 +562,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
           if (Math.hypot(dx, dy) * state.camera.z < DRAG_THRESHOLD) break;
           gesture.moved = true;
           beginGesture();
-          set({ dragging: true });
+          set({ dragging: true, lifted: gesture.ids });
         }
         // Shift keeps the drag to the direction it has gone furthest in.
         if (event.shiftKey) {
@@ -709,9 +709,14 @@ export function attachGestures(canvas: HTMLElement): () => void {
     gesture = undefined;
     givenUp = false;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    set(get().dragging ? { overlay: NO_OVERLAY, dragging: false } : { overlay: NO_OVERLAY });
+    set(get().dragging ? { overlay: NO_OVERLAY, dragging: false, lifted: null } : { overlay: NO_OVERLAY });
     const state = get();
     const world = worldPoint(event);
+    /** The sections among `ids`, and in the groups among them. */
+    const sectionsIn = (ids: Iterable<string>) => {
+      const all = withMembers(state.items, ids);
+      return state.items.filter((item) => item.type === "section" && all.has(item.id)).map((item) => item.id);
+    };
     switch (done.kind) {
       case "pan":
         rememberCamera();
@@ -728,6 +733,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
           // Let go over a page or a component that takes others, components go into it. Command or Control leaves them on the board.
           const drop = !dropped && done.nests && !(event.metaKey || event.ctrlKey) ? dropUnder(world, done.ids) : undefined;
           if (drop) change((items) => putInto(items, items.filter((item) => state.selection.includes(item.id)).map((item) => item.id), drop.place));
+          // Let go, each thing is in the section or screen under the pointer, and a section takes in what it came to cover. Space held keeps everything in what it was in.
+          else if (!dropped && !state.spaceHeld) change((items) => takenIn(dropAt(items, state.selection, world, measure), sectionsIn(done.ids), measure, done.origin));
           endGesture();
         } else if (done.narrowOnClick && !dropped) select([done.pressed]);
         break;
@@ -744,11 +751,16 @@ export function attachGestures(canvas: HTMLElement): () => void {
           const dx = world.x - done.start.x;
           const dy = world.y - done.start.y;
           const places = new Map(done.ids.map((id) => [id, { x: (done.boxes.get(id)?.x ?? done.start.x) + dx, y: (done.boxes.get(id)?.y ?? done.start.y) + dy }]));
-          change((items) => takeOut(items, places));
+          // Each is on top of the section or screen it was let go in, whatever size the layout had made it.
+          change((items) => dropAt(takeOut(items, places), done.ids, world, measure, false));
         }
         break;
       }
       case "resize":
+        // A section takes in what it came to cover, and lets go of what it no longer touches.
+        if (!dropped) change((items) => takenIn(items, sectionsIn(done.ids), measure, done.origin, true));
+        endGesture();
+        break;
       case "end":
       case "bend":
         endGesture();

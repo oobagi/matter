@@ -11,8 +11,7 @@ import { childrenOf, isHeld, rootOf, slotOf, type HeldItem } from "../../shared/
 import { SIZED_SIDES } from "../../shared/size.ts";
 import { words } from "../../shared/words.ts";
 import { useMemo, type ReactNode } from "react";
-import { align, chooseImage, distribute, patchItems, renameItem, togglePanel } from "../app/actions.ts";
-import { change as changeBoard } from "../app/board.ts";
+import { align, chooseImage, distribute, patchItems, renameItem, setNumber as setItemNumber, togglePanel } from "../app/actions.ts";
 import { openDetails } from "../app/details.ts";
 import { canGroup, groupSelection, ungroupSelection } from "../app/groups.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
@@ -22,7 +21,7 @@ import { openPartDetails, partName, partWhere, selectedPart, shapeOf } from "../
 import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { sizesOf } from "../app/size.ts";
 import { boardSize } from "../app/sizing.ts";
-import { boundsOf, boundsOfAll, isUnit, moveBy, withCarried } from "../app/items.ts";
+import { boundsOf, boundsOfAll, isUnit } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
 import { GroupGlyph } from "../ui/glyphs.tsx";
 import { SizeRows } from "./SizeRows.tsx";
@@ -43,12 +42,7 @@ function patch<T extends Item>(ids: readonly string[], change: (item: T) => T, m
 
 /** Take a number an item has away, or set it. */
 function setNumber(id: string, key: "x" | "y" | "w" | "h") {
-  return (value: number | undefined) =>
-    patchItems([id], (other) => {
-      if (value !== undefined) return { ...other, [key]: Math.round(value) } as Item;
-      const { [key]: _removed, ...rest } = other as unknown as Record<string, unknown>;
-      return rest as unknown as Item;
-    });
+  return (value: number | undefined) => setItemNumber(id, key, value);
 }
 
 /** How large something loose on the board is. A side it works out itself shows what it came to: typing over it sets it, and emptying the field hands it back. */
@@ -93,9 +87,7 @@ function GroupProperties({ item }: { item: GroupItem }) {
   useStore((state) => state.measured);
   const box = boundsOfAll([item], measure, items);
   const moveTo = (axis: "x" | "y") => (value: number | undefined) => {
-    if (value === undefined || !box) return;
-    const by = Math.round(value) - Math.round(box[axis]);
-    if (by !== 0) changeBoard((list) => moveBy(list, list, withCarried(list, [item.id], measure), axis === "x" ? by : 0, axis === "y" ? by : 0));
+    if (value !== undefined && box) setItemNumber(item.id, axis, value);
   };
   return (
     <>

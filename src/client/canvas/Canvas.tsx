@@ -161,8 +161,12 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const shown = useMemo(() => withPlayed(items, played), [items, played]);
   // The order things are painted in is worked out once for the board as it stands, whoever asks, and is the same list until the board or a size changes.
   const ordered = paintOrder(items, measure);
-  // How far forward each thing is painted, from 1 at the back.
-  const depth = useMemo(() => new Map(ordered.map((item, index) => [item.id, index + 1])), [ordered]);
+  const lifted = useStore((state) => state.lifted);
+  // How far forward each thing is painted, from 1 at the back. What is being dragged is over everything until it is let go: it changes hands only then.
+  const depth = useMemo(() => {
+    const order = lifted ? [...ordered.filter((item) => !lifted.has(item.id)), ...ordered.filter((item) => lifted.has(item.id))] : ordered;
+    return new Map(order.map((item, index) => [item.id, index + 1]));
+  }, [ordered, lifted]);
   // In the page everything stays in the order it was first drawn in, and says what it is painted over with a number.
   // An element that is moved in the page starts over: a screen under Preview loads again, a list scrolled in a component goes back to its top. So nothing is ever moved.
   const [seen] = useState(() => new Map<string, number>());

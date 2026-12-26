@@ -1,5 +1,5 @@
 import { watchEscape } from "./escape.ts";
-import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, selectionParent, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { groupAround } from "../../shared/groups.ts";
 import { IS_MAC } from "../../shared/platform.ts";
@@ -261,6 +261,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
       // Command G keeps what is selected together, and with Shift takes a selected group apart. With nothing selected the key is the browser's own.
       if (key === "g" && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (event.shiftKey ? ungroupSelection() : groupSelection());
       if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
+      // Command Delete takes a section away and leaves what is in it. On anything else it is Delete.
+      if ((key === "backspace" || key === "delete") && !inUse && !onControl) return handled(), partIsReadOnly() || selectionFellBack() || deleteSelection(true);
       return;
     }
     // Shift A wraps what is selected in a container, and with Option takes the container away again.
@@ -325,9 +327,9 @@ export function attachShortcuts(host: HTMLElement): () => void {
         // Shift Enter goes out to what holds the selection, and Enter on something that holds others goes in to the first of them, as in Figma.
         if (event.shiftKey) {
           if (stepOutOfPart()) return handled();
-          if (!(only && isHeld(only)) && groupAround(state.items, state.selection) === undefined) return;
+          if (!(only && isHeld(only)) && groupAround(state.items, state.selection) === undefined && selectionParent() === undefined) return;
           handled();
-          return stepOutSelection();
+          return stepOutSelection(true);
         }
         // On a group it goes in, to the one in front.
         if (only?.type === "group") {
@@ -335,6 +337,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
           stepInSelection();
           return;
         }
+        // On a section or a screen with something in it, it goes in. An empty one is named.
+        if ((only?.type === "section" || only?.type === "frame") && stepInSelection()) return handled();
         // On a component it goes in: to the first thing put in it, or else to the first part it draws. One with neither stays as it is: a component is used under Interact.
         if (only?.type === "component") {
           if ((selectedPart() === undefined && stepInSelection()) || stepIntoPart()) handled();

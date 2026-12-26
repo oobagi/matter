@@ -7,14 +7,14 @@
  */
 import { DEFAULTS, newId, type ComponentItem, type FrameItem, type Item } from "../../shared/board.ts";
 import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
-import { contains, intersects, toWorld, union, type Point } from "../../shared/geometry.ts";
+import { intersects, toWorld, union, type Point } from "../../shared/geometry.ts";
 import { layoutPatch, layoutValues, resolveLayout, sizeControl, sizingControls, type Layout, type LayoutValues } from "../../shared/layout.ts";
 import { layoutBodyOf } from "../../shared/pick.ts";
 import { childrenOf, directionOf, FIRST_SLOT, isHeld, putInto, readingOrder, topmost, unwrap, wrapIn } from "../../shared/tree.ts";
 import { patchItems } from "./actions.ts";
 import { change, freeArea, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
-import { boundsOf, hasPlace, removeItems } from "./items.ts";
+import { boundsOf, hasPlace, insideOf, removeItems, takenIn } from "./items.ts";
 import { takesComponents } from "./nesting.ts";
 import { setLeftTab } from "./sidebar.ts";
 import { get, measure, set, toast, type State } from "./store.ts";
@@ -153,16 +153,17 @@ export function newScreen(): void {
   const ids = taken();
   const frame: FrameItem = { id: newId("frame", ids), type: "frame", x: at.x, y: at.y, w, h, title: "Desktop", ...(layout ? { page: true as const } : {}) };
   const root = layout ? [{ ...newContainer(layout, new Set([...ids, frame.id]), { fill: true }), parent: frame.id }] : [];
-  change((list) => [...list, frame, ...root]);
+  // A screen that is drawn takes in what it wholly covers.
+  change((list) => takenIn([...list, frame, ...root], [frame.id], measure));
   set({ selection: [frame.id], editing: null, placing: null, offer: null, tool: "select" });
   setLeftTab("components");
   zoomToFit({ x: frame.x, y: frame.y, w, h });
 }
 
-/** The components of a frame that is not a page yet, in the order they read: the ones that sit wholly inside it. */
+/** The components of a frame that is not a page yet, in the order they read: the loose ones that are in it. */
 function insideFrame(list: readonly Item[], frame: FrameItem): ComponentItem[] {
-  const room = boundsOf(frame, measure);
-  const inside = list.filter((item): item is ComponentItem => item.type === "component" && !isHeld(item) && contains(room, boundsOf(item, measure)));
+  const within = insideOf(list, [frame.id], measure);
+  const inside = list.filter((item): item is ComponentItem => item.type === "component" && !isHeld(item) && within.has(item.id));
   return readingOrder(inside.map((item) => boundsOf(item, measure))).map((index) => inside[index] as ComponentItem);
 }
 
@@ -223,7 +224,11 @@ export function wrapSelection(): void {
   // Pieces of one group are wrapped inside it: the container is in the group in their place.
   const group = chosen.every((item) => item.group === first.group) ? first.group : undefined;
   const container = { ...newContainer(layout, taken(), direction ? { direction } : {}, corner), ...(group === undefined ? {} : { group }) };
-  change((list) => wrapIn(list, order.map((item) => item.id), container));
+  change((list) => {
+    // On the board itself the container is in the section or screen its first piece was in.
+    const house = list.find((item) => item.id === first.id)?.in;
+    return wrapIn(list, order.map((item) => item.id), isHeld(first) || house === undefined ? container : { ...container, in: house });
+  });
   if (get().items.some((item) => item.id === container.id)) set({ selection: [container.id], editing: null });
 }
 
@@ -242,10 +247,13 @@ export function unwrapSelection(): void {
       // On the board itself each piece stays where it was drawn.
       const places = new Map(childrenOf(next, id).flatMap((child) => (hasPlace(child, measure) ? [[child.id, boundsOf(child, measure)] as const] : [])));
       // What a container in a group held is in that group once it is on the board itself.
-      const group = next.find((item) => item.id === id)?.group;
+      const container = next.find((item) => item.id === id);
+      const group = container?.group;
+      // And in the section or screen the container was in.
+      const house = container?.in;
       const inside = new Set(childrenOf(next, id).map((child) => child.id));
       next = removeItems(unwrap(next, id, places), new Set([id]));
-      if (group !== undefined) next = next.map((item) => (inside.has(item.id) && !isHeld(item) ? { ...item, group } : item));
+      if (group !== undefined || house !== undefined) next = next.map((item) => (inside.has(item.id) && !isHeld(item) ? ({ ...item, ...(group === undefined ? {} : { group }), ...(house === undefined ? {} : { in: house }) } as Item) : item));
     }
     return next;
   });

@@ -40,6 +40,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { group: "Edit", label: "Cut, copy, paste", keys: "mod+x,mod+c,mod+v" },
   { group: "Edit", label: "Duplicate", keys: "mod+d" },
   { group: "Edit", label: "Delete", keys: "delete" },
+  { group: "Edit", label: "Delete a section, keep what is in it", keys: "mod+delete" },
   { group: "Edit", label: "Select all", keys: "mod+a" },
   { group: "Edit", label: "Add to the selection", keys: "shift+click" },
   { group: "Edit", label: "Pick the deepest thing", keys: "mod+click" },

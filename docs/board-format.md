@@ -77,6 +77,8 @@ Every item but a connector, a [group](#groups), or a component [held by another]
 | `arrow` | `from`, `to`, and `line`, `bend`, `fromHead`, `toHead`, `color`, `thickness`, `dashed`, `label`, `labelAt` | A connector. Each end is attached to an item or left at a point `{ "x", "y" }` on the board. See below. |
 | `group` | none of its own | Things kept together. Each thing in it names it with `group`. See [Groups](#groups). |
 
+Anything loose on the board can also say which section or frame it is in, with `in`. See [What contains what](#what-contains-what).
+
 **Colors:** `yellow`, `pink`, `blue`, `green`, `purple`, `gray`.
 
 **Text sizes:** `small`, `medium`, `large`, `huge`.
@@ -122,7 +124,7 @@ The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` poi
 
 **`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
-**`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything wholly inside it in that theme; without one it follows the board. A name the config does not have counts as none.
+**`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything [in it](#what-contains-what) in that theme; without one it follows the board. A name the config does not have counts as none.
 
 **`link`** on a component is the id of a frame on the same board. In Preview, a click on the component goes to that frame, and the component does nothing of its own. A click on something with no link of its own follows the link of the nearest thing it is in. A link to anything that is not a frame on the board is dropped when the file is read.
 
@@ -170,11 +172,36 @@ Only components can be held this way. A `parent` that is not on the board, is no
 
 ## What contains what
 
-Nothing in the file says that a note belongs to a section. A section or a frame carries whatever lies wholly inside its rectangle at the moment you drag it. So to put a component in a frame, give it a position inside the frame. An arrow goes along when each of its ends does: a point inside the rectangle, or an item that is being carried.
+A thing on the board says which section or frame it is in with `in`.
 
-The Layers list in the app reads the same rule: an item is listed under the innermost section or frame that wholly holds it.
+```json
+{ "id": "plans", "type": "section", "x": 0, "y": 0, "w": 600, "h": 400, "color": "gray", "title": "Plans" },
+{ "id": "first", "type": "note", "in": "plans", "x": 40, "y": 100, "w": 220, "h": 220, "color": "yellow", "text": "In the section" },
+{ "id": "over", "type": "note", "in": null, "x": 320, "y": 100, "w": 220, "h": 220, "color": "blue", "text": "On the board, over the section" },
+{ "id": "placed", "type": "note", "x": 40, "y": 500, "w": 220, "h": 220, "color": "green", "text": "Placed by where it lies" }
+```
 
-A component with a `parent` is the one exception. It is in what its `parent` names, whatever its rectangle, and goes wherever that goes.
+| `in` | |
+|---|---|
+| The id of a section or a frame | The item is in it, wherever it is drawn. It is listed under it in Layers, painted over it, shown in its theme, and moved, copied and deleted with it. |
+| `null` | It is in none: on the board itself, even when it lies over a section. |
+| Left out | It is placed by where it lies: in the smallest section or frame that wholly holds its rectangle, or else on the board. A connector counts by the line it draws, and a group by the box around what is in it. |
+
+So a file that never mentions `in` still works, whether it was written by hand, by a script, or before Matter kept this. To put a note in a section, give it a position inside the section. Matter reads such a file and writes nothing.
+
+From the first change someone makes on the board, every loose thing says what it is in, and after that only an act that means to changes it:
+
+- Letting go of a drag puts a thing in the front-most section or frame under the pointer that it fits in, or on the board. Hanging over an edge changes nothing, and holding `Space` as you let go keeps it in what it was in.
+- The arrow keys and a typed position take a thing out only once it is wholly outside what holds it, and into a section only once it is wholly inside one.
+- A section that is drawn, moved or resized takes in what it comes to cover wholly. Resized, it lets go of what is left wholly outside. A frame takes in what it covers only when it is made.
+- A drag in the Layers list puts a thing in another section, frame or group, and moves nothing on the board.
+- Something new, pasted or duplicated goes just above the selected layer in what that is in, or on top of the section or frame it was put down in.
+
+What Matter writes is the id for a thing in a section or a frame, `null` for a thing in none whose top left corner is over a section or a frame, which could otherwise be read as in it, and nothing for the rest.
+
+A connector attached at both ends never has `in`: it is in the innermost section or frame that both of its ends are in. A component with a `parent` has none either. It is in what its `parent` names, whatever its rectangle, and goes wherever that goes.
+
+An `in` that names nothing on the board, names something that is not a section or a frame, or leads back around to the item itself, counts as `null`, and Matter says so.
 
 ## Groups
 
@@ -194,7 +221,7 @@ A group keeps things together, to be picked, moved, copied and deleted as one.
 
 A group has two or more things in it. A component with a `parent` is never in one: what holds it lays it out. What a grouped section or frame holds goes along with it, as it always does, and is not in the group itself. A connector is in a group only when it says so, and its ends stay attached either way.
 
-In the Layers list a group is one row with its things under it. It is listed under a section or a frame when everything in it lies inside that.
+In the Layers list a group is one row with its things under it. A group says which section or frame it is in with `in`, like anything else, and the things in it are straight in the group. One of them is in a section or a frame only when that section or frame is in the group too.
 
 ## Paint order
 
@@ -212,7 +239,7 @@ What a page or a component holds is drawn inside it, in layout order, and the La
 
 ## Matter is forgiving
 
-When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. A connector attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A setting it does not know, such as a color that is not one of the six, counts as left out. A component whose `parent` cannot hold it is put on the board on its own. A `group` that names no group on the board is dropped, and a group left with fewer than two things is taken away and the one thing stays. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
+When it reads a file, Matter fills in what is missing (an id, a size, a color) and skips what it cannot understand, and says so in the app. A connector attached to an id that is not on the board is dropped, and so is one whose two ends are the same. A setting it does not know, such as a color that is not one of the six, counts as left out. A component whose `parent` cannot hold it is put on the board on its own. A `group` that names no group on the board is dropped, and a group left with fewer than two things is taken away and the one thing stays. An `in` that cannot be counts as `null`. A file that is not valid JSON is left alone, and the board shows empty until it is fixed.
 
 ## Live changes
 

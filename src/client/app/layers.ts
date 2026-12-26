@@ -3,20 +3,18 @@
  * what a section or a frame holds listed under it. Pure: every function
  * returns a new value.
  *
- * A section or a frame holds whatever sits wholly inside it, which is the
- * same rule a drag and a theme go by, so moving a layer into or out of one
- * is a move on the board. A component in a page, or in another component,
- * is the exception: the file says what holds it, and what it comes after.
- * A group is the other: the file says what is in it, so moving a layer into
- * or out of one moves nothing on the board.
+ * Each thing says what it is in: a section, a frame or a group. So moving a
+ * layer into or out of one moves nothing on the board, and the list never
+ * changes because something was nudged. A component in a page, or in
+ * another component, is the exception: the order there is the layout, so a
+ * move in the list is a move on the screen.
  */
-import { endItem, isBox, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
+import { endItem, isBox, isJoined, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
 import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
-import { contains, intersects, type Point, type Rect, type Size } from "../../shared/geometry.ts";
+import type { Point } from "../../shared/geometry.ts";
 import { layoutValues, type Layout } from "../../shared/layout.ts";
-import { NEW_ITEM_GAP, placeNew } from "../../shared/placement.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
-import { boundsOf, boundsOfAll, holdersOf, isHolder, moveBy, withCarried, type Measure } from "./items.ts";
+import { boundsOf, holdersOf, isHolder, putIn, type Measure } from "./items.ts";
 
 export interface Layer {
   item: Item;
@@ -38,8 +36,8 @@ const TAKES_NONE: Takes = () => false;
 export { isHolder };
 
 /**
- * The board as a tree. Something belongs to the smallest section or frame
- * that wholly holds it. Lists run front to back, the way the board is
+ * The board as a tree: each thing under the section, frame or group it is
+ * in. Lists run front to back, the way the board is
  * painted: between things in one place, the later in the file the further
  * forward.
  */
@@ -207,49 +205,11 @@ function holds(node: Layer, id: string): boolean {
   return node.children.some((child) => child.item.id === id || holds(child, id));
 }
 
-function grow(rect: Rect, by: number): Rect {
-  return { x: rect.x - by, y: rect.y - by, w: rect.w + by * 2, h: rect.h + by * 2 };
-}
-
-/**
- * A place for a box of `size` inside `holder`, clear of what is there: the
- * first free one reading across and then down, a gap in from the edges. With
- * no room left it goes in the top left corner, over what is there.
- */
-export function placeInside(size: Size, holder: Rect, taken: readonly Rect[], gap = NEW_ITEM_GAP): Point {
-  const inset = Math.max(0, Math.min(gap, (holder.w - size.w) / 2, (holder.h - size.h) / 2));
-  const first = { x: Math.round(holder.x + inset), y: Math.round(holder.y + inset) };
-  const lastX = holder.x + holder.w - inset - size.w + 0.5;
-  const lastY = holder.y + holder.h - inset - size.h + 0.5;
-  // Every step of a gap, and just past each thing that is there, so a place right beside one is never stepped over.
-  const steps = (from: number, to: number, past: readonly number[]) => {
-    const all = new Set(past.map(Math.round).filter((at) => at >= from && at <= to));
-    for (let at = from; at <= to; at += gap) all.add(at);
-    return [...all].toSorted((a, b) => a - b);
-  };
-  for (const room of [gap, 0]) {
-    const xs = steps(first.x, lastX, taken.map((other) => other.x + other.w + room));
-    const ys = steps(first.y, lastY, taken.map((other) => other.y + other.h + room));
-    // A neighbor closer than the gap counts as in the way. One exactly a gap away does not.
-    const free = (spot: Rect) => !taken.some((other) => intersects(grow(other, room - 0.5), spot));
-    for (const y of ys) {
-      for (const x of xs) {
-        if (free({ x, y, w: size.w, h: size.h })) return { x, y };
-      }
-    }
-  }
-  return first;
-}
-
 interface Plan {
   moving: Layer[];
-  /** How far each moved layer goes on the board, by id. Left out, it stays where it is. */
-  shifts: Map<string, Point>;
-  /** The group each moved layer is in from now on, by id: null for none. Left out, it stays in the one it is in. */
-  groups: Map<string, string | null>;
   /** The place the moved components go among what a page or a component holds, when that is where they were dropped. */
   into?: Place;
-  /** Where each moved component that something held is taken out to, before it is moved on the board. */
+  /** Where each moved component that something held is taken out to: where it is drawn. */
   out: Map<string, Point>;
 }
 
@@ -264,8 +224,6 @@ function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop,
   if (drop.before !== null && moving.some((node) => node.item.id === drop.before)) return undefined;
 
   const movingIds = new Set(moving.map((node) => node.item.id));
-  const shifts = new Map<string, Point>();
-  const groups = new Map<string, string | null>();
   const out = new Map<string, Point>();
   // Among what floats over a screen, a thing is let go as one more of those, and not put into the screen's layout.
   const beside = drop.before === null ? undefined : find(tree, drop.before);
@@ -278,78 +236,22 @@ function plan(tree: readonly Layer[], ids: ReadonlySet<string>, drop: LayerDrop,
     const before = drop.before === null ? undefined : (held.find((node) => node.item.id === drop.before) ?? held[0]);
     const near = before ?? held.at(-1);
     const slot = near?.item.type === "component" ? near.item.slot : undefined;
-    return { moving, shifts, groups, out, into: { parent: target.item.id, ...(slot ? { slot } : {}), ...(before ? { before: before.item.id } : {}) } };
+    return { moving, out, into: { parent: target.item.id, ...(slot ? { slot } : {}), ...(before ? { before: before.item.id } : {}) } };
   }
   // A component only goes into another by name.
   if (target && !isHolder(target.item) && target.item.type !== "group") return undefined;
-  const all = layerRows(tree).map((node) => node.item);
-  const rect = (item: Item): Rect | undefined => (isBox(item) ? boundsOf(item, measure) : boundsOfAll([item], measure, all));
-  /** The section or frame a layer is drawn in: the nearest one over it in the list, past any groups. */
-  const placeOf = (node: Layer | undefined): Layer | undefined => {
-    for (let up = node?.parent ?? null; up !== null; ) {
-      const above = find(tree, up);
-      if (!above || isHolder(above.item)) return above;
-      up = above.parent;
-    }
-    return undefined;
-  };
-  /** The nearest group over a layer in the list, or the layer when it is one. */
-  const groupAt = (node: Layer | undefined): string | null => {
-    for (let at = node; at; at = at.parent === null ? undefined : find(tree, at.parent)) if (at.item.type === "group") return at.item.id;
-    return null;
-  };
-  // A group is no place on the board: it is in the section or frame it is drawn in.
-  const place = target === undefined || isHolder(target.item) ? target : placeOf(target);
-  const group = groupAt(target);
-  const room = place ? rect(place.item) : undefined;
-  if (place && !room) return undefined;
-  const staying = (list: readonly Layer[]) => list.filter((node) => !movingIds.has(node.item.id) && node.item.type !== "arrow").flatMap((node) => rect(node.item) ?? []);
-  const taken = staying(place ? place.children : tree);
   for (const node of moving) {
     // A component a page or another component holds is laid out by that, and is never in a group.
     if (isHeld(node.item) && target?.item.type === "group") return undefined;
-    const box = rect(node.item);
-    // What a screen's layout held and is let go among the loose things of that screen becomes loose where it is drawn.
-    const freed = isHeld(node.item) && box !== undefined && room !== undefined && contains(room, box);
-    // Dropped in a group, it is in that group. Dropped in a section or a frame, or on the board, it stays in its own group when that is around there too, and in no group when it was in none.
-    const own = node.item.group ?? null;
-    const now = target?.item.type === "group" || !groupsOver(tree, target, own) ? group : own;
-    if (!isHeld(node.item) && now !== own) groups.set(node.item.id, now);
-    // Into a group, nothing moves on the board: a thing is in a group wherever it is.
-    if (target?.item.type === "group") continue;
-    if (placeOf(node) === place && !isHeld(node.item)) continue;
-    // An arrow is where its ends are, so it changes places only by being moved on the board.
-    if (node.item.type === "arrow" || !box) return undefined;
-    if (isHeld(node.item)) out.set(node.item.id, { x: box.x, y: box.y });
-    let spot: Point;
-    if (freed) {
-      spot = { x: box.x, y: box.y };
-    } else if (room) {
-      if (box.w > room.w || box.h > room.h) return undefined;
-      spot = placeInside({ w: box.w, h: box.h }, room, taken);
-    } else {
-      // Out on the board, beside the outermost section, frame or group it was in.
-      let outer = node;
-      for (let parent = node.parent; parent !== null; ) {
-        const up = find(tree, parent);
-        if (!up) break;
-        outer = up;
-        parent = up.parent;
-      }
-      const from = rect(outer.item) ?? box;
-      spot = placeNew({ w: box.w, h: box.h }, { x: from.x + from.w + NEW_ITEM_GAP + box.w / 2, y: from.y + box.h / 2 }, taken);
-    }
-    taken.push({ ...box, ...spot });
-    shifts.set(node.item.id, { x: spot.x - box.x, y: spot.y - box.y });
+    // A connector attached at both ends is where its ends are: it changes its place in the order, and never what it is in.
+    if (isJoined(node.item) && node.parent !== drop.parent) return undefined;
+    if (!isHeld(node.item)) continue;
+    // Taken out of a layout, a component stays where it was drawn.
+    if (!isBox(node.item)) return undefined;
+    const box = boundsOf(node.item, measure);
+    out.set(node.item.id, { x: box.x, y: box.y });
   }
-  return { moving, shifts, groups, out };
-}
-
-/** True when `group` is one of the groups over `node` in the list, or `node` itself. With no group, always. */
-function groupsOver(tree: readonly Layer[], node: Layer | undefined, group: string | null): boolean {
-  if (group === null) return true;
-  for (let at = node; at; at = at.parent === null ? undefined : find(tree, at.parent)) if (at.item.id === group) return true;
-  return false;
+  return { moving, out };
 }
 
 /** True when the layers `ids` can be let go at `drop`. */
@@ -358,22 +260,21 @@ export function canDropLayers(items: readonly Item[], ids: ReadonlySet<string>, 
 }
 
 /**
- * Let the layers `ids` go at `drop`. One that changes the section or frame
- * it is in is moved on the board, into a free place there or out beside
- * where it was, with whatever it holds. Then the file's order is changed
- * just enough that the list reads the way it was dropped, which is the way
- * the board is then painted. Components dropped into a page's layout, or
- * into a component that takes others, go in by name at the place they were
- * dropped. One dragged out of such a place lands on the board beside it, or
- * stays where it is drawn when it is let go among what floats over its own
- * screen. A drop that
- * changes nothing hands back the list it was given.
+ * Let the layers `ids` go at `drop`. Nothing moves on the board: a layer
+ * that is let go in another section, frame or group is in that from then
+ * on, wherever it is drawn. Then the file's order is changed just enough
+ * that the list reads the way it was dropped, which is the way the board is
+ * then painted. Components dropped into a page's layout, or into a
+ * component that takes others, go in by name at the place they were
+ * dropped, and that is the one drop that moves them, since the order there
+ * is the layout. One dragged out of such a place stays where it was drawn.
+ * A drop that changes nothing hands back the list it was given.
  */
 export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerDrop, measure: Measure, takes: Takes = TAKES_NONE): Item[] {
   const tree = layerTree(items, measure, takes);
   const planned = plan(tree, ids, drop, measure);
   if (!planned) return items;
-  const { moving, shifts, groups, out, into } = planned;
+  const { moving, out, into } = planned;
   if (into) {
     return putInto(
       items,
@@ -382,19 +283,8 @@ export function dropLayers(items: Item[], ids: ReadonlySet<string>, drop: LayerD
     );
   }
 
-  let next = out.size > 0 ? takeOut(items, out) : [...items];
-  for (const [id, by] of shifts) {
-    if (by.x === 0 && by.y === 0) continue;
-    next = moveBy(next, next, withCarried(next, [id], measure), by.x, by.y);
-  }
-  if (groups.size > 0) {
-    next = next.map((item) => {
-      const group = groups.get(item.id);
-      if (group === undefined || (item.group ?? null) === group) return item;
-      const { group: _group, ...rest } = item;
-      return (group === null ? rest : { ...rest, group }) as Item;
-    });
-  }
+  const taken = out.size > 0 ? takeOut(items, out) : items;
+  let next = [...putIn(taken, new Set(moving.map((node) => node.item.id)), drop.parent, measure)];
 
   const movingIds = new Set(moving.map((node) => node.item.id));
   // Taken out of what held it, a component is a new thing on the board, so the ones to order are read from the board as it is now.

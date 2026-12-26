@@ -1,8 +1,8 @@
 /** What can be done to a list of items. Pure: every function returns a new list. */
 import { headTrim } from "../../shared/arrow-look.ts";
-import { DEFAULTS, endItem, endPoint, endSide, isBox, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
+import { DEFAULTS, endItem, endPoint, endSide, isBox, isJoined, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
 import { route, type Place, type Route } from "../../shared/connector.ts";
-import { contains, hasPoint, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
+import { contains, hasPoint, intersects, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
 import { groupItems, insideGroup, withMembers } from "../../shared/groups.ts";
 import { deepOrder, isHeld } from "../../shared/tree.ts";
 
@@ -122,7 +122,7 @@ export function isUnit(item: Item): boolean {
   return item.type === "group" || (isBox(item) && !isHeld(item));
 }
 
-/** A section or a frame: a place on the board that holds whatever lies wholly inside it. */
+/** A section or a frame: a place on the board that things are in. */
 export type Holder = SectionItem | FrameItem;
 
 export function isHolder(item: Item): item is Holder {
@@ -130,40 +130,20 @@ export function isHolder(item: Item): item is Holder {
 }
 
 /** What holds what, and the paint order that follows from it, for the board they were last worked out for. */
-let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; order?: Item[] } | undefined;
+let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; kids?: Map<string | null, Item[]>; order?: Item[] } | undefined;
 
 function knownFor(items: readonly Item[], measure: Measure): NonNullable<typeof known> {
   if (known?.items !== items || known.measure !== measure) known = { items, measure };
   return known;
 }
 
-/** A size on the screen changed, so what lies wholly inside what may have. */
+/** A size on the screen changed, so what lies wholly inside what may have, for the things that go by where they lie. */
 export function forgetHolders(): void {
   known = undefined;
 }
 
-/**
- * What each loose thing on the board is in: the smallest section or frame
- * that wholly holds it, or null for the board itself. A connector counts by
- * the line it draws, and a group by the box around what is in it. What
- * something holds by name is not among these.
- *
- * What is in a group stays in it. It is in a section or a frame only when
- * that one is in the group too, and otherwise in the group itself. So a
- * group is one thing in the place it is in, and what a grouped section
- * holds is still painted over the section.
- */
-export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap<string, string | null> {
-  const kept = knownFor(items, measure);
-  if (kept.holders) return kept.holders;
-  const at = new Map(items.map((item, index) => [item.id, index]));
-  const place = (item: Item) => at.get(item.id) ?? 0;
-  const byId = new Map(items.map((item) => [item.id, item]));
-  const holders = items
-    .filter(isHolder)
-    .map((item) => ({ item, rect: boundsOf(item, measure) }))
-    // Smallest first, so the first one found to hold a thing is the innermost. Of two the same size, the one in front.
-    .toSorted((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h || place(b.item) - place(a.item));
+/** Finds the box of anything loose: a connector's is around the line it draws, and a group's around what is in it. */
+export function rectFinder(items: readonly Item[], measure: Measure): (item: Item) => Rect | undefined {
   const find = boxFinder(items);
   const members = new Map<string, Item[]>();
   for (const item of items) {
@@ -187,6 +167,39 @@ export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap
     rects.set(item.id, rect);
     return rect;
   };
+  return rectOf;
+}
+
+/**
+ * What each loose thing on the board is in: a section, a frame or a group,
+ * or null for the board itself. What something holds by name is not among
+ * these.
+ *
+ * A thing says which section or frame it is in with `in`, and nothing but a
+ * deliberate act changes that: hanging over an edge does not. One that says
+ * nothing, as on a board from before that was kept, is in the smallest
+ * section or frame that wholly holds it, a connector counted by the line it
+ * draws and a group by the box around what is in it. A connector attached at
+ * both ends is in the innermost section or frame both of those are in.
+ *
+ * What is in a group stays in it. It is in a section or a frame only when
+ * that one is in the group too, and otherwise in the group itself. So a
+ * group is one thing in the place it is in, and what a grouped section
+ * holds is still painted over the section.
+ */
+export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap<string, string | null> {
+  const kept = knownFor(items, measure);
+  if (kept.holders) return kept.holders;
+  const at = new Map(items.map((item, index) => [item.id, index]));
+  const place = (item: Item) => at.get(item.id) ?? 0;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const stated = items.some((item) => item.in !== undefined);
+  const holders = items
+    .filter(isHolder)
+    .map((item) => ({ item, rect: boundsOf(item, measure) }))
+    // Smallest first, so the first one found to hold a thing is the innermost. Of two the same size, the one in front.
+    .toSorted((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h || place(b.item) - place(a.item));
+  const rectOf = rectFinder(items, measure);
   /** The group a thing says it is in, when that is a group on the board. */
   const groupOf = (item: Item): string | undefined => (item.group !== undefined && byId.get(item.group)?.type === "group" ? item.group : undefined);
   const out = new Map<string, string | null>();
@@ -202,32 +215,468 @@ export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap
     if (up && isHolder(up)) for (const group of aroundOf(up)) all.add(group);
     return all;
   };
+  /** True when a section or a frame can have this thing in it: a group is never in something that is in the group, and what is in a group only in what is in that group too. */
+  const takes = (holder: Holder, item: Item, own: string | undefined): boolean => {
+    if (own === undefined && item.type !== "group") return true;
+    const groups = aroundOf(holder);
+    return !(item.type === "group" && groups.has(item.id)) && (own === undefined || groups.has(own));
+  };
+  /** True when going up from a section or a frame, by what each says it is in, comes to `id`. */
+  const saysIn = (holder: Item, id: string): boolean => {
+    const seen = new Set<string>();
+    for (let up: Item | undefined = holder; up && typeof up.in === "string" && !seen.has(up.id); up = byId.get(up.in)) {
+      if (up.in === id) return true;
+      seen.add(up.id);
+    }
+    return false;
+  };
+  /** The sections and frames a thing is in, the innermost first. For something a page or a component holds, the ones the thing on the board around it is in, after the page itself. */
+  const housesOf = (id: string): string[] => {
+    const up: string[] = [];
+    let item = byId.get(id);
+    const seen = new Set<string>();
+    while (item && isHeld(item) && !seen.has(item.id)) {
+      seen.add(item.id);
+      item = byId.get(item.parent);
+    }
+    if (!item) return up;
+    if (isHeld(byId.get(id) as Item) && isHolder(item)) up.push(item.id);
+    for (let parent = parentFor(item); parent !== null && !up.includes(parent); ) {
+      const above = byId.get(parent);
+      if (!above) break;
+      if (isHolder(above)) up.push(parent);
+      parent = parentFor(above);
+    }
+    return up;
+  };
   const parentFor = (item: Item): string | null => {
     const found = out.get(item.id);
     if (found !== undefined) return found;
     const own = groupOf(item);
     let parent: string | null = own ?? null;
-    const rect = rectOf(item);
-    if (rect) {
-      const area = rect.w * rect.h;
-      for (const holder of holders) {
-        if (holder.item.id === item.id || !contains(holder.rect, rect)) continue;
-        // Two holders of one size and place: the one behind holds the other, never both ways.
-        if (isHolder(item) && holder.rect.w * holder.rect.h === area && place(holder.item) > place(item)) continue;
-        const groups = own !== undefined || item.type === "group" ? aroundOf(holder.item) : undefined;
-        // A group is never in something that is in the group.
-        if (item.type === "group" && groups?.has(item.id)) continue;
-        if (own !== undefined && !groups?.has(own)) continue;
-        parent = holder.item.id;
-        break;
+    if (item.type === "arrow" && isJoined(item)) {
+      // Where both of its ends are: nothing that is moved near it changes that.
+      const far = new Set(housesOf(endItem(item.to) as string));
+      const both = housesOf(endItem(item.from) as string).find((id) => far.has(id));
+      const holder = both === undefined ? undefined : byId.get(both);
+      if (holder && isHolder(holder) && takes(holder, item, own)) parent = holder.id;
+    } else if (item.in !== undefined) {
+      const holder = item.in === null ? undefined : byId.get(item.in);
+      if (holder && isHolder(holder) && holder.id !== item.id && takes(holder, item, own)) parent = holder.id;
+    } else {
+      const rect = rectOf(item);
+      if (rect) {
+        const area = rect.w * rect.h;
+        for (const holder of holders) {
+          if (holder.item.id === item.id || !contains(holder.rect, rect)) continue;
+          // Two holders of one size and place: the one behind holds the other, never both ways.
+          if (isHolder(item) && holder.rect.w * holder.rect.h === area && place(holder.item) > place(item)) continue;
+          if (!takes(holder.item, item, own)) continue;
+          // Never in something that says it is in this.
+          if (stated && saysIn(holder.item, item.id)) continue;
+          parent = holder.item.id;
+          break;
+        }
       }
     }
     out.set(item.id, parent);
     return parent;
   };
   for (const item of items) if (!isHeld(item)) parentFor(item);
+  if (stated) {
+    // A ring, which a file written by hand can make between what it says and where things lie, is broken at the thing that closes it.
+    for (const item of items) {
+      const seen = new Set([item.id]);
+      for (let up = out.get(item.id) ?? null; up !== null; up = out.get(up) ?? null) {
+        if (seen.has(up)) {
+          if (up === item.id) out.set(item.id, groupOf(item) ?? null);
+          break;
+        }
+        seen.add(up);
+      }
+    }
+  }
   kept.holders = out;
   return out;
+}
+
+/** True for a loose thing that says which section or frame it is in, or would: everything loose but a connector attached at both ends. */
+export function keepsHouse(item: Item): boolean {
+  return !isHeld(item) && !isJoined(item);
+}
+
+/**
+ * The same board with every loose thing saying what it is in: the section
+ * or frame it is in now, or none. This is done before anything on a board
+ * is changed, so from then on only a deliberate act moves a thing from one
+ * to another. Hands back the list it was given when all of them say.
+ */
+export function settled(items: Item[], measure: Measure): Item[] {
+  if (!items.some((item) => item.in === undefined && keepsHouse(item))) return items;
+  const holders = holdersOf(items, measure);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return items.map((item) => {
+    if (item.in !== undefined || !keepsHouse(item)) return item;
+    const parent = byId.get(holders.get(item.id) ?? "");
+    return { ...item, in: parent && isHolder(parent) ? parent.id : null };
+  });
+}
+
+/**
+ * A board that was just changed, with every loose thing still saying what it
+ * is in. One that the change left saying nothing is in what it was in on
+ * `before`, the board from before the change, and a new one is placed by
+ * where it lies. So a change that only moves or sizes a thing never moves it
+ * from one section to another.
+ */
+export function keptIn(made: Item[], before: readonly Item[], measure: Measure): Item[] {
+  if (!made.some((item) => item.in === undefined && keepsHouse(item))) return made;
+  const holders = holdersOf(before, measure);
+  const was = new Map(before.map((item) => [item.id, item]));
+  const still = new Set(made.map((item) => item.id));
+  const kept = made.map((item) => {
+    // One that something held until now is new to the board, as far as this goes.
+    if (item.in !== undefined || !keepsHouse(item) || !holders.has(item.id)) return item;
+    const parent = was.get(holders.get(item.id) ?? "");
+    return { ...item, in: parent && isHolder(parent) && still.has(parent.id) ? parent.id : null };
+  });
+  return settled(kept, measure);
+}
+
+/** What is straight in each section, frame and group, and under null on the board itself, back to front. */
+export function kidsOf(items: readonly Item[], measure: Measure): ReadonlyMap<string | null, readonly Item[]> {
+  const kept = knownFor(items, measure);
+  if (kept.kids) return kept.kids;
+  const holders = holdersOf(items, measure);
+  const within = new Map<string | null, Item[]>();
+  for (const item of items) {
+    if (isHeld(item)) continue;
+    const parent = holders.get(item.id) ?? null;
+    const list = within.get(parent);
+    if (list) list.push(item);
+    else within.set(parent, [item]);
+  }
+  kept.kids = within;
+  return within;
+}
+
+/** Everything loose that is in `ids` at any depth: what the sections, frames and groups among them hold, and what those hold. */
+export function insideOf(items: readonly Item[], ids: Iterable<string>, measure: Measure): Set<string> {
+  const kids = kidsOf(items, measure);
+  const found = new Set<string>();
+  const visit = (id: string) => {
+    for (const child of kids.get(id) ?? []) {
+      if (found.has(child.id)) continue;
+      found.add(child.id);
+      visit(child.id);
+    }
+  };
+  for (const id of ids) visit(id);
+  return found;
+}
+
+/** The sections, frames and groups a loose thing is in, the nearest first. */
+export function aboveOf(items: readonly Item[], id: string, measure: Measure): string[] {
+  const holders = holdersOf(items, measure);
+  const up: string[] = [];
+  for (let at = holders.get(id) ?? null; at !== null && !up.includes(at); at = holders.get(at) ?? null) up.push(at);
+  return up;
+}
+
+/** The section or frame a thing is in, however far up: past the groups it is in, and for something a page or a component holds, from the thing on the board around it. The frame itself, for what a page holds. */
+export function houseOf(items: readonly Item[], id: string, measure: Measure): Holder | undefined {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  let item = byId.get(id);
+  const seen = new Set<string>();
+  while (item && isHeld(item) && !seen.has(item.id)) {
+    seen.add(item.id);
+    item = byId.get(item.parent);
+    if (item && isHolder(item)) return item;
+  }
+  if (!item) return undefined;
+  for (const up of aboveOf(items, item.id, measure)) {
+    const above = byId.get(up);
+    if (above && isHolder(above)) return above;
+  }
+  return undefined;
+}
+
+/**
+ * `ids` put in `parent`: a section, a frame or a group, or null for the
+ * board itself. Nothing moves on the board, and the order of the file stays.
+ * In a section or a frame a thing is in the group that one is in, if any. A
+ * connector attached at both ends is where its ends are, so only its group
+ * is set. Hands back the list it was given when nothing can go there.
+ */
+export function putIn(items: Item[], ids: ReadonlySet<string>, parent: string | null, measure: Measure): Item[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const target = parent === null ? undefined : byId.get(parent);
+  if (parent !== null && (!target || !(isHolder(target) || target.type === "group"))) return items;
+  // Nothing goes into itself, or into what it holds.
+  if (parent !== null && (ids.has(parent) || insideOf(items, ids, measure).has(parent))) return items;
+  const holders = holdersOf(items, measure);
+  let group: string | undefined;
+  for (let up = parent; up !== null && group === undefined; up = holders.get(up) ?? null) if (byId.get(up)?.type === "group") group = up;
+  const house = target && isHolder(target) ? target.id : null;
+  let changed = false;
+  const next = items.map((item) => {
+    if (!ids.has(item.id) || isHeld(item)) return item;
+    const joined = isJoined(item);
+    // One that is there already is left as it is, though it may not say so yet.
+    if (item.group === group && (joined || item.in === house || (item.in === undefined && (holders.get(item.id) ?? null) === parent))) return item;
+    changed = true;
+    const { group: _group, in: _in, ...rest } = item;
+    return { ...rest, ...(group === undefined ? {} : { group }), ...(joined ? {} : { in: house }) } as Item;
+  });
+  return changed ? next : items;
+}
+
+/** The front-most section or frame under a point that a box of `size` fits in, or nothing. `skip` are the ones that cannot be it. */
+export function holderAt(items: readonly Item[], point: Point, size: Size | undefined, measure: Measure, skip: ReadonlySet<string> = new Set()): Holder | undefined {
+  return paintOrder(items, measure).findLast((item): item is Holder => {
+    if (!isHolder(item) || skip.has(item.id)) return false;
+    const room = boundsOf(item, measure);
+    return hasPoint(room, point) && (!size || (size.w <= room.w && size.h <= room.h));
+  });
+}
+
+/** The things among `ids` that are let go, or moved, as one each: loose, and not in something else that is going along. A connector attached at both ends is not one: it is where its ends are. */
+function unitsAmong(items: readonly Item[], moving: ReadonlySet<string>, measure: Measure): Item[] {
+  const holders = holdersOf(items, measure);
+  return items.filter((item) => moving.has(item.id) && keepsHouse(item) && !moving.has(holders.get(item.id) ?? ""));
+}
+
+/** `ids` at the top of the place each is in: their lines go last in the file, in the order they had. */
+function onTop(items: Item[], ids: ReadonlySet<string>): Item[] {
+  return ids.size === 0 ? items : reorder(items, ids, "front");
+}
+
+/**
+ * Let go of a drag of `ids` at `point`. Each thing goes into the front-most
+ * section or frame under the pointer that it fits in, or onto the board, and
+ * on top of what is there. One that stays in what it was in keeps its place
+ * in the order. What is in a group stays in the group: it goes only into a
+ * section or frame that is in the group too. Without `fitted`, as for a thing
+ * just taken out of a layout, which made it the size it was, any section or
+ * frame under the pointer will do.
+ */
+export function dropAt(items: Item[], ids: readonly string[], point: Point, measure: Measure, fitted = true): Item[] {
+  const moving = withCarried(items, ids, measure);
+  const holders = holdersOf(items, measure);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const rectOf = rectFinder(items, measure);
+  const moves = new Map<string | null, Set<string>>();
+  for (const unit of unitsAmong(items, moving, measure)) {
+    const rect = rectOf(unit);
+    const own = unit.group !== undefined && byId.get(unit.group)?.type === "group" ? unit.group : undefined;
+    const outside = own === undefined ? undefined : new Set(items.filter((item) => isHolder(item) && !aboveOf(items, item.id, measure).includes(own)).map((item) => item.id));
+    const under = holderAt(items, point, fitted ? rect : undefined, measure, outside ? new Set([...moving, ...outside]) : moving);
+    const to = under?.id ?? own ?? null;
+    if (to === (holders.get(unit.id) ?? null)) continue;
+    const list = moves.get(to);
+    if (list) list.add(unit.id);
+    else moves.set(to, new Set([unit.id]));
+  }
+  let next = items;
+  for (const [to, units] of moves) next = onTop(putIn(next, units, to, measure), units);
+  return next;
+}
+
+/**
+ * What sections do to the things around them once they are drawn, moved or
+ * sized. A section takes in what it has come to cover wholly, of the things
+ * beside it, on top of what it holds. With `letGo`, as after a resize, what
+ * it held and no longer touches goes out to where the section is, on top
+ * there. `before` is the board from before the move: only what the move
+ * itself covered or uncovered changes hands, so a thing left over a section
+ * on purpose stays out of it. Without it, all the section covers goes in.
+ */
+export function takenIn(items: Item[], sections: readonly string[], measure: Measure, before?: readonly Item[], letGo = false): Item[] {
+  let next = items;
+  const rectWas = before ? rectFinder(before, measure) : undefined;
+  const was = new Map((before ?? []).map((item) => [item.id, item]));
+  for (const id of sections) {
+    const section = next.find((item) => item.id === id);
+    if (!section || !isHolder(section)) continue;
+    const room = boundsOf(section, measure);
+    const old = was.get(id);
+    const roomWas = old && isHolder(old) ? boundsOf(old, measure) : undefined;
+    const rectOf = rectFinder(next, measure);
+    const boxWas = (item: Item) => {
+      const then = was.get(item.id);
+      return then && rectWas ? rectWas(then) : undefined;
+    };
+    const parent = holdersOf(next, measure).get(id) ?? null;
+    const kids = kidsOf(next, measure);
+    const taken = new Set<string>();
+    for (const beside of kids.get(parent) ?? []) {
+      if (beside.id === id || !keepsHouse(beside)) continue;
+      const box = rectOf(beside);
+      if (!box || !contains(room, box) || (isHolder(beside) && box.w * box.h >= room.w * room.h)) continue;
+      const boxBefore = boxWas(beside);
+      if (roomWas && boxBefore && contains(roomWas, boxBefore)) continue;
+      taken.add(beside.id);
+    }
+    const freed = new Set<string>();
+    if (letGo) {
+      for (const child of kids.get(id) ?? []) {
+        if (!keepsHouse(child)) continue;
+        const box = rectOf(child);
+        if (!box || intersects(room, box)) continue;
+        const boxBefore = boxWas(child);
+        if (roomWas && boxBefore && !intersects(roomWas, boxBefore)) continue;
+        freed.add(child.id);
+      }
+    }
+    if (taken.size > 0) next = onTop(putIn(next, taken, id, measure), taken);
+    if (freed.size > 0) next = onTop(putIn(next, freed, parent, measure), freed);
+  }
+  return next;
+}
+
+/**
+ * What the arrow keys, a typed place and lining up do to what holds the
+ * things they moved. `before` is the board from before the move and `ids`
+ * what was moved. A thing leaves the section or frame it is in only when the
+ * move took it wholly out, and then it is in the smallest one that wholly
+ * holds it, or on the board. It goes into a section inside the place it is
+ * in when the move took it wholly into that. Hanging over an edge changes
+ * nothing. A section that was moved takes in what it came to cover.
+ */
+export function afterMove(items: Item[], before: readonly Item[], ids: readonly string[], measure: Measure): Item[] {
+  const moving = withCarried(items, ids, measure);
+  const units = unitsAmong(items, moving, measure);
+  const holders = holdersOf(items, measure);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const was = new Map(before.map((item) => [item.id, item]));
+  const rectOf = rectFinder(items, measure);
+  const rectWas = rectFinder(before, measure);
+  const places = items.filter((item): item is Holder => isHolder(item) && !moving.has(item.id)).map((item) => ({ item, room: boundsOf(item, measure) }));
+  places.sort((a, b) => a.room.w * a.room.h - b.room.w * b.room.h);
+  const moves = new Map<string | null, Set<string>>();
+  for (const unit of units) {
+    const box = rectOf(unit);
+    const then = was.get(unit.id);
+    const boxWas = then ? rectWas(then) : undefined;
+    if (!box || !boxWas) continue;
+    const parent = holders.get(unit.id) ?? null;
+    const own = unit.group !== undefined && byId.get(unit.group)?.type === "group" ? unit.group : undefined;
+    const allowed = (place: Holder) => own === undefined || aboveOf(items, place.id, measure).includes(own);
+    const holder = byId.get(parent ?? "");
+    const room = holder && isHolder(holder) ? boundsOf(holder, measure) : undefined;
+    let to = parent;
+    if (room && !intersects(room, box) && intersects(room, boxWas)) {
+      to = places.find((place) => contains(place.room, box) && allowed(place.item))?.item.id ?? own ?? null;
+    } else {
+      const into = places.find((place) => place.item.type === "section" && contains(place.room, box) && !contains(place.room, boxWas) && allowed(place.item) && (parent === null || aboveOf(items, place.item.id, measure).includes(parent)));
+      if (into) to = into.item.id;
+    }
+    if (to === parent) continue;
+    const list = moves.get(to);
+    if (list) list.add(unit.id);
+    else moves.set(to, new Set([unit.id]));
+  }
+  let next = items;
+  for (const [to, group] of moves) next = onTop(putIn(next, group, to, measure), group);
+  return takenIn(next, units.filter((unit) => unit.type === "section").map((unit) => unit.id), measure, before);
+}
+
+/** Where something new goes among the layers. */
+export interface Landing {
+  /** The section, frame or group it is in, or null for the board itself. */
+  parent: string | null;
+  /** The layer it goes just above. Left out, it goes on top of what is there. */
+  above?: string;
+}
+
+/**
+ * Where new things go that were put down at `box`. With `byPoint` they were
+ * put down by the pointer, and go on top of the front-most section or frame
+ * under the middle of the box that they fit in. Otherwise they go just above
+ * the front-most selected layer, in what that is in, as long as they land
+ * there: in a section or frame only with the middle of the box in it.
+ */
+export function landingFor(items: readonly Item[], selection: readonly string[], box: Rect | undefined, measure: Measure, byPoint: boolean): Landing {
+  const middle = box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : undefined;
+  if (!byPoint) {
+    const picked = new Set(selection);
+    const front = paintOrder(items, measure).findLast((item) => picked.has(item.id)) ?? items.findLast((item) => picked.has(item.id) && !isHeld(item));
+    if (front) {
+      const parent = holdersOf(items, measure).get(front.id) ?? null;
+      const house = houseOf(items, front.id, measure);
+      if (!house || !middle || hasPoint(boundsOf(house, measure), middle)) return { parent, above: front.id };
+    }
+  }
+  const under = middle ? holderAt(items, middle, box, measure) : undefined;
+  return { parent: under?.id ?? null };
+}
+
+/** Put `roots`, which are on the board already, at a landing: in its place, just above the layer it names, or on top of what is there. */
+export function landAt(items: Item[], roots: ReadonlySet<string>, landing: Landing, measure: Measure): Item[] {
+  const next = putIn(items, roots, landing.parent, measure);
+  const lines = next.filter((item) => roots.has(item.id));
+  const rest = next.filter((item) => !roots.has(item.id));
+  // Just above a layer is right after its line: later in the file is further forward.
+  const at = landing.above === undefined ? -1 : rest.findIndex((item) => item.id === landing.above);
+  return at === -1 ? [...rest, ...lines] : [...rest.slice(0, at + 1), ...lines, ...rest.slice(at + 1)];
+}
+
+/** Of things that are new, the loose ones that are in nothing else that is new. */
+export function rootsOf(added: readonly Item[]): Set<string> {
+  const made = new Set(added.map((item) => item.id));
+  return new Set(added.filter((item) => !isHeld(item) && !(item.group !== undefined && made.has(item.group)) && !(typeof item.in === "string" && made.has(item.in))).map((item) => item.id));
+}
+
+/**
+ * Add new things to the board at a landing. The ones that are in nothing
+ * else that is new go into the landing's place: just above the layer it
+ * names, or on top. With `back`, behind what is there.
+ */
+export function addIn(items: Item[], added: readonly Item[], landing: Landing, measure: Measure, back = false): Item[] {
+  if (added.length === 0) return items;
+  return back ? putIn([...added, ...items], rootsOf(added), landing.parent, measure) : landAt([...items, ...added], rootsOf(added), landing, measure);
+}
+
+/**
+ * Take sections away and leave what is in them where it is: in what each
+ * section was in, at the section's place in the order.
+ */
+export function dissolve(items: Item[], sections: ReadonlySet<string>, measure: Measure): Item[] {
+  let next = items;
+  for (const id of sections) {
+    const section = next.find((item) => item.id === id);
+    if (section?.type !== "section") continue;
+    const parent = holdersOf(next, measure).get(id) ?? null;
+    const inside = new Set((kidsOf(next, measure).get(id) ?? []).map((item) => item.id));
+    const freed = putIn(next, inside, parent, measure);
+    const lines = freed.filter((item) => inside.has(item.id));
+    next = freed.flatMap((item) => (item.id === id ? lines : inside.has(item.id) ? [] : [item]));
+  }
+  return next;
+}
+
+/**
+ * The board as its file keeps it. A thing in a section or a frame says so.
+ * One in none says so only when it lies over a section or a frame that
+ * could be taken to hold it when the file is read again: one its top left
+ * corner is in, since a thing that works out its own size grows from there.
+ * The rest say nothing, so a file reads as before.
+ */
+export function forFile(items: readonly Item[], measure: Measure): Item[] {
+  if (!items.some((item) => item.in === null)) return items as Item[];
+  const rectOf = rectFinder(items, measure);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const places = items.filter(isHolder).map((item) => ({ id: item.id, rect: boundsOf(item, measure), around: new Set(aboveOf(items, item.id, measure)) }));
+  return items.map((item) => {
+    if (item.in !== null) return item;
+    const rect = rectOf(item);
+    // What is in a group is only ever taken to be in a section of that group, and a group never in what it holds.
+    const own = item.group !== undefined && byId.get(item.group)?.type === "group" ? item.group : undefined;
+    const over = rect !== undefined && places.some((place) => place.id !== item.id && hasPoint(place.rect, rect) && (own === undefined || place.around.has(own)) && !place.around.has(item.id));
+    if (over) return item;
+    const { in: _in, ...rest } = item;
+    return rest as Item;
+  });
 }
 
 /**
@@ -241,15 +690,7 @@ export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap
 export function paintOrder(items: readonly Item[], measure: Measure): readonly Item[] {
   const kept = knownFor(items, measure);
   if (kept.order) return kept.order;
-  const holders = holdersOf(items, measure);
-  const within = new Map<string | null, Item[]>();
-  for (const item of items) {
-    if (isHeld(item)) continue;
-    const parent = holders.get(item.id) ?? null;
-    const list = within.get(parent);
-    if (list) list.push(item);
-    else within.set(parent, [item]);
-  }
+  const within = kidsOf(items, measure);
   const out: Item[] = [];
   const paint = (parent: string | null) => {
     for (const item of within.get(parent) ?? []) {
@@ -320,31 +761,15 @@ export function itemAt(items: readonly Item[], measure: Measure, point: { x: num
 }
 
 /**
- * Everything that moves when `ids` are dragged: the items themselves, what
- * is in a group among them, plus whatever sits wholly inside a section or
- * frame among those. An arrow goes along when each of its ends does: an end
- * left at a point inside one of those sections or frames, or an end
- * attached to something that is moving.
+ * Everything that goes along with `ids` when they are dragged, copied or
+ * deleted: the items themselves, what is in a group among them, and what is
+ * in a section or frame among those, at any depth. What a page or a
+ * component holds by name is not among these: it goes wherever that goes.
  */
-export function withCarried(items: readonly Item[], ids: readonly string[], measure: Measure): Set<string> {
+export function withCarried(items: readonly Item[], ids: Iterable<string>, measure: Measure): Set<string> {
   const moving = withMembers(items, ids);
-  const holders = items.filter((item): item is BoxItem => moving.has(item.id) && (item.type === "section" || item.type === "frame")).map((holder) => boundsOf(holder, measure));
-  for (const outer of holders) {
-    for (const item of items) {
-      // What something else holds goes wherever that goes, and is never moved by itself.
-      if (isBox(item) && !isHeld(item) && !moving.has(item.id) && contains(outer, boundsOf(item, measure))) moving.add(item.id);
-    }
-  }
-  if (holders.length === 0) return moving;
-  const goesAlong = (end: ArrowEnd) => {
-    const point = endPoint(end);
-    return point ? holders.some((outer) => hasPoint(outer, point)) : moving.has(endItem(end) as string);
-  };
-  for (const item of items) {
-    if (item.type !== "arrow" || moving.has(item.id)) continue;
-    const loose = endPoint(item.from) !== undefined || endPoint(item.to) !== undefined;
-    if (loose && goesAlong(item.from) && goesAlong(item.to)) moving.add(item.id);
-  }
+  if (!items.some((item) => moving.has(item.id) && (isHolder(item) || item.type === "group"))) return moving;
+  for (const id of insideOf(items, [...moving], measure)) moving.add(id);
   return moving;
 }
 
@@ -502,8 +927,8 @@ export function cloneWithIds(source: readonly Item[], taken: ReadonlySet<string>
   }
   const copies: Item[] = [];
   const from = new Map<string, string>();
-  // A copy is in the copy of the group it was in, or in the same group when that was not copied.
-  const regroup = (item: Item) => (item.group === undefined ? {} : { group: ids.get(item.group) ?? item.group });
+  // A copy is in the copy of the group it was in, or in the same group when that was not copied. The same goes for the section or frame it was in.
+  const regroup = (item: Item) => ({ ...(item.group === undefined ? {} : { group: ids.get(item.group) ?? item.group }), ...(typeof item.in === "string" ? { in: ids.get(item.in) ?? item.in } : {}) });
   for (const item of source) {
     const id = ids.get(item.id) as string;
     if (item.type === "group") copies.push({ ...item, id, ...regroup(item) });
