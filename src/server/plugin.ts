@@ -95,11 +95,25 @@ function send(response: ServerResponse, status: number, body: unknown): void {
   response.end(text);
 }
 
-function sendFile(response: ServerResponse, file: string, type: string): void {
+/**
+ * Send a file, or only say that the browser's copy is still right. The browser asks every time, so a file that
+ * changed is never shown old. When a file was last written goes by `ctime`: a package manager may give every file
+ * in a package the same `mtime`, and two builds can be the same size.
+ */
+function sendFile(request: IncomingMessage, response: ServerResponse, file: string, type: string): void {
+  const { size, ctimeMs } = statSync(file);
+  const tag = `W/"${size.toString(36)}-${ctimeMs.toString(36)}"`;
+  response.setHeader("Cache-Control", "no-cache");
+  response.setHeader("ETag", tag);
+  const known = (request.headers["if-none-match"] ?? "").split(",").map((other) => other.trim());
+  if (known.includes(tag)) {
+    response.statusCode = 304;
+    response.end();
+    return;
+  }
   response.statusCode = 200;
   response.setHeader("Content-Type", type);
-  response.setHeader("Cache-Control", "no-cache");
-  response.setHeader("Content-Length", statSync(file).size);
+  response.setHeader("Content-Length", size);
   createReadStream(file).pipe(response);
 }
 
@@ -196,7 +210,10 @@ export function matterPlugin(options: MatterOptions): Plugin {
         void (async () => {
           broadcast({ type: "boards", boards: await store.list() });
           const text = await store.read(id);
-          if (text !== undefined && !store.isOwnWrite(id, text)) broadcast({ type: "board", id, text });
+          if (text === undefined) return;
+          // A save made in one window is news to the others. An edit made outside Matter is news to all of them.
+          const by = store.writerOf(id, text);
+          broadcast(by === undefined ? { type: "board", id, text } : { type: "saved", id, by });
         })();
       }, SETTLE_MS),
     );
@@ -238,6 +255,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     if (route.startsWith("boards/")) {
       const id = decodeURIComponent(route.slice("boards/".length));
+      const by = url.searchParams.get("by") ?? "";
       if (method === "GET") {
         const text = await store.read(id);
         // A board with no file yet is not an error: it is a board nobody has drawn on.
@@ -249,12 +267,12 @@ export function matterPlugin(options: MatterOptions): Plugin {
         return send(response, 200, text);
       }
       if (method === "PUT") {
-        await store.write(id, (await readBody(request, MAX_UPLOAD)).toString("utf8"));
+        await store.write(id, (await readBody(request, MAX_UPLOAD)).toString("utf8"), by);
         return send(response, 200, { ok: true });
       }
       if (method === "PATCH") {
         const body = JSON.parse((await readBody(request, 10_000)).toString("utf8") || "{}") as { name?: unknown };
-        return send(response, 200, await store.rename(id, typeof body.name === "string" ? body.name : ""));
+        return send(response, 200, await store.rename(id, typeof body.name === "string" ? body.name : "", by));
       }
       if (method === "DELETE") {
         return send(response, 200, { ok: true, ...(await store.remove(id)) });
@@ -325,13 +343,13 @@ export function matterPlugin(options: MatterOptions): Plugin {
       const file = path.join(clientDir, decodeURIComponent(pathname.slice(PATHS.client.length)));
       const type = STATIC_TYPES[path.extname(file)];
       if (path.dirname(file) !== clientDir || !type || !existsSync(file)) return send(response, 404, "No such file.");
-      return sendFile(response, file, type);
+      return sendFile(request, response, file, type);
     }
 
     if (request.method === "GET" && pathname.startsWith(PATHS.assets)) {
       const file = store.assetFile(decodeURIComponent(pathname.slice(PATHS.assets.length)));
       if (!file || !existsSync(file)) return send(response, 404, "No such picture.");
-      return sendFile(response, file, imageType(file) ?? "application/octet-stream");
+      return sendFile(request, response, file, imageType(file) ?? "application/octet-stream");
     }
 
     if (request.method === "GET" && isPinnable(request.url ?? "")) pinOnEnd(response, request.url ?? "");

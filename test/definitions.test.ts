@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlValues, describe as describeDefinition, filledSides, findDefinitions, firstState, startSize, textControl, type Control, type Definition } from "../src/shared/definitions.ts";
+import { controlValues, definitionsById, describe as describeDefinition, filledSides, findDefinitions, firstState, missingReason, startSize, textControl, type Control, type Definition } from "../src/shared/definitions.ts";
 
 const button: Definition = {
   name: "Split Button",
@@ -16,6 +16,31 @@ const button: Definition = {
   props: { kind: "primary | secondary" },
 };
 const badge: Definition = { name: "Badge", states: [{ label: "Only", node: null }] };
+
+describe("definitionsById", () => {
+  it("finds each by its id, the first of two with one id, in one map for each list", () => {
+    const first = { id: "a", name: "First" };
+    const list = [first, { id: "b", name: "Other" }, { id: "a", name: "Second" }];
+    expect(definitionsById(list).get("a")).toBe(first);
+    expect(definitionsById(list).get("none")).toBeUndefined();
+    expect(definitionsById(list)).toBe(definitionsById(list));
+    expect(definitionsById([...list])).not.toBe(definitionsById(list));
+  });
+});
+
+describe("missingReason", () => {
+  it("says nothing until the project's definitions have been read", () => {
+    expect(missingReason({ component: "shell" }, undefined, false)).toBeUndefined();
+    expect(missingReason({ component: "shell" }, undefined, true)).toBe(`No component has the id "shell".`);
+  });
+
+  it("knows a state that is not there from one that is", () => {
+    const info = describeDefinition(badge);
+    expect(missingReason({ component: "badge" }, info, true)).toBeUndefined();
+    expect(missingReason({ component: "badge", state: "Only" }, info, true)).toBeUndefined();
+    expect(missingReason({ component: "badge", state: "Gone" }, info, true)).toBe(`Badge has no state named "Gone".`);
+  });
+});
 
 describe("findDefinitions", () => {
   it("reads the default export", () => {

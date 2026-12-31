@@ -93,11 +93,15 @@ interface MenuProps {
   trigger: (props: TriggerProps) => ReactNode;
   side?: Side;
   align?: Align;
+  /** What it lines up with, when that is the bar the button is in and not the button itself. */
+  anchor?: RefObject<Element | null>;
+  /** How far from that it opens. */
+  gap?: number;
   children: ReactNode;
 }
 
 /** A list of actions that opens from a button. */
-export function Menu({ trigger, side = "bottom", align = "start", children }: MenuProps) {
+export function Menu({ trigger, side = "bottom", align = "start", anchor, gap = 6, children }: MenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -110,7 +114,7 @@ export function Menu({ trigger, side = "bottom", align = "start", children }: Me
     <>
       {trigger({ ref: button, onClick: () => setOpen((was) => !was), "aria-expanded": open, "aria-haspopup": "menu" })}
       {open && (
-        <Floating anchor={button} side={side} align={align} className="m-ui m-surface m-menu" role="menu" ref={list}>
+        <Floating anchor={anchor ?? button} side={side} align={align} gap={gap} className="m-ui m-surface m-menu" role="menu" ref={list}>
           <MenuList box={list} spare={button} onClose={close}>
             {children}
           </MenuList>
@@ -241,10 +245,12 @@ interface MenuItemProps {
   danger?: boolean;
   /** Set for a choice in a list of choices; true draws the check. */
   checked?: boolean;
+  /** True for an action in a menu that has choices too: it keeps the room of the check, so all the names line up. */
+  indent?: boolean;
   children: ReactNode;
 }
 
-export function MenuItem({ onSelect, icon: Icon, shortcut, danger = false, checked, children }: MenuItemProps) {
+export function MenuItem({ onSelect, icon: Icon, shortcut, danger = false, checked, indent = false, children }: MenuItemProps) {
   const close = useContext(MenuContext);
   return (
     <button
@@ -258,7 +264,7 @@ export function MenuItem({ onSelect, icon: Icon, shortcut, danger = false, check
         onSelect();
       }}
     >
-      {checked !== undefined && <span className="m-menu-check">{checked && <Check size={14} strokeWidth={2} aria-hidden="true" />}</span>}
+      {(checked !== undefined || indent) && <span className="m-menu-check">{checked && <Check size={14} strokeWidth={2} aria-hidden="true" />}</span>}
       {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden="true" />}
       <span className="m-menu-label">{children}</span>
       {shortcut && <Kbd shortcut={shortcut} />}

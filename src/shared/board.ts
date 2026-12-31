@@ -578,7 +578,7 @@ function whyNotIn(items: readonly Item[], item: Item): string {
  */
 export function tidyParents(items: Item[]): Item[] {
   if (!items.some((item) => item.in !== undefined)) return items;
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   const holds = (id: string) => {
     const holder = byId.get(id);
     return holder?.type === "section" || holder?.type === "frame";

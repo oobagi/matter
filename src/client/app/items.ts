@@ -1,6 +1,6 @@
 /** What can be done to a list of items. Pure: every function returns a new list. */
 import { headTrim } from "../../shared/arrow-look.ts";
-import { DEFAULTS, endItem, endPoint, endSide, isBox, isJoined, newId, parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
+import { DEFAULTS, endItem, endPoint, endSide, isBox, isJoined, itemsById, newId,parentOf, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type Item, type Line, type SectionItem } from "../../shared/board.ts";
 import { route, type Place, type Route } from "../../shared/connector.ts";
 import { contains, hasPoint, intersects, resizeRect, round, scaleInto, union, type Handle, type Point, type Rect, type ResizeOptions, type Size } from "../../shared/geometry.ts";
 import { groupItems, insideGroup, withMembers } from "../../shared/groups.ts";
@@ -56,15 +56,24 @@ export const ARROW_RADIUS = 12;
 export type FindBox = (id: string) => BoxItem | undefined;
 
 export function boxFinder(items: readonly Item[]): FindBox {
-  const boxes = new Map(items.filter(isBox).map((item) => [item.id, item]));
-  return (id) => boxes.get(id);
+  const byId = itemsById(items);
+  return (id) => {
+    const item = byId.get(id);
+    return item && isBox(item) ? item : undefined;
+  };
 }
 
 /** What of an arrow says where its line runs. Only its ends are needed: the rest is how an arrow is drawn when it says nothing. */
 export type Drawn = Pick<ArrowItem, "from" | "to"> & Partial<Pick<ArrowItem, "bend" | "fromHead" | "toHead" | "thickness">> & { line?: Line };
 
-/** The line an arrow draws, or nothing when an end is missing or the two ends meet. */
-export function arrowRoute(arrow: Drawn, find: FindBox, measure: Measure): Route | undefined {
+/** Where the two ends of an arrow are: all of the board that its line goes by. */
+export interface Ends {
+  from: Place;
+  to: Place;
+}
+
+/** Where an arrow's ends are now, or nothing when one is missing. */
+export function arrowEnds(arrow: Pick<ArrowItem, "from" | "to">, find: FindBox, measure: Measure): Ends | undefined {
   const place = (end: ArrowEnd): Place | undefined => {
     const point = endPoint(end);
     if (point) return point;
@@ -75,9 +84,44 @@ export function arrowRoute(arrow: Drawn, find: FindBox, measure: Measure): Route
   };
   const from = place(arrow.from);
   const to = place(arrow.to);
-  if (!from || !to) return undefined;
+  return from && to ? { from, to } : undefined;
+}
+
+function samePlace(a: Place, b: Place): boolean {
+  if (!("rect" in a) || !("rect" in b)) return !("rect" in a) && !("rect" in b) && a.x === b.x && a.y === b.y;
+  return a.rect.x === b.rect.x && a.rect.y === b.rect.y && a.rect.w === b.rect.w && a.rect.h === b.rect.h && a.kind === b.kind && a.side === b.side;
+}
+
+/** True when both ends are where they were, so the line between them is the same line. */
+export function sameEnds(a: Ends | undefined, b: Ends | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && samePlace(a.from, b.from) && samePlace(a.to, b.to));
+}
+
+/**
+ * Where one arrow's ends are, asked for at every change of the store. The answer is the very same object for as long
+ * as the ends are where they were, so a drag draws again only the arrows that are attached to what it moves. `measured`
+ * is the store's count of sizes read from the screen: while it and the items stand, nothing is looked up at all.
+ */
+export function endsKeeper(): (arrow: Pick<ArrowItem, "from" | "to">, items: readonly Item[], measured: number, measure: Measure) => Ends | undefined {
+  let last: { from: ArrowEnd; to: ArrowEnd; items: readonly Item[]; measured: number; ends: Ends | undefined } | undefined;
+  return (arrow, items, measured, measure) => {
+    if (last && last.items === items && last.measured === measured && last.from === arrow.from && last.to === arrow.to) return last.ends;
+    const now = arrowEnds(arrow, boxFinder(items), measure);
+    last = { from: arrow.from, to: arrow.to, items, measured, ends: last && sameEnds(last.ends, now) ? last.ends : now };
+    return last.ends;
+  };
+}
+
+/** The line an arrow draws, or nothing when an end is missing or the two ends meet. */
+export function arrowRoute(arrow: Drawn, find: FindBox, measure: Measure): Route | undefined {
+  return routeBetween(arrow, arrowEnds(arrow, find, measure));
+}
+
+/** The line an arrow draws between ends that are known already. */
+export function routeBetween(arrow: Omit<Drawn, "from" | "to">, ends: Ends | undefined): Route | undefined {
+  if (!ends) return undefined;
   const thickness = arrow.thickness ?? "regular";
-  return route(from, to, {
+  return route(ends.from, ends.to, {
     line: arrow.line ?? "straight",
     ...(arrow.bend ? { bend: arrow.bend } : {}),
     gap: ARROW_GAP,
@@ -130,7 +174,7 @@ export function isHolder(item: Item): item is Holder {
 }
 
 /** What holds what, and the paint order that follows from it, for the board they were last worked out for. */
-let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; kids?: Map<string | null, Item[]>; order?: Item[]; locked?: ReadonlySet<string>; unseen?: ReadonlySet<string> } | undefined;
+let known: { items: readonly Item[]; measure: Measure; holders?: Map<string, string | null>; kids?: Map<string | null, Item[]>; order?: Item[]; boxes?: readonly BoxItem[]; locked?: ReadonlySet<string>; unseen?: ReadonlySet<string> } | undefined;
 
 function knownFor(items: readonly Item[], measure: Measure): NonNullable<typeof known> {
   if (known?.items !== items || known.measure !== measure) known = { items, measure };
@@ -192,7 +236,7 @@ export function holdersOf(items: readonly Item[], measure: Measure): ReadonlyMap
   if (kept.holders) return kept.holders;
   const at = new Map(items.map((item, index) => [item.id, index]));
   const place = (item: Item) => at.get(item.id) ?? 0;
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   const stated = items.some((item) => item.in !== undefined);
   const holders = items
     .filter(isHolder)
@@ -306,7 +350,7 @@ const NO_IDS: ReadonlySet<string> = new Set();
 function flagged(items: readonly Item[], measure: Measure, flag: "locked" | "hidden"): ReadonlySet<string> {
   if (!items.some((item) => item[flag])) return NO_IDS;
   const holders = holdersOf(items, measure);
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   const found = new Map<string, boolean>();
   const has = (item: Item): boolean => {
     const seen = found.get(item.id);
@@ -823,11 +867,13 @@ export function footprint(type: PutType, point: Point): Rect {
 }
 
 /** Everything with a box, back to front: each thing on the board itself, and after it what it holds, the deepest last. */
-export function everyBox(items: readonly Item[], measure: Measure): BoxItem[] {
+export function everyBox(items: readonly Item[], measure: Measure): readonly BoxItem[] {
+  const kept = knownFor(items, measure);
+  if (kept.boxes) return kept.boxes;
   const all = deepOrder(items, paintOrder(items, measure).filter(isBox));
   // What is not drawn is not there to be pressed, aimed at or let go on.
   const unseen = unseenIn(items, measure);
-  return unseen.size === 0 ? all : all.filter((item) => !unseen.has(item.id));
+  return (kept.boxes = unseen.size === 0 ? all : all.filter((item) => !unseen.has(item.id)));
 }
 
 /** The front-most box under a world point: of what is held, the deepest. */
@@ -867,7 +913,8 @@ function shiftedBend(bend: NonNullable<ArrowItem["bend"]>, dx: number, dy: numbe
 }
 
 export function moveBy(items: readonly Item[], origin: readonly Item[], ids: ReadonlySet<string>, dx: number, dy: number): Item[] {
-  const start = new Map(origin.map((item) => [item.id, item]));
+  // The board a drag began on is one list for all of the drag, so this map is made once for it.
+  const start = itemsById(origin);
   return items.map((item) => {
     const from = start.get(item.id);
     if (!from) return item;

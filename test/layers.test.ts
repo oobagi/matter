@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boundsOf } from "../src/client/app/items.ts";
-import { canDropLayers, dropLayers, dropTargetAt, layerName, layerRows, layerTree, layerWords, looseTargetAt, renameLayer, shownTree, stepLayers, type Layer } from "../src/client/app/layers.ts";
+import { canDropLayers, dropLayers, dropTargetAt, holdersAbove, layerName, layerRows, layerTree, layerWords, looseTargetAt, renameLayer, shownTree, stepLayers, stillView, type Layer } from "../src/client/app/layers.ts";
 import type { BoxItem, Item } from "../src/shared/board.ts";
 import type { DefinitionInfo } from "../src/shared/definitions.ts";
 import { contains } from "../src/shared/geometry.ts";
@@ -25,6 +25,47 @@ const board: Item[] = [
   note("out", 1200, 0),
   { id: "arrow", type: "arrow", from: "out", to: { x: 1500, y: 300 } },
 ];
+
+describe("what the list goes by", () => {
+  const rest = { boardId: "plan", items: board, selection: ["a"], part: null, measured: 1, drawn: 1, dragging: false, overlay: { marquee: null } };
+  const moved = [...board];
+
+  it("is the very same object until something in it changes", () => {
+    const viewOf = stillView();
+    const before = viewOf(rest);
+    expect(viewOf({ ...rest })).toBe(before);
+    expect(viewOf({ ...rest, measured: 2 })).not.toBe(before);
+    expect(viewOf({ ...rest, items: moved }).items).toBe(moved);
+  });
+
+  it("stands still while the board is dragged on, and has caught up when that ends", () => {
+    const viewOf = stillView();
+    const before = viewOf(rest);
+    expect(viewOf({ ...rest, items: moved, dragging: true })).toBe(before);
+    expect(viewOf({ ...rest, selection: ["b"], overlay: { marquee: { x: 0, y: 0, w: 9, h: 9 } } })).toBe(before);
+    expect(viewOf({ ...rest, items: moved, selection: ["b"] })).toMatchObject({ items: moved, selection: ["b"] });
+  });
+
+  it("is never that of a board that is no longer open", () => {
+    const viewOf = stillView();
+    viewOf(rest);
+    expect(viewOf({ ...rest, boardId: "other", items: [], dragging: true }).items).toEqual([]);
+  });
+});
+
+describe("what a thing is in", () => {
+  it("is said from the nearest out, as the tree has it", () => {
+    expect(holdersAbove(board, "a", none)).toEqual(["f", "s"]);
+    expect(holdersAbove(board, "out", none)).toEqual([]);
+    expect(holdersAbove(board, "gone", none)).toEqual([]);
+  });
+
+  it("goes up through what holds a component by name, and stops at a ring", () => {
+    const held = (id: string, parent: string): Item => ({ id, type: "component", x: 0, y: 0, component: "card", parent });
+    expect(holdersAbove([...board, held("card", "f"), held("button", "card")], "button", none)).toEqual(["card", "f", "s"]);
+    expect(holdersAbove([held("x", "y"), held("y", "x")], "x", none)).toEqual(["y"]);
+  });
+});
 
 describe("the tree", () => {
   it("puts each thing under the smallest section or frame that wholly holds it", () => {

@@ -8,10 +8,10 @@ import { copyPage, downloadPage } from "./export.ts";
 import { layerRows, layersToFold, layerTree } from "./layers.ts";
 import { currentLayout } from "./layout.ts";
 import { listedFor } from "./menu.ts";
-import { findField, firstField, focusSoon, foldHeadings, layerFold, styleBarStart, themeButton } from "./reach.ts";
+import { findField, firstField, focusSoon, foldHeadings, layerFold, styleBarStart, viewMenuButton } from "./reach.ts";
 import { takesComponents } from "./nesting.ts";
 import { collapseParts } from "./parts.ts";
-import { setLayerFolds, setLeftTab, setPanel, showBoards, toggleFold } from "./sidebar.ts";
+import { hasProperties, setLayerFolds, setLeftTab, setPanel, setProperties, showBoards, toggleFold } from "./sidebar.ts";
 import { get, measure, set, type LeftTab, type State } from "./store.ts";
 import { currentBoardTheme, otherTheme } from "./themes.ts";
 import { revertTokens, saveTokens } from "./tokens.ts";
@@ -63,13 +63,13 @@ export function deleteOpenBoard(): void {
 /** Show a tab of the left panel, and the panel with it when it is rolled up. Tokens only in a project that has them. */
 export function showTab(tab: LeftTab): void {
   if (tab === "tokens" && (get().info?.tokens.length ?? 0) === 0) return;
-  setPanel("left", true);
+  setPanel(true);
   setLeftTab(tab);
 }
 
 /** True while the Layers tab is the one in sight, which is when its key folds the layers instead of opening it. */
-export function layersShown(state: Pick<State, "panels" | "leftTab"> = get()): boolean {
-  return state.panels.left && state.leftTab === "layers";
+export function layersShown(state: Pick<State, "panelOpen" | "leftTab"> = get()): boolean {
+  return state.panelOpen &&state.leftTab === "layers";
 }
 
 /**
@@ -96,10 +96,10 @@ export function findComponent(root: ParentNode): void {
   focusSoon(() => findField(root));
 }
 
-/** Put the keyboard on the first field of the right panel. With nothing selected, or no field there, nothing happens. */
-export function goToRightPanel(root: ParentNode): void {
-  if (get().selection.length === 0) return;
-  setPanel("right", true);
+/** Put the keyboard on the first field of the properties, which are opened for it. With nothing that has any selected, or no field there, nothing happens. */
+export function goToProperties(root: ParentNode): void {
+  if (!hasProperties()) return;
+  setProperties(true);
   focusSoon(() => firstField(root));
 }
 
@@ -123,7 +123,7 @@ export function foldSelectedLayer(root: ParentNode): void {
 export function renameSelection(): void {
   const { selection } = get();
   if (selection.length !== 1) return;
-  setPanel("left", true);
+  setPanel(true);
   setLeftTab("layers");
   toggleFold("layers", false);
   set({ naming: selection[0] as string });
@@ -136,14 +136,14 @@ export function codeOfSelection(download: boolean): void {
   if (code !== undefined) void (download ? downloadPage(code) : copyPage(code));
 }
 
-/** The board's other theme, in a project with two. With more, the list of them opens from its button. */
+/** The board's other theme, in a project with two. With more, the menu they are listed in opens. */
 export function switchTheme(root: ParentNode): void {
   const state = get();
   const themes = state.info?.themes ?? [];
   if (themes.length < 2) return;
   const other = otherTheme(themes, currentBoardTheme(state));
   if (other) setBoardTheme(other.name);
-  else themeButton(root)?.click();
+  else viewMenuButton(root)?.click();
 }
 
 function unsavedTokens(): boolean {

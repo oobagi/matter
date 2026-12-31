@@ -1,10 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { alignItems, arrowPath, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, everyBox, footprint, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, withCarried, type Measure } from "../src/client/app/items.ts";
+import { alignItems, arrowPath, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneItems, cloneWithIds, copyable, distributeItems, endsKeeper, everyBox, footprint, handlesFor, hasPlace, itemAt, moveBy, paintOrder, removeItems, reorder, resizeItems, resizeStart, routeBetween, withCarried, type Measure } from "../src/client/app/items.ts";
 import { inPaintedOrder, type BoxItem, type Item } from "../src/shared/board.ts";
 
 const none = () => undefined;
 const note = (id: string, x: number, y: number): Item => ({ id, type: "note", x, y, w: 100, h: 100, color: "yellow", text: "" });
 const section: Item = { id: "s", type: "section", x: 0, y: 0, w: 500, h: 500, color: "gray", title: "S" };
+
+describe("where the ends of a connector are", () => {
+  const arrow = { id: "ab", type: "arrow", from: "a", to: "b" } as const;
+  const items: Item[] = [note("a", 0, 0), note("b", 400, 0), note("c", 900, 0), arrow];
+
+  it("is the very same answer until one of them is somewhere else", () => {
+    const endsOf = endsKeeper();
+    const before = endsOf(arrow, items, 0, none);
+    expect(before).toBeDefined();
+    // Something it is not attached to moves, and a size is read that changes neither end.
+    const elsewhere = items.map((item) => (item.id === "c" ? note("c", 950, 0) : item));
+    expect(endsOf(arrow, elsewhere, 0, none)).toBe(before);
+    expect(endsOf(arrow, elsewhere, 1, none)).toBe(before);
+    const moved = items.map((item) => (item.id === "b" ? note("b", 420, 0) : item));
+    const after = endsOf(arrow, moved, 1, none);
+    expect(after).not.toBe(before);
+    expect(after?.to).toMatchObject({ rect: { x: 420 } });
+  });
+
+  it("goes by the arrow it is asked about, by a size read from the screen, and is nothing without an end", () => {
+    const endsOf = endsKeeper();
+    const before = endsOf(arrow, items, 0, none);
+    expect(endsOf({ from: "a", to: "c" }, items, 0, none)?.to).toMatchObject({ rect: { x: 900 } });
+    expect(endsOf(arrow, items, 0, none)).toEqual(before);
+    expect(endsOf(arrow, items, 1, () => ({ w: 100, h: 180 }))?.from).toMatchObject({ rect: { h: 180 } });
+    expect(endsOf(arrow, items.slice(1), 1, none)).toBeUndefined();
+  });
+
+  it("draws the same line as the arrow does by itself", () => {
+    for (const line of ["straight", "elbow", "curved"] as const) {
+      const drawn = { ...arrow, line } as const;
+      expect(routeBetween(drawn, endsKeeper()(drawn, items, 0, none))).toEqual(arrowRoute(drawn, boxFinder(items), none));
+    }
+  });
+});
 
 describe("bounds", () => {
   it("uses the size on screen for what the file leaves out", () => {

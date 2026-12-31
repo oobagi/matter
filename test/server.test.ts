@@ -89,10 +89,10 @@ describe("BoardStore", () => {
   });
 
   it("knows its own writes from someone else's", async () => {
-    await store.write("a", "one");
-    expect(store.isOwnWrite("a", "one")).toBe(true);
+    await store.write("a", "one", "this window");
+    expect(store.writerOf("a", "one")).toBe("this window");
     await writeFile(store.boardFile("a"), "two");
-    expect(store.isOwnWrite("a", (await store.read("a")) ?? "")).toBe(false);
+    expect(store.writerOf("a", (await store.read("a")) ?? "")).toBeUndefined();
   });
 
   it("lists a hand-made file by its name, or by its file name when it has none", async () => {

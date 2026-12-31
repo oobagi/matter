@@ -6,7 +6,7 @@
  * says which control means what; `shared/tree.ts` has the moves.
  */
 import { DEFAULTS, newId, type ComponentItem, type FrameItem, type Item } from "../../shared/board.ts";
-import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
+import { controlValues, definitionsById, type DefinitionInfo } from "../../shared/definitions.ts";
 import { intersects, toWorld, union, type Point } from "../../shared/geometry.ts";
 import { layoutPatch, layoutValues, resolveLayout, sizeControl, sizingControls, type Layout, type LayoutValues } from "../../shared/layout.ts";
 import { layoutBodyOf } from "../../shared/pick.ts";
@@ -36,8 +36,8 @@ export function currentLayout(): Layout | undefined {
   return layoutFor(get());
 }
 
-function definitionOf(id: string): DefinitionInfo | undefined {
-  return get().runtime.definitions.find((candidate) => candidate.id === id);
+export function definitionOf(id: string): DefinitionInfo | undefined {
+  return definitionsById(get().runtime.definitions).get(id);
 }
 
 /** True for a container: the project's layout component, live. In one of its states it is a fixed picture, and lays nothing out. */

@@ -14,7 +14,7 @@
 import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem, type Item, type Side } from "../../shared/board.ts";
 import { nearestAlong } from "../../shared/connector.ts";
 import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Camera, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
-import { groupIn, groupPick, groupsOf, pickAtLevel, withMembers } from "../../shared/groups.ts";
+import { groupIn, groupPick, groupsOf, pickerAtLevel, withMembers } from "../../shared/groups.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
 import { isMenuPress, modKey as deepKey } from "../../shared/platform.ts";
 import { resizeSnapped, snapBox } from "../../shared/snapping.ts";
@@ -24,13 +24,13 @@ import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, isPutTool, linkFor, select, setTool, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
-import { beginGesture, change, endGesture, rememberCamera, revealSelection } from "../app/board.ts";
+import { beginGesture, change, endGesture, rememberCamera } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, dropAt, everyBox, hasPlace, itemAt, lockedIn, moveBy, resizeItems, resizeStart, takenIn, unlocked, unseenIn, withCarried, type Measure, type PutType } from "../app/items.ts";
 import { screenBody } from "../app/layout.ts";
 import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
-import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
+import { rememberPointer } from "../app/pointer.ts";
 import { partIsReadOnly, partUnder, pointAtPart, selectedPart, selectPart } from "../app/parts.ts";
 import { get, measure, NO_OVERLAY, set, usedInRun, zoomUnderWay, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
@@ -61,8 +61,8 @@ type Gesture =
   /** A drag of components that something holds: to another place in it, into something else, or out onto the board. Nothing changes until they are let go. */
   | { kind: "carry"; start: Point; ids: string[]; moved: boolean; pressed: string; narrowOnClick: boolean; boxes: Map<string, Rect> }
   | { kind: "resize"; start: Point; origin: Item[]; ids: string[]; handle: Handle; sizes: Measure; from: Rect; options: ResizeOptions; others: Rect[] }
-  /** `pressed` is the section or frame the drag started on the empty part of. Let go with no drag, that is what the press picked. `level` is the group the box was begun in, when the person was in one: it picks among what is in that. */
-  | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean; level: string | undefined }
+  /** `pressed` is the section or frame the drag started on the empty part of. Let go with no drag, that is what the press picked. `level` is the group the box was begun in, when the person was in one: it picks among what is in that. `lines` is where the connectors run, as far as the box has asked. */
+  | { kind: "marquee"; start: Point; base: string[]; pressed: string | undefined; moved: boolean; level: string | undefined; lines?: { items: readonly Item[]; measured: number; of: Map<string, readonly Point[]> } }
   /** `at` is where on the canvas it started, to tell a drag from a click. */
   | { kind: "draw"; start: Point; at: Point; what: PutType; moved: boolean }
   /** `offer` is true for one drawn off the side of what is selected: let go on empty board, what goes at its end is offered. */
@@ -219,7 +219,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     const ids = withCarried(state.items, unlocked(state.items, state.selection, measure), measure);
     // The whole group snaps as one box, so the things in it keep their places among themselves.
     const bounds = union(state.items.filter((item): item is BoxItem => isBox(item) && !isHeld(item) && ids.has(item.id)).map((item) => boundsOf(item, measure)));
-    const chosen = state.items.filter((item) => state.selection.includes(item.id));
+    const picked = new Set(state.selection);
+    const chosen = state.items.filter((item) => picked.has(item.id));
     const nests = chosen.length > 0 && chosen.every((item) => item.type === "component" && !isHeld(item));
     return { kind: "move", start, origin: state.items, ids, moved: false, pressed, narrowOnClick, bounds, others: snapTargets(state, ids), nests };
   };
@@ -451,6 +452,29 @@ export function attachGestures(canvas: HTMLElement): () => void {
     begin(event, { kind: "touch", start: screenPoint(event), cameraX: camera.x, cameraY: camera.y, moved: false, down: event, path, hold });
   };
 
+  /**
+   * A finger that went down on a connector lying over something selected is now a drag: it moves what is selected,
+   * as if the connector were not there. True when it does. Lifted without a drag it was a tap, which picks the connector.
+   */
+  const dragUnder = (touch: Extract<Gesture, { kind: "touch" }>): boolean => {
+    const { items } = get();
+    const isArrow = (id: string | undefined) => items.some((item) => item.id === id && item.type === "arrow");
+    if (!isArrow(hitIn(touch.path).id)) return false;
+    const under = root
+      .elementsFromPoint(touch.down.clientX, touch.down.clientY)
+      .map((element) => element.closest<HTMLElement>("[data-item]"))
+      .find((element) => element && !isArrow(element.dataset.item));
+    if (!under) return false;
+    // The press is run again on what is under it. Only a press on what is selected starts a drag of it by touch.
+    gesture = undefined;
+    press(touch.down, [under], true);
+    const begun = gesture as Gesture | undefined;
+    if (begun?.kind === "move" || begun?.kind === "carry") return true;
+    if (begun?.kind === "touch") clearTimeout(begun.hold);
+    gesture = touch;
+    return false;
+  };
+
   /** Give up what is being dragged: what was being moved, sized or drawn goes back to how it was, and letting go then changes nothing. */
   const giveUp = () => {
     if (!gesture || givenUp) return;
@@ -634,8 +658,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "touch":
         if (!gesture.moved) {
           if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
-          gesture.moved = true;
           clearTimeout(gesture.hold);
+          if (dragUnder(gesture)) return onPointerMove(event);
+          gesture.moved = true;
           // The view goes from where the finger is now, so it does not jump the little way that made this a drag.
           gesture.start = point;
         }
@@ -684,8 +709,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
         }
         // Over something that would take it in, that is what is shown, and not what it lines up with.
         const marks = gesture.nests ? dropMarks(world, ids, !snapping) : undefined;
-        set({ overlay: marks?.targets.length ? { ...NO_OVERLAY, ...marks } : { ...NO_OVERLAY, guides: lines.guides, gaps: lines.gaps } });
-        change((items) => moveBy(items, origin, ids, dx, dy));
+        const overlay = marks?.targets.length ? { ...NO_OVERLAY, ...marks } : { ...NO_OVERLAY, guides: lines.guides, gaps: lines.gaps };
+        change((items) => moveBy(items, origin, ids, dx, dy), { also: { overlay } });
         break;
       }
       case "carry": {
@@ -705,17 +730,20 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const { origin, ids, handle, start, sizes, from, options, others } = gesture;
         const free = { dx: world.x - start.x, dy: world.y - start.y, guides: NO_OVERLAY.guides };
         const drag = snapping ? resizeSnapped(from, handle, free.dx, free.dy, others, reach, options) : free;
-        set({ overlay: { ...NO_OVERLAY, guides: drag.guides } });
-        change((items) => resizeItems(items, origin, ids, handle, drag.dx, drag.dy, sizes));
+        change((items) => resizeItems(items, origin, ids, handle, drag.dx, drag.dy, sizes), { also: { overlay: { ...NO_OVERLAY, guides: drag.guides } } });
         break;
       }
       case "marquee": {
-        if (!gesture.moved) {
+        const began = !gesture.moved;
+        if (began) {
           if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
           gesture.moved = true;
         }
         const marquee = fromPoints(gesture.start, point);
         const area = fromPoints(toWorld(state.camera, gesture.start), world);
+        // Nothing moves while the box is drawn, so where each connector runs is worked out once for all its steps.
+        if (gesture.lines?.items !== state.items || gesture.lines.measured !== state.measured) gesture.lines = { items: state.items, measured: state.measured, of: new Map() };
+        const lines = gesture.lines.of;
         const find = boxFinder(state.items);
         const locked = lockedIn(state.items, measure);
         const unseen = unseenIn(state.items, measure);
@@ -723,8 +751,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
           // A group is picked by what is in it. What is locked or hidden is not picked on the board.
           if (item.type === "group" || locked.has(item.id) || unseen.has(item.id)) return false;
           if (!isBox(item)) {
-            const line = arrowRoute(item, find, measure);
-            return line !== undefined && line.flat.some((corner, index) => index > 0 && lineTouches(area, line.flat[index - 1] as Point, corner));
+            let flat = lines.get(item.id);
+            if (!flat) lines.set(item.id, (flat = arrowRoute(item, find, measure)?.flat ?? []));
+            const corners = flat;
+            return corners.some((corner, index) => index > 0 && lineTouches(area, corners[index - 1] as Point, corner));
           }
           // What something else holds is picked by a press, not swept up with what holds it.
           if (isHeld(item)) return false;
@@ -733,9 +763,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
           return item.type === "section" || item.type === "frame" ? contains(area, box) : intersects(area, box);
         });
         // What is in a group is picked as the group. Begun in a group, the box picks among what is in that one.
-        const { level } = gesture;
-        const picked = inside.flatMap((item) => pickAtLevel(state.items, item.id, level) ?? []);
-        set({ overlay: { ...NO_OVERLAY, marquee }, selection: [...new Set([...gesture.base, ...picked])] });
+        const pick = pickerAtLevel(state.items, gesture.level);
+        const selection = [...new Set([...gesture.base, ...inside.flatMap((item) => pick(item.id) ?? [])])];
+        // Most steps take in nothing new. Then only the box is drawn, and what goes by the selection is left alone.
+        const same = !began && selection.length === state.selection.length && selection.every((id, index) => id === state.selection[index]);
+        set({ overlay: { ...NO_OVERLAY, marquee }, ...(same ? {} : { selection }) });
         break;
       }
       case "draw":
@@ -759,8 +791,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const arrow = state.items.find((item) => item.id === id);
         if (arrow?.type !== "arrow") break;
         const { end: next, over } = aim(world, event, endItem(end === "from" ? arrow.to : arrow.from));
-        set({ overlay: { ...NO_OVERLAY, ...aimMarks(over, next) } });
-        change((items) => items.map((item) => (item.id === id && item.type === "arrow" ? { ...item, [end]: next } : item)));
+        change((items) => items.map((item) => (item.id === id && item.type === "arrow" ? { ...item, [end]: next } : item)), { also: { overlay: { ...NO_OVERLAY, ...aimMarks(over, next) } } });
         break;
       }
       case "bend": {
@@ -933,15 +964,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
         tapping = false;
       }
     }
-    // A plain click may have picked something the properties panel now covers.
     const clicked = gesture === undefined || ((gesture.kind === "move" || gesture.kind === "carry") && !gesture.moved);
-    // A section or a frame picked by its empty part is brought out only from under the press itself.
-    const within = gesture?.kind === "marquee" && gesture.pressed !== undefined && !gesture.moved ? screenPoint(event).x : undefined;
     finish(event, false);
     // A click changed what is selected with the pointer still where it was.
     if (clicked) remark(deepKey(event));
-    // Wait a frame, so the click itself still lands where it was aimed.
-    if ((clicked || within !== undefined) && event.button === 0) requestAnimationFrame(() => revealSelection(within));
   };
   const onPointerCancel = (event: PointerEvent) => {
     if (!lifted(event)) finish(event, true);
@@ -965,7 +991,6 @@ export function attachGestures(canvas: HTMLElement): () => void {
 
   /** A component being placed follows the pointer wherever it goes in the window, over the panels too. Over the board, what would take it in is marked. */
   const onWindowPointerMove = (event: PointerEvent) => {
-    rememberWindowPointer({ x: event.clientX, y: event.clientY });
     const state = get();
     if (!state.placing) return;
     movePlacing({ x: event.clientX, y: event.clientY });

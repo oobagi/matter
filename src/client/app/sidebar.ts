@@ -1,23 +1,19 @@
 /**
- * How the panels are left: which tab the left one is on, and which sections
- * are folded shut. Both are kept in the browser for the project, and not
- * for each board: the panels list the project's own things, the same on
- * every board, and a look around never writes a board file.
+ * How the left panel is left: which tab it is on, how wide it is, and which
+ * sections are folded shut. All of it is kept in the browser for the
+ * project, and not for each board: the panel lists the project's own things,
+ * the same on every board, and a look around never writes a board file. The
+ * panel with the selection's properties is opened and closed here too.
  */
-import { isNarrowWidth, panelsAfter } from "../../shared/narrow.ts";
+import { isNarrowWidth } from "../../shared/narrow.ts";
 import { get, set, type LeftTab, type State } from "./store.ts";
 
-export type PanelSide = "left" | "right";
-
 /**
- * How wide each side panel is to start with, and how narrow and how wide a drag of its edge may make it.
- * The left one is never narrower than it starts: its three tabs are as wide as each other, and the longest
- * word of theirs needs that much. The stylesheet has the same two usual widths.
+ * How wide the left panel is to start with, and how narrow and how wide a drag of its edge may make it. It
+ * is never narrower than it starts: its three tabs are as wide as each other, and the longest word of theirs
+ * needs that much. The stylesheet has the same usual width.
  */
-export const PANEL_WIDTHS: Readonly<Record<PanelSide, { usual: number; min: number; max: number }>> = {
-  left: { usual: 300, min: 300, max: 480 },
-  right: { usual: 264, min: 264, max: 420 },
-};
+export const PANEL_WIDTH = { usual: 300, min: 300, max: 480 } as const;
 
 /** What points here is a finger: a phone or a tablet. It is asked each time, since a mouse can be plugged in. */
 const finger = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : undefined;
@@ -35,37 +31,34 @@ export function isNarrow(state: Pick<State, "viewport"> = get()): boolean {
   return underFinger() && isNarrowWidth(state.viewport.w);
 }
 
-/** The least of the board that stays in sight between the two panels. */
-const BETWEEN = 320;
+/** The least of the board that stays in sight beside the panel. */
+const BESIDE = 320;
 
 /**
- * How wide a side panel is drawn. That is the width it was dragged to, unless the window cannot hold both
- * panels with some board between them: then each gives up its share of what it has past its usual width.
- * The width it was dragged to is kept, and comes back with the room.
+ * How wide the left panel is drawn. That is the width it was dragged to, unless the window cannot hold it
+ * with some board beside it: then it gives up what it has past its usual width. The width it was dragged to
+ * is kept, and comes back with the room.
  */
-export function shownWidth(state: Pick<State, "widths" | "viewport">, side: PanelSide): number {
-  const { widths, viewport } = state;
-  const over = widths.left + widths.right + 48 + BETWEEN - viewport.w;
-  if (viewport.w === 0 || over <= 0) return widths[side];
-  const spare = { left: widths.left - PANEL_WIDTHS.left.usual, right: widths.right - PANEL_WIDTHS.right.usual };
-  const all = spare.left + spare.right;
-  if (all <= 0) return widths[side];
-  return Math.round(widths[side] - (Math.min(over, all) * spare[side]) / all);
+export function shownWidth(state: Pick<State, "panelWidth" | "viewport"> = get()): number {
+  const { panelWidth, viewport } = state;
+  return viewport.w === 0 ? panelWidth : Math.max(PANEL_WIDTH.usual, Math.min(panelWidth, viewport.w - 24 - BESIDE));
 }
 
-/** How much of its side of the window a panel takes: its width, and 12 clear on both sides of it. */
-export function panelReach(side: PanelSide, state: Pick<State, "widths" | "viewport"> = get()): number {
-  return shownWidth(state, side) + 24;
+/** How much of its side of the window the left panel takes: its width, and 12 clear on both sides of it. */
+export function panelReach(state: Pick<State, "panelWidth" | "viewport"> = get()): number {
+  return shownWidth(state) + 24;
 }
 
-/** Make a side panel this wide, within what it allows. With no width, as wide as it starts. */
-export function setPanelWidth(side: PanelSide, width?: number): void {
-  const { usual, min, max } = PANEL_WIDTHS[side];
-  const next = Math.round(Math.max(min, Math.min(max, width ?? usual)));
-  const { widths } = get();
-  if (widths[side] === next) return;
-  set({ widths: { ...widths, [side]: next } });
-  keep("widths", JSON.stringify({ ...widths, [side]: next }));
+function within(width: number): number {
+  return Math.round(Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH.max, width)));
+}
+
+/** Make the left panel this wide, within what it allows. With no width, as wide as it starts. */
+export function setPanelWidth(width: number = PANEL_WIDTH.usual): void {
+  const next = within(width);
+  if (get().panelWidth === next) return;
+  set({ panelWidth: next });
+  keep("widths", JSON.stringify({ left: next }));
 }
 
 function key(what: string): string {
@@ -85,10 +78,9 @@ export function recallSidebar(): void {
   try {
     const tab = localStorage.getItem(key("tab"));
     const folded = JSON.parse(localStorage.getItem(key("folded")) ?? "[]") as unknown;
-    const widths = JSON.parse(localStorage.getItem(key("widths")) ?? "{}") as Partial<Record<PanelSide, unknown>> | null;
-    const wide = (side: PanelSide) => (typeof widths?.[side] === "number" ? Math.max(PANEL_WIDTHS[side].min, Math.min(PANEL_WIDTHS[side].max, widths[side])) : PANEL_WIDTHS[side].usual);
+    const widths = JSON.parse(localStorage.getItem(key("widths")) ?? "{}") as { left?: unknown } | null;
     set({
-      widths: { left: wide("left"), right: wide("right") },
+      panelWidth: typeof widths?.left === "number" ? within(widths.left) : PANEL_WIDTH.usual,
       // A component's details are open beside its tile, so an address that opens them opens that tab.
       // It opens on Layers, the board's own things, and after that as it was left.
       leftTab: get().details !== null ? "components" : tab === "components" || tab === "tokens" ? tab : "layers",
@@ -99,22 +91,37 @@ export function recallSidebar(): void {
   }
 }
 
-/** Open a side panel or put it away. It is kept for the browser, the same in every project. */
-export function setPanel(side: PanelSide, open: boolean): void {
-  const { panels } = get();
-  if (panels[side] === open) return;
-  const next = panelsAfter(panels, side, open, isNarrow());
-  set({ panels: next });
+/** Open the left panel or put it away. It is kept for the browser, the same in every project. On a phone there is room for one panel, so the properties give way to it. */
+export function setPanel(open: boolean): void {
+  if (get().panelOpen === open) return;
+  set({ panelOpen: open, ...(open && isNarrow() ? { properties: false } : {}) });
   try {
-    localStorage.setItem("matter:panels", JSON.stringify(next));
+    localStorage.setItem("matter:panels", JSON.stringify({ left: open }));
   } catch {
     // Not worth a message.
   }
 }
 
+/** True when what is selected has properties to open: one thing, or one group. A connector has none, since all there is to set about it is in the bar over it. */
+export function hasProperties(state: Pick<State, "items" | "selection"> = get()): boolean {
+  const only = state.selection.length === 1 ? state.items.find((item) => item.id === state.selection[0]) : undefined;
+  return only !== undefined && only.type !== "arrow";
+}
+
+/** True while the panel with the properties is in sight. */
+export function propertiesShown(state: Pick<State, "properties" | "items" | "selection"> = get()): boolean {
+  return state.properties && hasProperties(state);
+}
+
+/** Open the properties of what is selected, or close them. On a phone the left panel gives way to them. */
+export function setProperties(open: boolean): void {
+  if (get().properties === open) return;
+  set({ properties: open, ...(open && isNarrow() ? { panelOpen: false } : {}) });
+}
+
 /** Bring the list of boards into sight: the left panel open, on Layers, with Boards unfolded. */
 export function showBoards(): void {
-  setPanel("left", true);
+  setPanel(true);
   setLeftTab("layers");
   toggleFold("boards", false);
 }

@@ -146,7 +146,7 @@
     opacity: 0;
   }
   /* In Preview the panels are away the same way: only the bars along the bottom are left. */
-  .m-chrome[data-preview] > .m-panel {
+  .m-chrome[data-preview] > :is(.m-panel, .m-topline) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -198,6 +198,10 @@
   }
   .m-button[data-variant="primary"]:active {
     background: #4a4a44;
+  }
+  /* One that has its menu open is filled, as an icon button is. */
+  .m-button[aria-expanded="true"] {
+    background: var(--m-active);
   }
   .m-button:disabled {
     opacity: 0.4;
@@ -583,7 +587,7 @@
     border-radius: 8px;
   }
 
-  /* SegmentedControl, compact: as wide as its choices, for the style bar and what opens from it. */
+  /* SegmentedControl, compact: as wide as its choices, for the selection's bar and what opens from it. */
   .m-segmented[data-size="compact"] {
     width: auto;
     flex: none;
@@ -926,9 +930,6 @@
   .m-panel[data-side="left"] > .m-panel-edge {
     right: 0;
   }
-  .m-panel[data-side="right"] > .m-panel-edge {
-    left: 0;
-  }
   .m-panel-edge::after {
     content: "";
     position: absolute;
@@ -943,9 +944,6 @@
   .m-panel[data-side="left"] > .m-panel-edge::after {
     right: 0;
   }
-  .m-panel[data-side="right"] > .m-panel-edge::after {
-    left: 0;
-  }
   /* The short wait keeps it from flashing as the pointer crosses on its way to the board. */
   .m-panel-edge:hover::after {
     opacity: 1;
@@ -956,11 +954,8 @@
     opacity: 1;
     transition-delay: 0ms;
   }
-  /* The selection's panel, and a component's details, open the same way: they fade in over a short slide from the side they are on, and go back the way they came. */
-  .m-panel[data-side="right"] {
-    --m-from: 8px;
-  }
-  :is(.m-panel, .m-details)[data-leaving="true"] {
+  /* A component's details fade in over a short slide from the panel they are beside, and go back the way they came. */
+  .m-details[data-leaving="true"] {
     animation: m-leave 120ms var(--m-ease-leave) forwards;
   }
   @keyframes m-enter {
@@ -975,7 +970,7 @@
       translate: var(--m-from, -8px) 0;
     }
   }
-  /* Wider than the one on the right: its three tabs are as wide as each other, and the longest word of theirs needs this much to sit clear of the pill beside it. */
+  /* Wider than the selection's: its three tabs are as wide as each other, and the longest word of theirs needs this much to sit clear of the pill beside it. */
   .m-panel[data-side="left"] {
     left: 12px;
     bottom: 12px;
@@ -985,10 +980,18 @@
   .m-chrome:is([data-dock="lifted"], [data-dock="stacked"]) > .m-panel[data-side="left"] {
     bottom: var(--m-dock-room);
   }
-  /* It ends above the bars along the bottom: the view bar is under it. */
-  .m-panel[data-side="right"] {
-    right: 12px;
-    max-height: calc(100% - 12px - var(--m-dock-room));
+  /* The selection's panel is beside what is selected (app/selection-place.ts), and has no header: the bar it opens from is next to it. It appears where it is, so it only fades in. */
+  .m-panel[data-side="selection"] {
+    --m-from: 0px;
+    top: auto;
+    max-height: none;
+  }
+  .m-panel[data-side="selection"] .m-scroll-content {
+    padding-top: var(--m-inset);
+  }
+  /* With nothing to set there is no panel. */
+  .m-panel[data-side="selection"]:not(:has(.m-panel-section, .m-empty)) {
+    display: none;
   }
   /* Rolled up into its header (ui/roll.ts). Nothing else about it changes. */
   .m-panel[data-open="false"] {
@@ -1012,10 +1015,10 @@
     white-space: nowrap;
   }
   /* A title that is another one while the panel is rolled up. The two share one place, and one fades into the other. */
-  .m-panel-title[data-swaps="true"] {
+  .m-panel-title:has(> span) {
     display: grid;
   }
-  .m-panel-title[data-swaps="true"] > span {
+  .m-panel-title > span {
     grid-area: 1 / 1;
     min-width: 0;
     overflow: hidden;
@@ -1190,16 +1193,16 @@
       opacity: 0;
     }
   }
-  /* What is under the shade is part of the board for now: a press on the selection's panel is a press on the board. With the details out of the way of a component on its way to the board, the shade is gone and the panel is a panel again. */
+  /* What is under the shade is part of the board for now: a press on the selection's bar or its panel is a press on the board. With the details out of the way of a component on its way to the board, the shade is gone and the two are themselves again. */
   .m-chrome > .m-details-scrim,
-  .m-chrome:has(> .m-details[data-leaving="false"]) > .m-panel[data-side="right"] {
+  .m-chrome:has(> .m-details[data-leaving="false"]) > :is(.m-stylebar, .m-panel[data-side="selection"]) {
     pointer-events: none;
   }
-  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-dock),
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-topline, .m-dock),
   .m-chrome > .m-toast {
     z-index: 2;
   }
-  /* As tall as what it holds, and like the panels on the right it ends above the toolbar. The widest component a definition usually asks for, 720, fits with its 16 of room on both sides. */
+  /* As tall as what it holds, and it ends above the bars along the bottom. The widest component a definition usually asks for, 720, fits with its 16 of room on both sides. */
   .m-details {
     position: absolute;
     top: 12px;
@@ -1207,7 +1210,7 @@
     z-index: 2;
     display: flex;
     flex-direction: column;
-    width: min(776px, calc(100% - var(--m-details-left, 324px) - var(--m-details-right, 12px)));
+    width: min(776px, calc(100% - var(--m-details-left, 324px) - 12px));
     max-height: calc(100% - 12px - var(--m-dock-room));
     border-radius: var(--m-radius-panel);
     overflow: hidden;
@@ -1239,7 +1242,7 @@
     user-select: text;
     -webkit-user-select: text;
   }
-  /* The live component's controls, laid out as in the right panel, in as many columns as fit. Names from code run longer than that panel's own. */
+  /* The live component's controls, laid out as in the selection's panel, in as many columns as fit. Names from code run longer than that panel's own. */
   .m-details-controls {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -1527,6 +1530,11 @@
     position: relative;
     display: block;
   }
+  /* A row of Layers that is scrolled out of sight is not laid out or painted, so a list of a thousand costs what the part in sight does. It is on the row and not around it, since the marks between two rows lie outside them and would be cut off. */
+  .m-list-row > .m-row[data-tree="true"] {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 28px;
+  }
   .m-list-row[data-moving="true"] {
     opacity: 0.5;
   }
@@ -1797,7 +1805,7 @@
     border-radius: var(--m-radius-panel);
     animation: m-pop 120ms var(--m-ease);
   }
-  /* Popover, compact: one row of choices, as tall as the style bar. */
+  /* Popover, compact: one row of choices, as tall as the selection's bar. */
   .m-popover[data-size="compact"] {
     display: flex;
     align-items: center;
@@ -1805,12 +1813,11 @@
     padding: 6px;
   }
   /* Around the toolbar's large choices, the corner is the toolbar's own. */
-  .m-popover[data-size="compact"]:has(> .m-segmented[data-size="large"]) {
+  .m-popover[data-size="compact"]:has(> .m-segmented[data-size="large"], .m-icon-button[data-size="large"]) {
     border-radius: 16px;
   }
 
-
-  /* The style bar: what can be changed about the look of the selection, over it and in screen space. */
+  /* The selection's bar: how it looks, what is quick to do with it, and the button that opens its panel. It is in screen space. */
   .m-stylebar {
     position: absolute;
     display: flex;
@@ -1888,7 +1895,6 @@
     left: 12px;
     right: 12px;
     bottom: 16px;
-    container: m-dock / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
     align-items: end;
@@ -1909,7 +1915,7 @@
     grid-column: 3;
     justify-self: end;
   }
-  /* The one bar of Preview: the name of the screen that is shown, and the way back. */
+  /* A name on a bar: of the screen that is shown in Preview, beside the way back, and on a phone of the board. */
   .m-toolbar-name {
     display: block;
     max-width: 240px;
@@ -1918,16 +1924,6 @@
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  /* In a window narrower than the tools, Screen and Preview go without their words and are as large as the tools beside them. */
-  @container m-dock (width < 640px) {
-    .m-toolbar-word {
-      display: none;
-    }
-    .m-toolbar > .m-button[data-size="large"]:has(> .m-toolbar-word) {
-      width: 36px;
-      padding: 0;
-    }
   }
   /* Too narrow for the two side by side, the view bar goes over the tools. Narrower than the tools themselves, they scroll, since nothing else would keep them on screen. */
   .m-chrome[data-dock="stacked"] > .m-dock {
@@ -1956,7 +1952,7 @@
     :is(.m-panel, .m-panel-footer, .m-details, .m-details-scrim) {
       animation: none;
     }
-    :is(.m-panel, .m-details, .m-details-scrim)[data-leaving="true"] {
+    :is(.m-details, .m-details-scrim)[data-leaving="true"] {
       opacity: 0;
       animation: none;
     }
@@ -2001,80 +1997,78 @@
   }
 
   /*
-   * A narrow window under a finger: a phone held upright. A panel lies over the board there, so one is open
-   * at a time (`setPanel`). The left one is as wide as the window, and rolled up it is the line across the top
-   * with the board's name. The right one is under that line, so it never covers the name, and rolled up it is only as
-   * wide as its name and its buttons. The tools are in two rows of six, with the view bar over them.
-   * `app/sidebar.ts` has the same width, and the same room for the bars. With a mouse a narrow window is laid
-   * out as a wide one is: there a component is dragged out of the panel and onto the board.
+   * A narrow window under a finger: a phone held upright. The canvas comes first: one row of tools, two short
+   * bars at the top, and each panel opens beside the bar that shows it, one at a time (`setPanel`).
+   * `shared/narrow.ts` has the same numbers. With a mouse a narrow window is laid out as a wide one is: there a
+   * component is dragged out of the panel and onto the board.
    */
   @media (width < 600px) and (pointer: coarse) {
-    .m-chrome,
-    .m-chrome[data-dock="stacked"] {
-      --m-dock-room: 176px;
+    .m-chrome[data-dock] {
+      --m-dock-room: 76px;
     }
-    .m-chrome[data-dock] > .m-panel[data-side="left"] {
+    /* The line across the top takes no press itself: the board shows between the name and the view bar. */
+    .m-chrome > .m-topline {
+      position: absolute;
+      top: 12px;
+      left: 12px;
       right: 12px;
-      bottom: var(--m-dock-room);
-      width: auto;
-    }
-    .m-panel[data-side="right"] {
-      top: 64px;
-      width: min(264px, calc(100% - 24px));
-      max-height: calc(100% - 64px - var(--m-dock-room));
-    }
-    .m-panel[data-side="right"][data-open="false"] {
-      width: fit-content;
-      max-width: calc(100% - 24px);
-    }
-    /* What it holds is as wide as it was and stays where it was, against the side the panel is on, so it is covered and not squeezed as the panel rolls up. The margin takes its width back, or the rolled up panel would be as wide as that. */
-    .m-panel[data-side="right"] > .m-panel-body {
-      --m-held: min(264px, calc(100vw - 24px));
-      align-self: flex-end;
-      width: var(--m-held);
-      margin-left: calc(-1 * var(--m-held));
-    }
-    /* While the left one is open it is over everything under the line, the right one too. */
-    .m-chrome:has(> .m-panel[data-side="left"][data-open="true"]) > .m-panel[data-side="right"] {
-      visibility: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       pointer-events: none;
     }
-    /* A component's details are as wide as the window too, under the line with the board's name. */
+    .m-topline > * {
+      flex: none;
+    }
+    /* The board's name. It is as wide as the name and its button, and gives way before the view bar would. */
+    .m-topline > .m-name {
+      position: relative;
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+    .m-name > .m-toolbar-name {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: none;
+      padding: 0 0 0 12px;
+      font-weight: 600;
+    }
+    /* A press anywhere on the name is a press on its button, which is measured from the pill and not from itself. */
+    .m-toolbar.m-name .m-icon-button {
+      position: static;
+    }
+    .m-toolbar.m-name .m-icon-button::before {
+      inset: 0;
+    }
+    /* So the dot for tokens not yet saved is over the button from there too. */
+    .m-name .m-icon-button[data-unsaved="true"]::after {
+      top: 9px;
+      right: 9px;
+    }
+    /* The panel drops from the board's name, which shows it and hides it, so it has no header of its own. The tools stay in reach under it. */
+    .m-chrome > .m-panel[data-side="left"] {
+      --m-from: 0px;
+      top: 68px;
+      right: 12px;
+      bottom: auto;
+      width: auto;
+      height: 50%;
+    }
+    .m-chrome > .m-panel[data-side="left"] > .m-panel-body > .m-panel-bar:first-child {
+      padding-top: var(--m-inset);
+    }
+    /* The selection's panel is as wide as the window. */
+    .m-chrome > .m-panel[data-side="selection"] {
+      right: 12px;
+      width: auto;
+    }
+    /* A component's details are too, under the line with the board's name. */
     .m-chrome > .m-details {
-      top: 64px;
+      top: 68px;
       left: 12px;
       width: calc(100% - 24px);
-      max-height: calc(100% - 64px - var(--m-dock-room));
-    }
-    /* They lie where the panel they were opened from is, so while they are open that panel is only its line. */
-    .m-chrome:has(> .m-details) > .m-panel[data-side="left"] {
-      bottom: auto;
-    }
-    .m-chrome:has(> .m-details) > .m-panel[data-side="left"] > .m-panel-body {
-      display: none;
-    }
-    /* Six to a row. Screen leads the second row, so Shape and Connector, whose kinds open over them, are in the first. */
-    .m-chrome[data-dock] .m-tools {
-      flex-wrap: wrap;
-      width: calc(6 * 36px + 5 * var(--m-tool-gap, 2px) + 12px);
-      height: auto;
-      padding: 6px;
-      row-gap: var(--m-tool-gap, 2px);
-      overflow: visible;
-    }
-    .m-tools > .m-separator {
-      display: none;
-    }
-    /* Each button is inside the element that shows its tooltip, which takes no room of its own. */
-    .m-tools .m-button[data-size="large"] {
-      width: 36px;
-      padding: 0;
-    }
-    .m-tools [data-row="second"] {
-      order: 1;
-    }
-    .m-tools [data-row="second-after"] {
-      order: 2;
+      max-height: calc(100% - 68px - var(--m-dock-room));
     }
   }
 
@@ -2131,6 +2125,133 @@
     .m-segmented[data-size="large"] .m-segment {
       width: 44px;
       height: 44px;
+    }
+
+    /* The selection's bar is a toolbar: the same height, the same buttons, as far apart. */
+    .m-stylebar {
+      gap: 8px;
+      height: 48px;
+      border-radius: 16px;
+    }
+    .m-stylebar .m-icon-button {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      color: var(--m-text);
+    }
+    .m-stylebar .m-icon-button > svg {
+      width: 18px;
+      height: 18px;
+    }
+    .m-popover[data-size="compact"] {
+      gap: 8px;
+    }
+    .m-popover[data-size="compact"] .m-icon-button {
+      position: relative;
+      width: 36px;
+      height: 36px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .m-stylebar .m-separator[data-direction="vertical"] {
+      margin: 0;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatches {
+      gap: 16px;
+      height: 36px;
+      padding: 0 8px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatch {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 14px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatch::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+
+    /* Fields, and the rows they are on. */
+    :is(.m-field, .m-select) {
+      height: 44px;
+      padding: 0 12px;
+    }
+    .m-property {
+      min-height: 44px;
+    }
+    .m-switch::before {
+      content: "";
+      position: absolute;
+      inset: -13px -7px;
+    }
+    .m-segmented:not([data-size="large"]) .m-segment {
+      position: relative;
+      height: 40px;
+    }
+    .m-segmented[data-size="compact"] .m-segment {
+      width: 44px;
+    }
+    .m-segmented:not([data-size="large"]) .m-segment::before {
+      content: "";
+      position: absolute;
+      inset: -2px 0;
+    }
+
+    /* A panel: the name over each part, and the button at its end. */
+    :is(.m-panel-section-header, .m-heading) {
+      height: 44px;
+    }
+    .m-panel-section-header .m-icon-button {
+      position: relative;
+    }
+    .m-panel-section-header .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px 0 -8px -16px;
+    }
+
+    .m-panel-footer .m-button {
+      position: relative;
+    }
+    .m-panel-footer .m-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px 0;
+    }
+
+    /* A row takes a press over its whole height. Lock and hide are 44 apart, and so is the mark that folds a row. */
+    .m-row-label {
+      height: 44px;
+    }
+    .m-list-row > .m-row[data-tree="true"] {
+      contain-intrinsic-size: auto 44px;
+    }
+    .m-row-fold {
+      position: relative;
+      height: 44px;
+    }
+    .m-row-fold.m-fold::before {
+      content: "";
+      position: absolute;
+      inset: 0 -13px;
+    }
+    .m-row > .m-row-end {
+      gap: 16px;
+      padding: 0 8px;
+    }
+    .m-row-end .m-icon-button {
+      position: relative;
+    }
+    .m-row-end .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
     }
   }
 }
@@ -2221,12 +2342,12 @@
   .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
     outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
   }
-  /* Over something in a group, a press picks the group. The group has the line, and the thing under the pointer has none. */
-  .m-canvas[data-tool="select"][data-over-group="true"] :is(.m-note, .m-text, .m-image, .m-shape):hover,
-  .m-canvas[data-tool="select"][data-over-group="true"] .m-component:hover > .m-live {
+  /* Over something in a group, a press picks the group. The group has the line, and the thing under the pointer has none. Only that thing is told, since a word on the canvas has the browser style the whole board again. */
+  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape)[data-over-group]:hover,
+  .m-canvas[data-tool="select"] .m-component[data-over-group]:hover > .m-live {
     outline: none;
   }
-  .m-canvas[data-tool="select"][data-over-group="true"] .m-arrow:not([data-selected="true"]):hover > .m-arrow-band {
+  .m-canvas[data-tool="select"] .m-arrows[data-over-group] .m-arrow:not([data-selected="true"]):hover > .m-arrow-band {
     stroke: none;
   }
 
@@ -2593,14 +2714,10 @@
     position: absolute;
     right: -4px;
     bottom: 100%;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 4px 4px;
+    display: block;
+    padding: 4px 4px 6px;
     border-radius: 4px;
     color: var(--m-text-2);
-    font-size: 12px;
-    line-height: 16px;
     transform-origin: right bottom;
     scale: calc(1 / var(--m-zoom, 1));
     pointer-events: auto;
@@ -2609,17 +2726,14 @@
     background: var(--m-hover);
     color: var(--m-text);
   }
-  .m-item[data-selected="true"] > .m-screen-play {
+  .m-frame[data-selected="true"] .m-screen-play {
     color: var(--m-accent);
   }
-  .m-item[data-selected="true"] > .m-screen-play:hover {
+  .m-frame[data-selected="true"] .m-screen-play:hover {
     background: var(--m-accent-soft);
   }
-  /* The name gives way to it: with its word it is 76 wide, and with its icon alone 20. */
-  .m-frame:has(> .m-screen-play) > .m-title {
-    max-width: calc(100% * var(--m-zoom, 1) - 88px);
-  }
-  .m-frame:has(> .m-screen-play[data-short="true"]) > .m-title {
+  /* The name gives way to it: it is 20 wide. */
+  .m-frame:has(.m-screen-play) > .m-title {
     max-width: calc(100% * var(--m-zoom, 1) - 28px);
   }
   .m-edge {
@@ -2906,10 +3020,10 @@
     translate: 0 0;
   }
   /* While a part is pointed at or selected, the component around it does not also show its own blue line and name under the pointer. */
-  .m-canvas[data-looking="true"] .m-component:hover > .m-live {
+  .m-canvas .m-component[data-looking]:hover > .m-live {
     outline: none;
   }
-  .m-canvas[data-looking="true"] .m-component:not([data-selected="true"]) > .m-component-label {
+  .m-canvas .m-component[data-looking]:not([data-selected="true"]) > .m-component-label {
     opacity: 0;
     pointer-events: none;
   }
@@ -3270,9 +3384,8 @@
     cursor: default;
   }
   /* What was selected gives way to what is being placed, which is what will be selected next. */
-  .m-canvas:has(> .m-capture[data-cursor="place"]) .m-component-label,
   /* And a dragged component's name gives way while something would take it, so the marks there are in the clear. */
-  .m-canvas:has(> .m-overlay[data-taking="true"]) .m-component-label {
+  .m-component[data-selected="true"][data-hushed] > .m-component-label {
     opacity: 0;
   }
   /*
@@ -3340,5 +3453,33 @@
   .m-canvas[data-taken="true"] .m-outline[data-lifts="true"] {
     translate: 12px 12px;
     opacity: 0.6;
+  }
+
+  /* Under a finger: a corner is drawn a little larger and takes a press from 44 around it. So do the dot a connector is drawn from and the way to try a screen. */
+  @media (pointer: coarse) {
+    .m-handle[data-shape="dot"] {
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border-radius: 3.5px;
+    }
+    .m-handle[data-shape="dot"]::before {
+      content: "";
+      position: absolute;
+      inset: -16px;
+    }
+    .m-side-dot {
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+    }
+    .m-side-dot::before {
+      inset: 10px;
+    }
+    .m-screen-play::before {
+      content: "";
+      position: absolute;
+      inset: -18px -12px -4px;
+    }
   }
 }

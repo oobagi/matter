@@ -15,7 +15,7 @@ import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, stepLayers, type LayerDrop } from "./layers.ts";
 import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
-import { setPanel } from "./sidebar.ts";
+import { hasProperties, setPanel, setProperties } from "./sidebar.ts";
 import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
 
 /** What marks clipboard text as items from a Matter board. */
@@ -781,8 +781,13 @@ export function dropLayersAt(targets: readonly string[], drop: LayerDrop): void 
   set({ selection: [...targets], editing: null });
 }
 
-export function togglePanel(side: "left" | "right"): void {
-  setPanel(side, !get().panels[side]);
+export function togglePanel(): void {
+  setPanel(!get().panelOpen);
+}
+
+/** Open the properties of the one thing selected, or close them. With nothing selected, or several things, nothing happens. */
+export function toggleProperties(): void {
+  if (hasProperties()) setProperties(!get().properties);
 }
 
 /** Put away everything of Matter's over the canvas, or bring it back as it was. Nothing is kept: a reload shows it all again. */
@@ -795,7 +800,8 @@ export function toggleBare(): void {
 /** How many things are selected as lining up and spacing count them: a group is one, and what something holds is none. */
 export function selectedUnits(): number {
   const { items, selection } = get();
-  return items.filter((item) => isUnit(item) && selection.includes(item.id)).length;
+  const picked = new Set(selection);
+  return items.filter((item) => isUnit(item) && picked.has(item.id)).length;
 }
 
 export { boundsOf };

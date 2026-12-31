@@ -75,9 +75,9 @@ export function withMembers(items: readonly Item[], ids: Iterable<string>): Set<
 
 /** The group every one of `ids` is straight in, when they share one: the group the person is in. */
 export function groupAround(items: readonly Item[], ids: readonly string[]): string | undefined {
-  const chosen = items.filter((item) => ids.includes(item.id));
-  const first = chosen[0]?.group;
-  return first !== undefined && chosen.length === ids.length && chosen.every((item) => item.group === first) ? first : undefined;
+  const byId = itemsById(items);
+  const first = byId.get(ids[0] ?? "")?.group;
+  return first !== undefined && ids.every((id) => byId.get(id)?.group === first) ? first : undefined;
 }
 
 /** The group the person is in: the one everything selected is straight in, something a page or a component holds counted by the thing on the board around it. */
@@ -127,10 +127,29 @@ export function groupPick(items: readonly Item[], selection: readonly string[], 
  * the thing is or is in, and nothing for a thing outside it.
  */
 export function pickAtLevel(items: readonly Item[], id: string, level: string | undefined): string | undefined {
-  const path = groupPath(items, id);
-  if (level === undefined) return path[0];
-  const at = path.indexOf(level);
-  return at === -1 ? undefined : path[at + 1];
+  return pickerAtLevel(items, level)(id);
+}
+
+/** The same for one thing after another, as a box that touches many has it. What a group is picked as is worked out once, for all that is in it. */
+export function pickerAtLevel(items: readonly Item[], level: string | undefined): (id: string) => string | undefined {
+  const byId = itemsById(items);
+  /** For what is straight in a group: the group it is picked as, `own` when it is picked itself, or nothing. */
+  const known = new Map<string, { as?: string; own: boolean }>();
+  return (id) => {
+    const group = byId.get(id)?.group;
+    // On the board itself, in no group: picked as it is, unless the box was begun in one.
+    if (group === undefined) return level === undefined ? id : undefined;
+    let found = known.get(group);
+    if (!found) {
+      // From the outermost group in: the first of them, or the one just inside the level.
+      const above = groupsOf(items, id).toReversed();
+      const at = level === undefined ? 0 : above.indexOf(level) + 1;
+      const as = above[at];
+      found = level !== undefined && at === 0 ? { own: false } : as === undefined ? { own: true } : { as, own: false };
+      known.set(group, found);
+    }
+    return found.own ? id : found.as;
+  };
 }
 
 /**

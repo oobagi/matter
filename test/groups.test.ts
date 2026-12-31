@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { alignItems, boundsOfAll, cloneWithIds, groupInPlace, holdersOf, moveBy, paintOrder, resizeItems, resizeStart, withCarried } from "../src/client/app/items.ts";
 import { canDropLayers, dropLayers, layerName, layerTree, type Layer } from "../src/client/app/layers.ts";
 import { parseBoard, serializeBoard, tidyGroups, type Item } from "../src/shared/board.ts";
-import { groupable, groupAround, groupIn, groupItems, groupPath, groupPick, groupsOf, insideGroup, membersOf, pickAtLevel, ungroupItems, withMembers } from "../src/shared/groups.ts";
+import { groupable, groupAround, groupIn, groupItems, groupPath, groupPick, groupsOf, insideGroup, membersOf, pickAtLevel, pickerAtLevel, ungroupItems, withMembers } from "../src/shared/groups.ts";
 
 const none = () => undefined;
 const note = (id: string, x: number, y: number, group?: string): Item => ({ id, type: "note", x, y, w: 100, h: 100, color: "yellow", text: id, ...(group ? { group } : {}) });
@@ -78,6 +78,13 @@ describe("a press on something in a group", () => {
     expect(pickAtLevel(nested, "a", "h")).toBe("a");
     expect(pickAtLevel(nested, "c", "h")).toBeUndefined();
     expect(pickAtLevel(nested, "out", "g")).toBeUndefined();
+  });
+
+  it("picks the same for one thing after another as for each alone", () => {
+    for (const level of [undefined, "g", "h"]) {
+      const pick = pickerAtLevel(nested, level);
+      for (const id of [...ids(nested), ...ids(nested)]) expect(pick(id)).toBe(pickAtLevel(nested, id, level));
+    }
   });
 });
 

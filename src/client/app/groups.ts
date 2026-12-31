@@ -1,4 +1,4 @@
-/** Group and Ungroup, for the keyboard, the menus and the right panel. */
+/** Group and Ungroup, for the keyboard, the menus and the bar over the selection. */
 import { newId } from "../../shared/board.ts";
 import { groupable, membersOf, ungroupItems } from "../../shared/groups.ts";
 import { isHeld } from "../../shared/tree.ts";
@@ -9,11 +9,6 @@ import { get, measure, set, toast, type State } from "./store.ts";
 /** True when what is selected can be grouped: two or more loose things at one level. */
 export function canGroup(state: Pick<State, "items" | "selection"> = get()): boolean {
   return groupable(state.items, state.selection) !== undefined;
-}
-
-/** True when a group is selected. */
-export function canUngroup(state: Pick<State, "items" | "selection"> = get()): boolean {
-  return state.items.some((item) => item.type === "group" && state.selection.includes(item.id));
 }
 
 /** Put what is selected in a new group, which is selected in its place. */

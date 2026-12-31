@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { Columns2, Diamond, Rows2, TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
-import { isBox } from "../../shared/board.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { madeOf } from "../../shared/parts.ts";
@@ -20,7 +19,7 @@ import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { EmptyState, IconButton, ListRow, Property, Scroll, usePresence } from "../ui/index.ts";
 import { attachPickUp } from "./pick-up.ts";
-import { ControlField } from "./RightPanel.tsx";
+import { ControlField } from "./Properties.tsx";
 
 interface ExampleProps {
   host: HTMLElement;
@@ -430,9 +429,6 @@ function Page({ definition, host, page, onReady }: PageProps) {
   );
 }
 
-/** The details give up room to the panel on the right until they are this narrow. In a smaller window the two overlap. */
-const NARROWEST = 344;
-
 /**
  * A component's details, open beside the panel its tile is in, over the
  * board: the live component with its controls, what it is for, every state,
@@ -446,7 +442,6 @@ const NARROWEST = 344;
 function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: boolean }) {
   const sheet = useRef<HTMLElement>(null);
   const runtime = useStore((state) => state.runtime);
-  const selected = useStore((state) => state.items.some((item) => isBox(item) && state.selection.includes(item.id)));
   const theme = useStore(currentBoardTheme);
   const away = useStore((state) => state.placing !== null);
   // An example sits on the page's background in the board's theme, as a tile does.
@@ -455,10 +450,8 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
   const page = useMemo<PageStyle>(() => (runtime.status === "loading" ? {} : pageStyle()), [runtime]);
   const definition = runtime.definitions.find((candidate) => candidate.id === id);
   const waiting = runtime.status === "loading";
-  // The selection's panel keeps its place, and the details stop short of it. A panel that is rolled up still has its header there, so the details stay put as one is.
-  const leftReach = useStore((state) => panelReach("left", state));
-  const rightReach = useStore((state) => panelReach("right", state));
-  const right = selected ? `max(12px, min(${rightReach}px, 100% - ${leftReach + NARROWEST}px))` : "12px";
+  // The left panel rolled up still has its header there, so the details stay put as it is.
+  const left = useStore(panelReach);
 
   /** The component whose details have drawn, and whether any have since these opened. */
   const [readyId, setReadyId] = useState<string>();
@@ -494,7 +487,7 @@ function Sheet({ host, id, leaving }: { host: HTMLElement; id: string; leaving: 
         data-shown={shown}
         data-leaving={leaving || away}
         inert={leaving || away}
-        style={{ "--m-details-left": `${leftReach}px`, "--m-details-right": right, ...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
+        style={{ "--m-details-left": `${left}px`,...(pageColor ? { "--m-page": pageColor } : {}) } as CSSProperties}
       >
         {definition ? (
           <Page key={definition.id} definition={definition} host={host} page={page} onReady={onReady} />

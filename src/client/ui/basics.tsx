@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type Ref } from "react";
 import { shortcutLabel } from "../../shared/platform.ts";
 import type { Side } from "./floating.ts";
 import { Floating } from "./layer.tsx";
@@ -31,6 +31,21 @@ const SHOW_DELAY_MS = 450;
 const WARM_MS = 400;
 let lastHiddenAt = 0;
 
+/** What closes each tooltip that is open or about to be. The rest wait for nothing, so a list with hundreds of buttons listens once and not hundreds of times. */
+const upNow = new Set<() => void>();
+let listening = false;
+
+/** Have `giveWay` called when the key caps come up. The caps say the key, on the control itself, so a tooltip gives way to them. */
+function watchKeys(giveWay: () => void): void {
+  upNow.add(giveWay);
+  if (listening) return;
+  listening = true;
+  window.addEventListener(KEYS_SHOWN, () => {
+    for (const close of upNow) close();
+    upNow.clear();
+  });
+}
+
 interface TooltipProps {
   label: string;
   shortcut?: string;
@@ -46,29 +61,33 @@ export function Tooltip({ label, shortcut, side = "top", children }: TooltipProp
   const anchor = useRef<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const giveWay = useCallback(() => {
+    clearTimeout(timer.current);
+    setOpen(false);
+  }, []);
+
   const show = (delay: number) => {
     clearTimeout(timer.current);
+    watchKeys(giveWay);
     anchor.current = wrapper.current?.firstElementChild ?? null;
     if (delay <= 0) setOpen(true);
     else timer.current = setTimeout(() => setOpen(true), delay);
   };
   const hide = () => {
     clearTimeout(timer.current);
+    upNow.delete(giveWay);
     setOpen((wasOpen) => {
       if (wasOpen) lastHiddenAt = Date.now();
       return false;
     });
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  // The caps say the key, on the control itself. A tooltip that is open, or about to open, gives way to them.
-  useEffect(() => {
-    const giveWay = () => {
+  useEffect(
+    () => () => {
       clearTimeout(timer.current);
-      setOpen(false);
-    };
-    window.addEventListener(KEYS_SHOWN, giveWay);
-    return () => window.removeEventListener(KEYS_SHOWN, giveWay);
-  }, []);
+      upNow.delete(giveWay);
+    },
+    [giveWay],
+  );
 
   return (
     <span

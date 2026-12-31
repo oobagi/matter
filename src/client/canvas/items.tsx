@@ -4,7 +4,7 @@ import { DEFAULTS, type BoxItem, type ComponentItem, type FrameItem, type ImageI
 import type { InstanceStatus, MatterRuntime, TreeCallbacks } from "../../shared/bridge.ts";
 import { fitDashes } from "../../shared/arrow-look.ts";
 import type { Theme } from "../../shared/config.ts";
-import { startSize } from "../../shared/definitions.ts";
+import { definitionsById, startSize } from "../../shared/definitions.ts";
 import { intersects, type Rect, type Size } from "../../shared/geometry.ts";
 import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts";
 import type { TreeNode } from "../../shared/tree.ts";
@@ -17,7 +17,7 @@ import { NO_THEME } from "../app/page-theme.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
 import { boardSize, fillsBox, INSTANCE_LAYOUT, knownLook, rememberLook } from "../app/sizing.ts";
 import { get, reportProblem, reportSize, useStore, type State } from "../app/store.ts";
-import { Button } from "../ui/index.ts";
+import { Button, Tooltip } from "../ui/index.ts";
 import { useHeldPlaces } from "./held.ts";
 import { ScreenFrame } from "./Screen.tsx";
 
@@ -278,21 +278,16 @@ function Title({ id, title, editing, own = false }: { id: string; title: string;
   );
 }
 
-/**
- * The way to try a screen, at the other end of the line of its name. With
- * little room on the window only its icon is left, and with less there is none.
- */
+/** The way to try a screen, at the other end of the line of its name. With little room for it on the window there is none. */
 function ScreenPlay({ item }: { item: FrameItem }) {
-  const room = useStore((state) => {
-    const wide = item.w * state.camera.z;
-    return wide < 72 ? "none" : wide < 160 ? "short" : "full";
-  });
-  if (room === "none") return null;
+  const fits = useStore((state) => item.w * state.camera.z >= 72);
+  if (!fits) return null;
   return (
-    <button type="button" className="m-ui m-screen-play" data-part="play" data-short={room === "short" || undefined} aria-label={`Preview ${item.title}`} onClick={() => startPreview(item.id)}>
-      <Play size={12} strokeWidth={1.75} aria-hidden="true" />
-      {room === "full" && "Preview"}
-    </button>
+    <Tooltip label="Preview">
+      <button type="button" className="m-ui m-screen-play" data-part="play" aria-label={`Preview ${item.title}`} onClick={() => startPreview(item.id)}>
+        <Play size={12} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -514,11 +509,11 @@ const INSTANCE_STYLE = `${INSTANCE_LAYOUT};width:100%;height:100%;-webkit-user-s
  * opened it. Otherwise it is `inert`, so a press lands on the item behind
  * it, nothing in it lights up under the pointer, and Tab passes it by.
  */
-function ComponentView({ item, selected, previewed, host, theme, held }: ViewProps<ComponentItem> & { previewed: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
+function ComponentView({ item, selected, hushed, previewed, host, theme, held }: ViewProps<ComponentItem> & { hushed: boolean; previewed: boolean; host: HTMLElement; theme: Theme | undefined; held: Record<string, TreeNode[]> | undefined }) {
   const ref = useMeasured(item.id);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
   const inUse = useStore((state) => state.tool === "interact");
-  const name = useStore((state) => state.runtime.definitions.find((definition) => definition.id === item.component)?.name);
+  const name = useStore((state) => definitionsById(state.runtime.definitions).get(item.component)?.name);
   const runtimeError = useStore((state) => (state.runtime.status === "error" ? state.runtime.message : undefined));
   const slot = `matter-${item.id}`;
   const props = useMemo(
@@ -546,7 +541,7 @@ function ComponentView({ item, selected, previewed, host, theme, held }: ViewPro
     let done = false;
     const look = () => {
       if (done) return;
-      const definition = get().runtime.definitions.find((candidate) => candidate.id === item.component);
+      const definition = definitionsById(get().runtime.definitions).get(item.component);
       if (!definition) return;
       const found = knownLook(definition, item.state) ?? fillsBox(element, frame, startSize(definition, item.state));
       if (!found) return;
@@ -573,7 +568,7 @@ function ComponentView({ item, selected, previewed, host, theme, held }: ViewPro
 
   const problem = status.kind === "ok" ? (name === undefined ? runtimeError : heldProblem) : status.message;
   return (
-    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
+    <div ref={ref} className="m-item m-component" data-item={item.id} data-selected={selected} data-hushed={hushed || undefined} data-previewed={previewed || undefined} style={place(item, { width: item.w ?? "max-content", height: item.h })}>
       <div className="m-ui m-component-label" data-part="label">
         {name ?? item.component}
         {item.state ? ` · ${item.state}` : ""}
@@ -594,6 +589,8 @@ function ComponentView({ item, selected, previewed, host, theme, held }: ViewPro
 interface ItemViewProps {
   item: BoxItem;
   selected: boolean;
+  /** True for one that is selected while its name gives way to what is being placed or dropped. */
+  hushed: boolean;
   editing: boolean;
   /** True for what Preview is showing: one screen, and the components that sit on it. */
   previewed: boolean;
@@ -605,7 +602,7 @@ interface ItemViewProps {
 }
 
 /** One item on the canvas. It draws again only when the item itself changes, or what it holds does. */
-export const ItemView = memo(function ItemView({ item, selected, editing, previewed, host, theme, held }: ItemViewProps) {
+export const ItemView = memo(function ItemView({ item, selected, hushed, editing, previewed, host, theme, held }: ItemViewProps) {
   switch (item.type) {
     case "note":
       return <NoteView item={item} selected={selected} editing={editing} />;
@@ -621,6 +618,6 @@ export const ItemView = memo(function ItemView({ item, selected, editing, previe
       if (item.page) return <PageView item={item} selected={selected} editing={editing} previewed={previewed} host={host} theme={theme} held={held} />;
       return <FrameView item={item} selected={selected} editing={editing} previewed={previewed} theme={theme} />;
     case "component":
-      return <ComponentView item={item} selected={selected} editing={editing} previewed={previewed} host={host} theme={theme} held={held} />;
+      return <ComponentView item={item} selected={selected} hushed={hushed} editing={editing} previewed={previewed} host={host} theme={theme} held={held} />;
   }
 });

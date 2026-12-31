@@ -7,12 +7,10 @@
  * whole board is run where it is.
  */
 import type { FrameItem, Item } from "../../shared/board.ts";
-import { clampZoom, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
-import { NARROW_PREVIEW_DOCK } from "../../shared/narrow.ts";
+import { clampZoom, intersects, rectToScreen, toWorld, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
 import { aboveOf, boundsOf, insideOf, unseenIn } from "./items.ts";
-import { isNarrow } from "./sidebar.ts";
 import { get, measure, set, zoomUnderWay, type State } from "./store.ts";
 
 /** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
@@ -30,6 +28,30 @@ function distance(box: Rect, x: number, y: number): number {
   return Math.hypot(Math.max(box.x - x, 0, x - box.x - box.w), Math.max(box.y - y, 0, y - box.y - box.h));
 }
 
+/** The screens that are drawn. A hidden one is not, so there is nothing of it to show. */
+function drawn(items: readonly Item[]): FrameItem[] {
+  const unseen = unseenIn(items, measure);
+  return screens(items).filter((screen) => !unseen.has(screen.id));
+}
+
+/** The one of these screens that is selected, or that holds what is. */
+function selectedScreen(items: readonly Item[], selection: readonly string[], among: readonly FrameItem[]): FrameItem | undefined {
+  for (const id of selection.toReversed()) {
+    if (!items.some((other) => other.id === id)) continue;
+    const root = rootOf(items, id);
+    // Something loose on the board is in the nearest screen it is in.
+    for (const up of [root, ...aboveOf(items, root, measure)]) {
+      const screen = among.find((candidate) => candidate.id === up);
+      if (screen) return screen;
+    }
+  }
+  return undefined;
+}
+
+function nearest(among: readonly FrameItem[], x: number, y: number): FrameItem | undefined {
+  return among.toSorted((a, b) => distance(a, x, y) - distance(b, x, y))[0];
+}
+
 /**
  * The screen Preview shows when none was asked for: the one that is
  * selected, or that holds what is, or else the one nearest the middle of
@@ -37,27 +59,26 @@ function distance(box: Rect, x: number, y: number): number {
  */
 export function screenToPreview(state: Pick<State, "items" | "selection" | "camera" | "viewport"> = get()): string | undefined {
   const { items, selection, camera, viewport } = state;
-  // A hidden screen is not drawn, so there is nothing of it to show.
-  const unseen = unseenIn(items, measure);
-  const all = screens(items).filter((screen) => !unseen.has(screen.id));
-  if (all.length === 0) return undefined;
-  for (const id of selection.toReversed()) {
-    const item = items.find((other) => other.id === id);
-    if (!item) continue;
-    const root = items.find((other) => other.id === rootOf(items, id));
-    if (root?.type === "frame" && !unseen.has(root.id)) return root.id;
-    // Something loose on the board is in the nearest screen it is in.
-    const holder = root ? aboveOf(items, root.id, measure).find((up) => all.some((screen) => screen.id === up)) : undefined;
-    if (holder) return holder;
-  }
-  const x = (viewport.w / 2 - camera.x) / camera.z;
-  const y = (viewport.h / 2 - camera.y) / camera.z;
-  return all.toSorted((a, b) => distance(a, x, y) - distance(b, x, y))[0]?.id;
+  const all = drawn(items);
+  return (selectedScreen(items, selection, all) ?? nearest(all, (viewport.w / 2 - camera.x) / camera.z, (viewport.h / 2 - camera.y) / camera.z))?.id;
 }
 
-/** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. On a phone (`narrow`) the bars are one over the other, and take more. */
-export function previewCamera(screen: Rect, viewport: Size, narrow = false): Camera {
-  const room = { w: Math.max(1, viewport.w - CLEAR * 2), h: Math.max(1, viewport.h - CLEAR - (narrow ? NARROW_PREVIEW_DOCK : DOCK_ROOM)) };
+/**
+ * The screen a component that was tapped goes into: of those in view, the
+ * one that is selected or holds what is, or else the one nearest the
+ * middle. `area` is the part of the window the board is seen in. Nothing,
+ * with no screen in view.
+ */
+export function screenInView(area: Rect, state: Pick<State, "items" | "selection" | "camera"> = get()): FrameItem | undefined {
+  const { items, selection, camera } = state;
+  const inView = drawn(items).filter((screen) => intersects(rectToScreen(camera, screen), area));
+  const middle = toWorld(camera, { x: area.x + area.w / 2, y: area.y + area.h / 2 });
+  return selectedScreen(items, selection, inView) ?? nearest(inView, middle.x, middle.y);
+}
+
+/** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. */
+export function previewCamera(screen: Rect, viewport: Size): Camera {
+  const room = { w: Math.max(1, viewport.w - CLEAR * 2), h: Math.max(1, viewport.h - CLEAR - DOCK_ROOM) };
   const z = clampZoom(Math.min(1, room.w / Math.max(1, screen.w), room.h / Math.max(1, screen.h)));
   return { x: Math.round(CLEAR + (room.w - screen.w * z) / 2 - screen.x * z), y: Math.round(CLEAR + (room.h - screen.h * z) / 2 - screen.y * z), z };
 }
@@ -85,7 +106,7 @@ function moveTo(to: Camera): void {
 
 function fit(id: string): void {
   const screen = get().items.find((item) => item.id === id);
-  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport, isNarrow()));
+  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport));
 }
 
 /** Try the board. `screen` is the one whose Preview button was pressed. Without it, the one `screenToPreview` finds. */

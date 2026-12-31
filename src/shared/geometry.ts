@@ -24,7 +24,10 @@ export interface Camera {
   z: number;
 }
 
+/** As far out as a zoom by hand goes. */
 export const MIN_ZOOM = 0.05;
+/** As far out as the view goes by itself, to show all of a board too large for that. */
+export const MIN_FIT_ZOOM = 0.01;
 export const MAX_ZOOM = 4;
 
 export function clampZoom(z: number): number {
@@ -43,18 +46,21 @@ export function rectToScreen(camera: Camera, rect: Rect): Rect {
   return { x: rect.x * camera.z + camera.x, y: rect.y * camera.z + camera.y, w: rect.w * camera.z, h: rect.h * camera.z };
 }
 
-/** Change the zoom while the world point under `anchor` (a screen point) stays put. */
+/**
+ * Change the zoom while the world point under `anchor` (a screen point) stays put. A view that was fitted from
+ * further out than a zoom by hand goes can be zoomed in from there, and no further out.
+ */
 export function zoomAt(camera: Camera, anchor: Point, z: number): Camera {
-  const next = clampZoom(z);
+  const next = Math.min(MAX_ZOOM, Math.max(Math.min(MIN_ZOOM, camera.z), z));
   const world = toWorld(camera, anchor);
   return { x: anchor.x - world.x * next, y: anchor.y - world.y * next, z: next };
 }
 
-/** The camera that shows all of `bounds` inside a viewport, never closer than 100%. */
+/** The camera that shows all of `bounds` inside a viewport, never closer than 100% and as far out as it takes, down to 1%. */
 export function fitCamera(bounds: Rect, viewport: Size, padding = 80, maxZoom = 1): Camera {
   const roomW = Math.max(1, viewport.w - padding * 2);
   const roomH = Math.max(1, viewport.h - padding * 2);
-  const z = clampZoom(Math.min(maxZoom, roomW / Math.max(1, bounds.w), roomH / Math.max(1, bounds.h)));
+  const z = Math.max(MIN_FIT_ZOOM, Math.min(maxZoom, roomW / Math.max(1, bounds.w), roomH / Math.max(1, bounds.h)));
   return {
     x: Math.round(viewport.w / 2 - (bounds.x + bounds.w / 2) * z),
     y: Math.round(viewport.h / 2 - (bounds.y + bounds.h / 2) * z),

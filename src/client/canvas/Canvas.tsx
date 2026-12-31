@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { Image as ImageIcon } from "lucide-react";
-import { DEFAULTS } from "../../shared/board.ts";
+import { DEFAULTS, itemsById, type Item } from "../../shared/board.ts";
 import { toWorld } from "../../shared/geometry.ts";
 import { isPutTool } from "../app/actions.ts";
 import { boxFinder, footprint, lockedIn, paintOrder, unseenIn } from "../app/items.ts";
@@ -112,6 +112,65 @@ function mark(world: HTMLElement | null, locked: ReadonlySet<string>): void {
   }
 }
 
+/** Hands back the value from before for as long as the new one says the same. */
+function keeper<T>(same: (before: T, next: T) => boolean): (next: T) => T {
+  let kept: { value: T } | undefined;
+  return (next) => {
+    if (!kept || (kept.value !== next && !same(kept.value, next))) kept = { value: next };
+    return kept.value;
+  };
+}
+
+/** The value from the last draw for as long as the new one says the same, so what goes by it is not done again. */
+function useKept<T>(next: T, same: (before: T, next: T) => boolean): T {
+  const [keep] = useState(() => keeper(same));
+  return keep(next);
+}
+
+function sameDepth(before: ReadonlyMap<string, number>, next: ReadonlyMap<string, number>): boolean {
+  return before.size === next.size && [...next].every(([id, z]) => before.get(id) === z);
+}
+
+function sameIds(before: ReadonlySet<string>, next: ReadonlySet<string>): boolean {
+  return before.size === next.size && [...next].every((id) => before.has(id));
+}
+
+/** True when two lists of things are the same elements in the page. A frame that becomes a page, or stops being one, is drawn as another element. */
+function sameElements(before: readonly Item[], next: readonly Item[]): boolean {
+  return before.length === next.length && next.every((item, index) => {
+    const was = before[index];
+    return was === item || (was?.id === item.id && was.type === item.type && (was.type === "frame" ? was.page : undefined) === (item.type === "frame" ? item.page : undefined));
+  });
+}
+
+/**
+ * Put `flags` on the one thing in the world that the pointer is over, and on
+ * no other. They say what that thing does not show while it is pointed at.
+ * On the canvas itself, each would have the browser work out the style of
+ * everything on the board again whenever it came or went.
+ */
+function usePointedFlags(canvas: RefObject<HTMLElement | null>, world: RefObject<HTMLElement | null>, flags: Readonly<Record<string, boolean>>): void {
+  const over = useRef<Element | undefined>(undefined);
+  const now = useRef(flags);
+  useLayoutEffect(() => {
+    now.current = flags;
+    for (const [name, on] of Object.entries(flags)) over.current?.toggleAttribute(name, on);
+  }, [flags]);
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const onOver = (event: Event) => {
+      const thing = event.composedPath().find((node): node is Element => node instanceof Element && node.parentNode !== null && node.parentNode === world.current);
+      if (thing === over.current) return;
+      for (const name of Object.keys(now.current)) over.current?.removeAttribute(name);
+      over.current = thing;
+      for (const [name, on] of Object.entries(now.current)) thing?.toggleAttribute(name, on);
+    };
+    element.addEventListener("pointerover", onOver);
+    return () => element.removeEventListener("pointerover", onOver);
+  }, [canvas, world]);
+}
+
 /** The board itself: the world of items, and the selection drawn over it. */
 export function Canvas({ host }: { host: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -129,6 +188,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const placing = useStore((state) => state.placing !== null);
   // Components dragged on the board, while something would take them: they step out of the way of the line that shows where.
   const taken = useStore((state) => state.dragging && state.overlay.taking);
+  const taking = useStore((state) => state.overlay.taking);
   const details = useStore((state) => state.details !== null);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const themeName = useStore((state) => state.theme);
@@ -137,7 +197,8 @@ export function Canvas({ host }: { host: HTMLElement }) {
   // A part of a component is selected or pointed at: its purple line is the only one the component shows.
   const looking = useStore((state) => state.part !== null || state.overPart !== null);
   // Over something in a group a press picks the group, so the thing under the pointer shows no line of its own.
-  const overGroup = useStore((state) => state.hovered !== null && state.items.some((item) => item.id === state.hovered && item.type === "group"));
+  const overGroup = useStore((state) => state.hovered !== null && itemsById(state.items).get(state.hovered)?.type === "group");
+  usePointedFlags(ref, board, useMemo(() => ({ "data-over-group": overGroup, "data-looking": looking }), [overGroup, looking]));
   // What a section or frame holds goes by sizes read from the screen, so the order things are painted in, and each item's theme, are asked for again when one changes.
   useStore((state) => state.measured);
 
@@ -174,26 +235,31 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const ordered = paintOrder(items, measure);
   const lifted = useStore((state) => state.lifted);
   // How far forward each thing is painted, from 1 at the back. What is being dragged is over everything until it is let go: it changes hands only then.
-  const depth = useMemo(() => {
-    const order = lifted ? [...ordered.filter((item) => !lifted.has(item.id)), ...ordered.filter((item) => lifted.has(item.id))] : ordered;
-    return new Map(order.map((item, index) => [item.id, index + 1]));
-  }, [ordered, lifted]);
+  // A drag changes the board at every step and the order at none, so the numbers are the same ones until one of them is another.
+  const depth = useKept(
+    useMemo(() => {
+      const order = lifted ? [...ordered.filter((item) => !lifted.has(item.id)), ...ordered.filter((item) => lifted.has(item.id))] : ordered;
+      return new Map(order.map((item, index) => [item.id, index + 1]));
+    }, [ordered, lifted]),
+    sameDepth,
+  );
   // In the page everything stays in the order it was first drawn in, and says what it is painted over with a number.
   // An element that is moved in the page starts over: a screen under Preview loads again, a list scrolled in a component goes back to its top. So nothing is ever moved.
   const [seen] = useState(() => new Map<string, number>());
   // What is hidden is not drawn, and neither is what it holds. In a layout it is left out, so it takes no room there.
   const unseen = unseenIn(items, measure);
   const drawn = useMemo(() => (unseen.size === 0 ? shown : shown.filter((item) => !unseen.has(item.id))), [shown, unseen]);
-  const locked = lockedIn(items, measure);
+  const locked = useKept(lockedIn(items, measure), sameIds);
   const inPage = useMemo(() => {
     for (const id of depth.keys()) if (!seen.has(id)) seen.set(id, seen.size);
     return drawn.filter((item) => depth.has(item.id)).toSorted((a, b) => (seen.get(a.id) ?? 0) - (seen.get(b.id) ?? 0));
   }, [drawn, depth, seen]);
   // The number is put on what is drawn here, and not handed to each item, so a change of order draws none of them again.
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a component that is run again is drawn again, and needs its number again.
-  useLayoutEffect(() => stack(board.current, depth), [depth, runs]);
+  const elements = useKept<readonly Item[]>(inPage, sameElements);
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a component that is run again is drawn again, and needs its number again, as does what is drawn for the first time.
+  useLayoutEffect(() => stack(board.current, depth), [depth, runs, elements]);
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- what is drawn again, or for the first time, is marked again.
-  useLayoutEffect(() => mark(board.current, locked), [locked, runs, inPage]);
+  useLayoutEffect(() => mark(board.current, locked), [locked, runs, elements]);
   const find = useMemo(() => boxFinder(items), [items]);
   const held = useMemo(() => keptTrees(drawn), [drawn]);
   // Preview shows one screen and nothing else. The rest stays as it is drawn, unseen, so going back to editing is at once.
@@ -207,16 +273,18 @@ export function Canvas({ host }: { host: HTMLElement }) {
   // While a component is being placed it takes every press, so nothing under the pointer lights up as if it would be picked.
   // Under a component's details the board is only looked at: a drag moves the view, and nothing on it takes a press.
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : details ? (panning ? "grabbing" : "look") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
+  // The names of what is selected give way to what is being placed, and to the marks that show where a dragged component would go.
+  const hushed = capture === "place" || (taking && tool !== "interact");
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool} data-over-group={overGroup || undefined} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
+    <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-taken={taken || undefined}>
       <Grid />
       <div ref={board} className="m-world" data-zooming={zooming || undefined} style={world}>
         {inPage.map((item) =>
           item.type === "group" ? null : item.type === "arrow" ? (
-            <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} locked={locked.has(item.id)} />
+            <ArrowView key={item.id} arrow={item} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} locked={locked.has(item.id)} />
           ) : (
-            <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
+            <ItemView key={`${item.id} ${runs[item.id] ?? 0}`} item={item} selected={chosen.has(item.id)} hushed={hushed && chosen.has(item.id)} editing={editing === item.id} previewed={only?.has(item.id) === true} host={host} theme={themeOf(item)} held={held.get(item.id)} />
           ),
         )}
         <DraftArrow find={find} />

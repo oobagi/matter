@@ -94,6 +94,32 @@ export interface DefinitionInfo {
   height?: number;
 }
 
+const indexed = new WeakMap<object, ReadonlyMap<string, unknown>>();
+
+/**
+ * The definitions of a list by their id. It is made once for each list and kept for as long as the list is, since
+ * every component on a board asks for its own again and again. Of two with one id the first counts.
+ */
+export function definitionsById<T extends { id: string }>(definitions: readonly T[]): ReadonlyMap<string, T> {
+  let byId = indexed.get(definitions) as ReadonlyMap<string, T> | undefined;
+  if (!byId) {
+    // Set last, the first of two with one id is the one that stays.
+    byId = new Map(definitions.toReversed().map((definition) => [definition.id, definition]));
+    indexed.set(definitions, byId);
+  }
+  return byId;
+}
+
+/**
+ * Why a component on a board cannot be drawn, by what the definitions say. `listed` is false until the project's
+ * definitions have been read: nothing can be said to be missing before then, so nothing is.
+ */
+export function missingReason(wanted: { component: string; state?: string | undefined }, info: Pick<DefinitionInfo, "name" | "states"> | undefined, listed: boolean): string | undefined {
+  if (!info) return listed ? `No component has the id "${wanted.component}".` : undefined;
+  if (wanted.state === undefined || info.states.some((state) => state.label === wanted.state)) return undefined;
+  return `${info.name} has no state named "${wanted.state}".`;
+}
+
 export const DEFAULT_GROUP = "Components";
 
 export function definitionId(name: string): string {

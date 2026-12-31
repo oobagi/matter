@@ -43,7 +43,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 
 ### On a phone
 
-Matter works by touch in a phone's browser. One finger moves the view and two fingers zoom it. A tap picks a thing, and a drag moves what is already picked, so looking around never moves anything by accident. A finger held still opens the menu a right-click opens, and two taps go in to a note's words. The panels start rolled up and open one at a time, and the tools, Undo and Preview are all on the bars at the bottom.
+Matter works by touch in a phone's browser. One finger moves the view and two fingers zoom it. A tap picks a thing, and a drag moves what is already picked, so looking around never moves anything by accident. A finger held still opens the menu a right-click opens, and two taps go in to a note's words. The board's name at the top left opens the panel with your components and layers, and a tap on a component adds it to the screen in view. The tools are at the bottom, and Undo, the zoom and Preview are at the top right.
 
 A phone cannot reach `127.0.0.1` on your computer, so start Matter with `--host`:
 
@@ -53,7 +53,7 @@ matter --host
 
 It then prints a second link, for other devices on the same Wi-Fi. Both links carry a key that is new each time Matter starts, and nothing is answered without it: no page, no source file, no board and no save. Anyone on that Wi-Fi who has the link can see and change the project until Matter is stopped, so keep the link to yourself. Without `--host`, Matter listens to your computer only.
 
-Use one device at a time. A board open on two is not kept in step between them.
+A board open on two devices shows on each what was saved on the other. Change it on one at a time: a save is the whole board, so of two changes made in the same moment the later one stays.
 
 ## What is on a board
 
@@ -78,9 +78,9 @@ Each row has a padlock and an eye at its end, shown on the row under the pointer
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
-**Preview** is where a screen is used. Press the Preview button at the end of the toolbar (`P`), or the one beside a screen's name, and that screen is shown alone, fitted in the window, with the panels out of the way. Every component takes the pointer and the keyboard as it would in the app. The screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. Preview is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved. **Back to editing** or one `Escape` puts the board, the view and the selection back as they were. An `Escape` that closes a menu or a dialog in the screen is the screen's, and Preview stays. On a board with no screens, Preview runs the whole board where it is.
+**Preview** is where a screen is used. Press the play button in the bottom right corner (`P`), or the one beside a screen's name, and that screen is shown alone, fitted in the window, with the panels out of the way. Every component takes the pointer and the keyboard as it would in the app. The screen runs in a frame of its own, the size of its device, so a menu, a dialog or a toast a component opens stays inside the screen and is scaled with it. Preview is a run of the screen, not a change to it: a switch you flip or a field you fill there is never saved. **Back to editing** or one `Escape` puts the board, the view and the selection back as they were. An `Escape` that closes a menu or a dialog in the screen is the screen's, and Preview stays. On a board with no screens, Preview runs the whole board where it is.
 
-A component can be linked to a screen: pick the screen beside **Link to** in the right panel, and in Preview a click on the component goes there, so a few screens click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board.
+A component can be linked to a screen: pick the screen beside **Link to** in its properties, and in Preview a click on the component goes there, so a few screens click through like the app. A link wins: a linked component does nothing of its own when clicked, so clicking through never changes the board.
 
 Pick a tool that puts something down and its footprint follows the pointer, at the size a click gives it. Click to put it there, or drag to draw it to size.
 
@@ -128,7 +128,7 @@ export default [
 ];
 ```
 
-Each one shows up in the Components tab of the left panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board to change its controls or switch to one of its named states. The right panel holds only what can be changed. What the component is for, its states and its props are in its details, which the button beside its name opens.
+Each one shows up in the Components tab of the left panel as a tile with the component itself in it. Drag a tile onto the board, or click it to look at the component first. Select a component on the board and a small bar opens by it. **Properties**, at the end of the bar, is where you change its controls or switch to one of its named states. What the component is for, its states and its props are in its details, which **Details** on the same bar opens.
 
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
@@ -158,14 +158,14 @@ export default {
 
 - **The Screen button makes a screen** (`F`): one press puts down a desktop-sized screen beside the last one, with a column already filling it. Drop a component on the screen and it lands in that column. The screen's own layout is never a thing to pick: it has no row in Layers, and its direction, gap and padding are in the screen's panel.
 - **Row and Column are the first two tiles in the Components tab.** They are your layout component, set to run across or down. Drag one in to build with.
-- **Select a row or column and Layout is first in the right panel**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Under it, **Size** says how much room it takes: hug, or fill. Select something inside one and Size says the same for it.
+- **Select a row or column and Layout is first in its properties**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Under it, **Size** says how much room it takes: hug, or fill. Select something inside one and Size says the same for it.
 - **`Shift A` wraps the selection in a row or column**, running the way the pieces sit. `Alt Shift A` unwraps it, and so does the Unwrap button beside Layout. A screen from an older board that has no layout yet shows **Layout: Add** in its panel, which does the same for the whole screen.
 - **Click picks the outer layer, double click goes in.** A click on a screen picks the row or column under the pointer, not the button deep inside it. Double click to go one layer in, and once you are inside, a click picks the things beside it. `Escape` goes back out a layer at a time, and `Cmd` click picks the deepest thing straight away. Pointing at the screen outlines exactly what a click would pick.
 - **Drag to place.** A line shows where a thing would go among its neighbors, with the name of what would take it, and the thing you are dragging steps aside so the line is in the clear. Arrow keys step it along its row or column. The Layers list names each one Row or Column, and a drag there reorders and moves between them too.
 
 With no `layout` in the config, a screen is a plain frame: components sit on it where you put them, and there are no Row and Column tiles. Layout is your own components all the way down: the gaps, the padding and the type styles on a screen are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#layout-comes-from-your-components).
 
-A screen is also a file of your own code. Select the screen, and beside **Code** in the right panel choose **Copy** or **Download**:
+A screen is also a file of your own code. Select the screen, and under **Code** on its bar choose **Copy code** or **Download code**:
 
 ```tsx
 import { Button } from "@/ui/Button";
@@ -202,7 +202,7 @@ There is nothing to keep up to date: change the definitions file and the details
 
 A component on a board stays locked, and you can always go in and look. Select it and double click: the selection goes to the **part** under the pointer, which is another of your components that this one draws, such as a Card in a Job List. Double click again for the Button in that Card. `Escape` comes back out a level at a time, `Tab` goes to the part beside, and `Cmd` click goes straight to the deepest part. Pointing shows what the next click or double click would pick.
 
-A part has a purple line and a lock on its name, because it is read and never changed: it is set in your component's code. The right panel says what it is part of and the values it was given, as plain text, and **Details** opens that component's details (`Alt O`). Delete, a drag and the arrow keys do nothing, and say why: "Card is part of Job List".
+A part has a purple line and a lock on its name, because it is read and never changed: it is set in your component's code. **Properties** says what it is part of and the values it was given, as plain text, and **Details** opens that component's details (`Alt O`). Delete, a drag and the arrow keys do nothing, and say why: "Card is part of Job List".
 
 The Layers list has the same parts under each component, folded shut until you open them, each with its name and what it says: "Button Unpaid", "Card Maple removal". A long run of one component shows five and then "35 more".
 
@@ -226,7 +226,7 @@ export default {
 };
 ```
 
-With **themes**, the bar in the bottom right corner gets a theme button for the board: with two themes, one press goes from light to dark and back. A screen or a section can be given its own theme, so light and dark sit side by side. A component's details have a theme button of their own: looking at a component in dark never changes a board.
+With **themes**, the menu under the zoom percent in the bottom right corner lists them for the board. With two themes, `Option M` goes from light to dark and back. A screen or a section can be given its own theme, so light and dark sit side by side. A component's details are shown in the board's theme.
 
 With **tokens**, the left panel gets a Tokens tab: every custom property in that stylesheet, grouped by the file's own comments, with its value in each theme. Colors have a swatch and a picker. A change shows on every component at once, and Save and Revert stay at the bottom of the panel, on every tab, until it is saved. Save writes the changed values back into the file in place, with its comments, order and spacing untouched. Revert drops what is not saved.
 
@@ -287,7 +287,7 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | Pick the deepest thing under the pointer | `Cmd` click |
 | Type a component's words where they are | Double click the words |
 | Rename what is selected, on its row in Layers | `Option Enter` |
-| Go to the style bar, go to the right panel | `Option Y`, `Option E`. `Tab` goes on, `Escape` comes back |
+| Go to the selection's bar, go to its properties | `Option Y`, `Option E`. `Tab` goes on, `Escape` comes back |
 | Open the details of the selected component, or of the selected part's component | `Option O` |
 | Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
 | Wrap the selection in a row or column, unwrap one | `Shift A`, `Option Shift A` |
@@ -317,7 +317,7 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | In Layers: zoom to an item, rename it | Double click its icon, its name |
 | Save the tokens, revert them | `Cmd S`, `Option Z` |
 | Hide everything but the board, and show it again | `Cmd \` |
-| Hide the left panel, the right panel | `Shift Cmd \`, `Option \` |
+| Show or hide the left panel, the properties of the selection | `Shift Cmd \`, `Option \` |
 | Show all the shortcuts | `?` |
 
 On Windows and Linux, `Ctrl` stands in for `Cmd` and `Alt` for `Option`.

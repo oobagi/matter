@@ -1,5 +1,5 @@
 import { watchEscape } from "./escape.ts";
-import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, selectionParent, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, toggleHidden, toggleLocked, togglePanel, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
+import { addImages, align, bringTo, chooseImage, copyText, deleteSelection, distribute, duplicateSelection, emptyImage, nextKind, nudge, pasteText, selectAll, selectedUnits, selectionParent, setTool, startEditing, stepBesideSelection, stepInSelection, stepOrder, stepOutSelection, stopEditing, toggleBare, toggleHidden, toggleLocked, togglePanel, toggleProperties, zoomStep, zoomTo, zoomToSelection } from "./actions.ts";
 import { openSelectedDetails, partIsReadOnly, selectedPart, selectedPartBox, stepBesidePart, stepIntoPart, stepOutOfPart } from "./parts.ts";
 import { groupAround } from "../../shared/groups.ts";
 import { IS_MAC } from "../../shared/platform.ts";
@@ -8,11 +8,12 @@ import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { groupSelection, ungroupSelection } from "./groups.ts";
-import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToRightPanel, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
+import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToProperties, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
 import { openMenuByKey } from "./menu.ts";
 import { keyboardIsOn, watchKeyboard } from "./reach.ts";
 import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
 import { startPreview } from "./preview.ts";
+import { propertiesShown, setProperties } from "./sidebar.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
 
 const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: "select", h: "hand", n: "note", t: "text", r: "shape", s: "section", a: "arrow", i: "image" };
@@ -33,7 +34,7 @@ function letterAt(event: KeyboardEvent): string | undefined {
 function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
   const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
   if (event.shiftKey) {
-    // The sections of the panels fold by their number, counted down the left panel and then the right.
+    // The sections of the panels fold by their number, counted down the left panel and then the properties.
     if (digit) return foldSection(root, Number(digit)), true;
     switch (event.code) {
       case "KeyX":
@@ -76,9 +77,9 @@ function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
     case "KeyK":
       return showTab("tokens"), true;
     case "Backslash":
-      return togglePanel("right"), true;
+      return toggleProperties(), true;
     case "KeyE":
-      return goToRightPanel(root), true;
+      return goToProperties(root), true;
     case "KeyY":
       return goToStyleBar(root), true;
     case "Enter":
@@ -226,7 +227,7 @@ export function attachShortcuts(host: HTMLElement): () => void {
         return handled(), closeDetails();
       }
       if (isTyping(event) || inComponent(event)) return;
-      if (mod && event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
+      if (mod && event.code === "Backslash") return handled(), event.shiftKey ? togglePanel() : toggleBare();
       if (viewKey(event)) return;
       if (mod || event.altKey) return;
       // Space is the board's while the pointer is over it. Anywhere else it presses the button the keyboard is on.
@@ -261,7 +262,7 @@ export function attachShortcuts(host: HTMLElement): () => void {
       if (key === "d") return inUse ? undefined : (handled(), partIsReadOnly() || duplicateSelection());
       // Command G keeps what is selected together, and with Shift takes a selected group apart. With nothing selected the key is the browser's own.
       if (key === "g" && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (event.shiftKey ? ungroupSelection() : groupSelection());
-      if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel("left") : toggleBare();
+      if (event.code === "Backslash") return handled(), event.shiftKey ? togglePanel() : toggleBare();
       // Shift Command L locks what is selected and Shift Command H hides it, as in Figma, and the same key takes that off again. With nothing selected the key is the browser's own.
       if (event.shiftKey && (key === "l" || key === "h") && !inUse && state.selection.length > 0) return handled(), partIsReadOnly() || (key === "l" ? toggleLocked() : toggleHidden());
       // Command Delete takes a section away and leaves what is in it. On anything else it is Delete.
@@ -316,6 +317,8 @@ export function attachShortcuts(host: HTMLElement): () => void {
         if (onControl && target instanceof HTMLElement) return target.blur();
         if (state.editing) stopEditing();
         else if (state.tool !== "select") setTool("select");
+        // The properties close before anything is let go of, so the first Escape leaves the thing selected.
+        else if (propertiesShown(state)) setProperties(false);
         // Out of the selection one level at a time: from a part to its component, to what holds it, then to the page, then to nothing.
         else if (!stepOutOfPart()) stepOutSelection();
         return;

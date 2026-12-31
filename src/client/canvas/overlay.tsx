@@ -1,8 +1,8 @@
-import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock } from "lucide-react";
 import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
-import { DEFAULTS, endItem, isBox, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
-import type { DefinitionInfo } from "../../shared/definitions.ts";
+import { DEFAULTS, endItem, isBox, itemsById, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
+import { definitionsById, type DefinitionInfo } from "../../shared/definitions.ts";
 import type { Layout } from "../../shared/layout.ts";
 import { words as plainWords } from "../../shared/words.ts";
 import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
@@ -17,7 +17,7 @@ import { patchItems } from "../app/actions.ts";
 import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
-import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, handlesFor, hasPlace, lockedIn, unseenIn, type Drawn, type FindBox } from "../app/items.ts";
+import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, endsKeeper, handlesFor, hasPlace, lockedIn, routeBetween, unseenIn, type Drawn, type FindBox } from "../app/items.ts";
 import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
@@ -160,17 +160,19 @@ export function labelBox(arrow: ArrowItem, line: Route, size: Size): Rect {
 /**
  * One connector, drawn in the world so it zooms with what it joins, at its
  * own place among the rest: over what is behind it and under what is in
- * front, which `z` says. `find` looks up the boxes its ends are joined to.
+ * front, which `z` says. It asks for its ends itself, and is drawn again
+ * only when one of them is somewhere else.
  */
-export const ArrowView = memo(function ArrowView({ arrow, find, selected, editing, z, locked = false }: { arrow: ArrowItem; find: FindBox; selected: boolean; editing: boolean; z: number; locked?: boolean }) {
-  useStore((state) => state.measured);
+export const ArrowView = memo(function ArrowView({ arrow, selected, editing, z, locked = false }: { arrow: ArrowItem; selected: boolean; editing: boolean; z: number; locked?: boolean }) {
+  const [endsOf] = useState(endsKeeper);
+  const ends = useStore((state) => endsOf(arrow, state.items, state.measured, measure));
   // How much room its words take, known as soon as they are laid out, so the line is never seen running through them.
   const [size, setSize] = useState<Size | undefined>(undefined);
   const onSize = useCallback((id: string, next: Size | undefined) => {
     reportSize(id, next);
     setSize((before) => (next && before?.w === next.w && before.h === next.h ? before : next));
   }, []);
-  const line = arrowRoute(arrow, find, measure);
+  const line = useMemo(() => routeBetween(arrow, ends), [arrow, ends]);
   if (!line) return null;
   const worded = arrow.label !== undefined || editing;
   return (
@@ -282,12 +284,13 @@ function PartMark({ look, part, camera }: { look: "part" | "over"; part: Part; c
  * with the slot where it has more than one: "Card, Footer".
  */
 function takerName(items: readonly Item[], id: string, slot: string | null, definitions: readonly DefinitionInfo[], layout: Layout | undefined): string | undefined {
-  const item = items.find((candidate) => candidate.id === id);
+  const byId = itemsById(items);
+  const item = byId.get(id);
   if (!item) return undefined;
-  const holder = isHeld(item) ? items.find((candidate) => candidate.id === item.parent) : undefined;
+  const holder = isHeld(item) ? byId.get(item.parent) : undefined;
   if (holder?.type === "frame" && screenBody(items, holder, layout) === id) return holder.title;
   const name = layerName(item, definitions, items, layout);
-  const slots = item.type === "component" ? (definitions.find((definition) => definition.id === item.component)?.slots ?? []) : [];
+  const slots = item.type === "component" ? (definitionsById(definitions).get(item.component)?.slots ?? []) : [];
   const into = slot ?? slots[0];
   return slots.length > 1 && into !== undefined ? `${name}, ${into === "children" ? "Main" : plainWords(into)}` : name;
 }
@@ -320,14 +323,15 @@ export function Overlay() {
   // Something held that has not been drawn has no box to put a line around.
   // What is hidden is not on the board, so it has no line there either, though it is selected in the list.
   const unseen = unseenIn(items, measure);
-  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && selection.includes(item.id) && !unseen.has(item.id) && hasPlace(item, measure));
+  const picked = useMemo(() => new Set(selection), [selection]);
+  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && picked.has(item.id) && !unseen.has(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
   // A selected group has one line around it all, and what is in it has none of its own.
   const groups =
     placing || sizing
       ? []
       : items.flatMap((item) => {
-          const rect = item.type === "group" && selection.includes(item.id) && !unseen.has(item.id) ? groupRect(items, item.id, camera, find) : undefined;
+          const rect = item.type === "group" && picked.has(item.id) && !unseen.has(item.id) ? groupRect(items, item.id, camera, find) : undefined;
           return rect ? [{ id: item.id, rect }] : [];
         });
   const several = chosen.length + groups.length > 1;
@@ -379,7 +383,7 @@ export function Overlay() {
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
   // A group the pointer is over, there or on the board, when a press would pick it.
-  const pointedGroup = hovered !== null && !selection.includes(hovered) && items.some((item) => item.id === hovered && item.type === "group") ? groupRect(items, hovered, camera, find) : undefined;
+  const pointedGroup = hovered !== null && !picked.has(hovered) && itemsById(items).get(hovered)?.type === "group" ? groupRect(items, hovered, camera, find) : undefined;
 
   // Preview draws no line, tag or grip of any kind: what is shown is the screen as the app would show it.
   if (tool === "interact") return null;

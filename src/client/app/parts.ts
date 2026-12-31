@@ -5,7 +5,8 @@
  * in `shared/parts.ts`; this is the side that reads the screen and the store.
  */
 import type { Part } from "../../shared/bridge.ts";
-import type { Item } from "../../shared/board.ts";
+import { itemsById, type Item } from "../../shared/board.ts";
+import { definitionsById } from "../../shared/definitions.ts";
 import type { Point, Rect } from "../../shared/geometry.ts";
 import { partAt, partBeside, partIn, partsAt, pathOf, pickPart, sameTrail, settle, trailTo, type PartPath, type PartStep } from "../../shared/parts.ts";
 import { rootOf } from "../../shared/tree.ts";
@@ -19,6 +20,8 @@ let host: HTMLElement | null = null;
 let world: HTMLElement | null = null;
 /** Goes up with every change to what the project drew. The store's `drawn` follows it a frame later, for what is on screen. */
 let version = 0;
+/** How long after a change to what one thing drew the parts of everything else are read again. */
+const ALL_AGAIN_MS = 250;
 
 /**
  * Watch what the project's components draw. `page` is Matter's element in
@@ -30,24 +33,66 @@ export function attachParts(page: HTMLElement, board: HTMLElement): () => void {
   host = page;
   world = board;
   let waiting = 0;
-  const changes = new MutationObserver(() => {
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  /** The things on the board that were drawn again since the last frame. */
+  const again = new Set<string>();
+  const changes = new MutationObserver((records) => {
     version += 1;
+    for (const root of rootsOf(records, page)) {
+      drawnAgain(root);
+      again.add(root);
+    }
     waiting ||= requestAnimationFrame(() => {
       waiting = 0;
-      redrawn();
+      // They are read once more now that the frame has them as they are.
+      for (const root of again) drawnAgain(root);
+      again.clear();
+      lookAgain();
+      // Which component a part is one of is learned as the project draws, and what is learned from one thing tells of the parts of others. So a little after a change everything is read again, once for all that changed meanwhile.
+      settling ??= setTimeout(() => {
+        settling = undefined;
+        redrawn();
+      }, ALL_AGAIN_MS);
     });
   });
   changes.observe(page, { childList: true, subtree: true, characterData: true });
   return () => {
     changes.disconnect();
     cancelAnimationFrame(waiting);
+    clearTimeout(settling);
     if (host === page) host = null;
     if (world === board) world = null;
   };
 }
 
-/** What the project drew has changed: what is read from it is read again, and a part that is no longer there gives way to the nearest thing around it that is. */
+const PLACE = "matter-";
+
+/** The things on the board that these changes to the page are in. Each is drawn in an element of its own, straight in `page`. What is in none of them was taken away, and that is a change of its own. */
+function rootsOf(records: readonly MutationRecord[], page: HTMLElement): Set<string> {
+  const roots = new Set<string>();
+  const add = (node: Node | null) => {
+    if (node instanceof Element && node.slot.startsWith(PLACE)) roots.add(node.slot.slice(PLACE.length));
+  };
+  for (const { target, addedNodes, removedNodes } of records) {
+    if (target === page) {
+      for (const node of [...addedNodes, ...removedNodes]) add(node);
+      continue;
+    }
+    let node: Node | null = target;
+    while (node && node.parentNode !== page) node = node.parentNode;
+    add(node);
+  }
+  return roots;
+}
+
+/** Any of what the project drew may have changed, and what is read from it is all read again. */
 export function redrawn(): void {
+  shapes.clear();
+  lookAgain();
+}
+
+/** What the project drew has changed: what is read from it is read again, and a part that is no longer there gives way to the nearest thing around it that is. */
+function lookAgain(): void {
   version += 1;
   const state = get();
   // Under Interact nothing is looked into, and a screen in use may draw every frame.
@@ -88,7 +133,7 @@ function onBoard(parts: readonly Part[]): Part[] {
 function readParts(id: string, bare: boolean): Part[] {
   const { items } = get();
   const runtime = getRuntime();
-  const item = items.find((candidate) => candidate.id === id);
+  const item = itemsById(items).get(id);
   // A server that was started before Matter was last built still hands out the runtime it started with, which may not read parts.
   if (!runtime || typeof runtime.parts !== "function" || !host || item?.type !== "component") return [];
   const root = rootOf(items, id);
@@ -99,23 +144,28 @@ function readParts(id: string, bare: boolean): Part[] {
 }
 
 const NONE: Part[] = [];
-const shapes = new Map<string, { definitions: unknown; parts: Part[] }>();
-let shapesAt = -1;
+const shapes = new Map<string, { definitions: unknown; item: Item | undefined; root: string; times: number; parts: Part[] }>();
+/** How many times each thing on the board has been drawn again. */
+const times = new Map<string, number>();
+
+function drawnAgain(root: string): void {
+  times.set(root, (times.get(root) ?? 0) + 1);
+}
+
 const places = new Map<string, { version: number; definitions: unknown; measured: number; items: readonly Item[]; parts: Part[] }>();
 
-/** The parts of a component on the board, without where they are: what Layers and the panels go by. Read once for each change to what the project drew. */
+/** The parts of a component on the board, without where they are: what Layers and the panels go by. Read once for each change to the component, or to what the project drew for the thing on the board it is in. */
 export function shapeOf(id: string): Part[] {
-  const { runtime } = get();
-  if (shapesAt !== version) {
-    shapes.clear();
-    shapesAt = version;
-  }
+  const { runtime, items } = get();
+  const item = itemsById(items).get(id);
+  const root = item ? rootOf(items, id) : id;
+  const drawnTimes = times.get(root) ?? 0;
   const kept = shapes.get(id);
-  if (kept?.definitions === runtime.definitions) return kept.parts;
+  if (kept && kept.definitions === runtime.definitions && kept.item === item && kept.root === root && kept.times === drawnTimes) return kept.parts;
   const read = readParts(id, true);
   // One list for every component with no parts, so what draws from it is not drawn again for nothing.
   const parts = read.length > 0 ? read : NONE;
-  shapes.set(id, { definitions: runtime.definitions, parts });
+  shapes.set(id, { definitions: runtime.definitions, item, root, times: drawnTimes, parts });
   return parts;
 }
 
@@ -190,7 +240,7 @@ export function showPart(item: string, path: PartPath): void {
   const place = placeOf(host, root);
   if (!(place instanceof HTMLElement)) return;
   runtime.showPart(place, root === item ? undefined : item, path);
-  redrawn();
+  lookAgain();
 }
 
 /**
@@ -218,7 +268,7 @@ export function pointAtPart(item: string | null, path?: PartPath): void {
 /** What a part is called: its definition's name, and for the layout component, Row or Column by the way it lays out. */
 export function partName(part: Pick<Part, "component" | "values">): string {
   const { runtime } = get();
-  const definition = runtime.definitions.find((candidate) => candidate.id === part.component);
+  const definition = definitionsById(runtime.definitions).get(part.component);
   const layout = currentLayout();
   if (layout && part.component === layout.component) {
     const control = layout.direction?.control;

@@ -11,40 +11,61 @@ export interface PanelEdgeProps {
 }
 
 interface PanelProps {
-  side: "left" | "right";
   title: string;
   /** What the header says instead while the panel is rolled up. */
-  shutTitle?: string;
+  shutTitle: string;
   /** Rolled up, a panel is only its header, in the same place, with the same buttons in it. */
   open: boolean;
   /** Buttons at the end of the header. The one that rolls the panel up goes last, so it is under the pointer that pressed it either way. */
   actions?: ReactNode;
-  /** True while the panel is on its way out: it is drawn going, and takes no press. See `usePresence`. */
-  leaving?: boolean;
   /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
   footer?: ReactNode;
-  /** How wide it is. Left out, as wide as the stylesheet says. */
-  width?: number;
-  /** Given with a width, its inner edge is dragged to change that width. */
-  edge?: PanelEdgeProps;
+  /** How wide it is. */
+  width: number;
+  /** Its inner edge is dragged to change that width. */
+  edge: PanelEdgeProps;
   /** What stays under the header, in a `PanelBar`, and then what scrolls, in a `Scroll`. */
   children: ReactNode;
 }
 
-/** A panel that floats over one side of the canvas. It comes in from its side, and goes back the same way. Its button rolls it up into its header and down again, and nothing around it moves. */
-export function Panel({ side, title, shutTitle, open, actions, leaving = false, footer, width, edge, children }: PanelProps) {
+/** The panel that floats over the left side of the canvas. Its button rolls it up into its header and down again, and nothing around it moves. */
+export function Panel({ title, shutTitle, open, actions, footer, width, edge, children }: PanelProps) {
   const box = useRoll(open);
   return (
-    <section ref={box} className="m-ui m-surface m-panel" data-side={side} data-open={open} data-leaving={leaving} inert={leaving} aria-label={title} style={width === undefined ? undefined : { width }}>
-      {edge && open && width !== undefined && <PanelEdge side={side} width={width} {...edge} />}
+    <section ref={box} className="m-ui m-surface m-panel" data-side="left" data-open={open} aria-label={title} style={{ width }}>
+      {open && <PanelEdge width={width} {...edge} />}
       <header className="m-panel-header">
-        <h2 className="m-panel-title" data-swaps={shutTitle !== undefined}>
-          <span aria-hidden={shutTitle !== undefined && !open}>{title}</span>
-          {shutTitle !== undefined && <span aria-hidden={open}>{shutTitle}</span>}
+        <h2 className="m-panel-title">
+          <span aria-hidden={!open}>{title}</span>
+          <span aria-hidden={open}>{shutTitle}</span>
         </h2>
         {actions}
       </header>
       <div className="m-panel-body" inert={!open}>
+        {children}
+        {footer && <footer className="m-panel-footer">{footer}</footer>}
+      </div>
+    </section>
+  );
+}
+
+interface PlainPanelProps {
+  /** Which panel it is, for the stylesheet, which says where it goes and how large it is. */
+  side: "left" | "selection";
+  /** Names it for screen readers. */
+  label: string;
+  footer?: ReactNode;
+  /** Where it goes, when that is not the same from one time to the next. */
+  style?: CSSProperties;
+  ref?: Ref<HTMLElement>;
+  children: ReactNode;
+}
+
+/** A panel with no header, which opens from a button right beside it. The button opens it and closes it, so it has none of its own. */
+export function PlainPanel({ side, label, footer, style, ref, children }: PlainPanelProps) {
+  return (
+    <section ref={ref} className="m-ui m-surface m-panel" data-side={side} data-open="true" aria-label={label} style={style}>
+      <div className="m-panel-body">
         {children}
         {footer && <footer className="m-panel-footer">{footer}</footer>}
       </div>
@@ -59,11 +80,9 @@ const EDGE_STEP = 16;
  * The inner edge of a panel, which is dragged to make the panel wider or narrower. A double click puts it back
  * to its usual width, and with the keyboard on it the arrow keys move it.
  */
-function PanelEdge({ side, width, min, max, onResize }: PanelEdgeProps & { side: "left" | "right"; width: number }) {
+function PanelEdge({ width, min, max, onResize }: PanelEdgeProps & { width: number }) {
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ x: number; width: number } | undefined>(undefined);
-  /** The panel grows toward the middle of the window, which is to the right of the left one and to the left of the right one. */
-  const toward = side === "left" ? 1 : -1;
   return (
     <div
       className="m-panel-edge"
@@ -85,7 +104,7 @@ function PanelEdge({ side, width, min, max, onResize }: PanelEdgeProps & { side:
         setDragging(true);
       }}
       onPointerMove={(event) => {
-        if (start.current) onResize(start.current.width + (event.clientX - start.current.x) * toward);
+        if (start.current) onResize(start.current.width + event.clientX - start.current.x);
       }}
       onPointerUp={() => {
         start.current = undefined;
@@ -111,7 +130,7 @@ function PanelEdge({ side, width, min, max, onResize }: PanelEdgeProps & { side:
         // The arrows are the board's everywhere else, where they nudge what is selected.
         event.preventDefault();
         event.stopPropagation();
-        onResize(width + step * toward);
+        onResize(width + step);
       }}
     />
   );

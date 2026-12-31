@@ -8,12 +8,12 @@ import type { Direction } from "../../shared/layout.ts";
 import { isMenuPress } from "../../shared/platform.ts";
 import { openDetails } from "../app/details.ts";
 import { layoutFor } from "../app/layout.ts";
-import { addToBoard, openMenu } from "../app/menu.ts";
+import { addByTap, addToBoard, openMenu } from "../app/menu.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { usePaint } from "../app/page-theme.ts";
-import { cancelPlacing, DRAG_THRESHOLD, dropPlacing, startPlacing } from "../app/place.ts";
+import { cancelPlacing, DRAG_THRESHOLD, dropPlacing, startPlacing, type Look } from "../app/place.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
-import { foldOf } from "../app/sidebar.ts";
+import { foldOf, isNarrow } from "../app/sidebar.ts";
 import { FILL_WIDTH, fillsWidth, INSTANCE_LAYOUT, knownToFill, rememberFill } from "../app/sizing.ts";
 import { useStore } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
@@ -179,11 +179,15 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
   const press = useRef<{ x: number; y: number; dragging: boolean } | undefined>(undefined);
   /** The press that just ended was a drag, so the click that follows it opens nothing. */
   const dragged = useRef(false);
+  /** How it goes on the board: the way its tile shows it. */
+  const look: Look = way ? { state: undefined, values } : { state: firstState(definition) };
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || isMenuPress(event)) return;
     dragged.current = false;
-    press.current = { x: event.clientX, y: event.clientY, dragging: false };
+    // On a phone a finger scrolls the tiles, and a tap adds one.
+    if (event.pointerType === "touch" && isNarrow()) return;
+    press.current ={ x: event.clientX, y: event.clientY, dragging: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -192,7 +196,7 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
     start.dragging = true;
     dragged.current = true;
     // Dragged, it is picked up the way its tile shows it, and follows the pointer from here.
-    startPlacing(definition, way ? { state: undefined, values } : { state: firstState(definition) }, { x: event.clientX, y: event.clientY }, true);
+    startPlacing(definition, look, { x: event.clientX, y: event.clientY }, true);
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
     const start = press.current;
@@ -206,10 +210,11 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
     if (press.current?.dragging) cancelPlacing();
     press.current = undefined;
   };
-  // A click, or Enter with the keyboard on the tile, opens what there is to know about the component.
+  // A click, or Enter with the keyboard on the tile, opens what there is to know about the component. On a phone, where a tile cannot be dragged to the board, a tap adds it, and its details open from the bar over it.
   const onClick = (event: MouseEvent) => {
     if (dragged.current) return void (dragged.current = false);
     if (isMenuPress(event)) return;
+    if (isNarrow()) return addByTap(definition.id, look);
     openDetails(definition.id);
   };
   /** With the keyboard on the tile, Shift Enter puts the component on the board the way the tile shows it. Enter alone presses the tile. */
@@ -217,7 +222,7 @@ function ComponentTile({ definition, host, page, theme, open, way, values }: Pic
     if (event.key !== "Enter" || !event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
     event.preventDefault();
     event.stopPropagation();
-    addToBoard(definition.id, way ? { state: undefined, values } : { state: firstState(definition) });
+    addToBoard(definition.id, look);
   };
   /** A right-click opens the tile's menu: the component goes on the board the way the tile shows it. With Shift the browser's own menu opens. */
   const onContextMenu = (event: MouseEvent) => {

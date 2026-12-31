@@ -1,6 +1,6 @@
 /**
  * What a key reaches in Matter's own panels and bars: the heading that is
- * the third one down, the first field of the right panel, the field that
+ * the third one down, the first field of the properties, the field that
  * finds a component. The key handlers act on these and `KeyHints` draws
  * their caps on them, so a cap is always on the thing its key does.
  */
@@ -19,15 +19,15 @@ export function activeElement(): HTMLElement | null {
 
 /**
  * The headings that fold a section, counted down the left panel on its open
- * tab and then down the right panel. The ninth is the last that has a key.
+ * tab and then down the properties. The ninth is the last that has a key.
  */
 export function foldHeadings(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('.m-panel[data-side="left"] .m-heading.m-fold, .m-panel[data-side="right"] .m-heading.m-fold')].filter(live).slice(0, 9);
+  return (["left", "selection"] as const).flatMap((side) => [...root.querySelectorAll<HTMLElement>(`.m-panel[data-side="${side}"] .m-heading.m-fold`)]).filter(live).slice(0, 9);
 }
 
-/** The first field of the right panel, a line to type in or a list to pick from. Undefined when it has none, as with several things selected. */
+/** The first field of the properties, a line to type in or a list to pick from. Undefined when they are closed, or have none. */
 export function firstField(root: ParentNode): HTMLElement | undefined {
-  return [...root.querySelectorAll<HTMLElement>('.m-panel[data-side="right"] .m-panel-body :is(input:not([type="color"]), .m-select)')].find(live);
+  return [...root.querySelectorAll<HTMLElement>('.m-panel[data-side="selection"] .m-panel-body :is(input:not([type="color"]), .m-select)')].find(live);
 }
 
 /** The first control of the bar over what is selected. */
@@ -40,9 +40,9 @@ export function findField(root: ParentNode): HTMLInputElement | undefined {
   return [...root.querySelectorAll<HTMLInputElement>('.m-panel[data-side="left"] .m-panel-bar input')].find(live);
 }
 
-/** The button of the board's theme in the view bar, in a project with themes. */
-export function themeButton(root: ParentNode): HTMLElement | undefined {
-  return [...root.querySelectorAll<HTMLElement>('.m-toolbar[data-bar="view"] [data-keys="alt+m"]')].find(live);
+/** The percent in the view bar, which opens the menu of the view. */
+export function viewMenuButton(root: ParentNode): HTMLElement | undefined {
+  return [...root.querySelectorAll<HTMLElement>('.m-toolbar[data-bar="view"] .m-zoom-value')].find(live);
 }
 
 /** The mark that folds the row of a layer, when the row is in sight and has something under it. */

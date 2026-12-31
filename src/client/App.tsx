@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
-import { keepCamera, lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
+import { catchUp, keepCamera, lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
 import { followAddress } from "./app/details.ts";
 import { holdBackMenu } from "./app/menu.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
 import { isSmallScreen } from "../shared/narrow.ts";
-import { recallSidebar, underFinger } from "./app/sidebar.ts";
+import { isNarrow, recallSidebar, underFinger } from "./app/sidebar.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, takeToastUndo, toast, useStore } from "./app/store.ts";
 import { currentBoardTheme } from "./app/themes.ts";
@@ -18,23 +18,23 @@ import { KeyHints } from "./panels/KeyHints.tsx";
 import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { Menus } from "./panels/Menus.tsx";
 import { Offer } from "./panels/Offer.tsx";
-import { RightPanel } from "./panels/RightPanel.tsx";
-import { StyleBar } from "./panels/StyleBar.tsx";
+import { SelectionBar } from "./panels/SelectionBar.tsx";
 import { Dock, type DockFit } from "./panels/Toolbar.tsx";
+import { TopLine } from "./panels/TopLine.tsx";
 import { Button, LayerContext } from "./ui/index.ts";
 
 async function start(): Promise<void> {
   const info = await api.info();
   set({ info });
   recallSidebar();
-  // On a phone, held either way, the board comes first: both panels start rolled up, however they were left.
-  if (underFinger() && isSmallScreen({ w: window.innerWidth, h: window.innerHeight })) set({ panels: { left: false, right: false } });
+  // On a phone, held either way, the board comes first: the panel starts put away, however it was left.
+  if (underFinger() && isSmallScreen({ w: window.innerWidth, h: window.innerHeight })) set({ panelOpen: false });
   else {
     try {
-      const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
-      if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
+      const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown } | null;
+      if (panels) set({ panelOpen: panels.left !== false });
     } catch {
-      // Keep both panels open.
+      // Keep the panel open.
     }
   }
   startRuntime();
@@ -44,7 +44,7 @@ async function start(): Promise<void> {
   set({ boards });
   const wanted = new URLSearchParams(location.search).get("board") ?? lastBoard();
   await openBoard(boards.find((board) => board.id === wanted)?.id ?? (boards[0]?.id as string));
-  api.listen(onServerEvent);
+  api.listen(onServerEvent, () => void catchUp());
 }
 
 /**
@@ -87,6 +87,7 @@ export function App({ host }: { host: HTMLElement }) {
   usePage(host);
   const [dock, setDock] = useState<DockFit>("wide");
   const bare = useStore((state) => state.bare);
+  const narrow = useStore(isNarrow);
   const previewing = useStore((state) => state.tool === "interact");
   const boardName = useStore((state) => state.name);
   const componentName = useStore((state) => (state.details === null ? undefined : state.runtime.definitions.find((definition) => definition.id === state.details)?.name));
@@ -126,10 +127,10 @@ export function App({ host }: { host: HTMLElement }) {
       {/* Put away, it is all still there, only unseen and out of reach, so it comes back exactly as it was. */}
       <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} data-preview={previewing || undefined} inert={bare}>
         {/* First, so the panels lie over them. */}
-        <StyleBar />
+        <SelectionBar />
         <Offer />
         <LeftPanel host={host} />
-        <RightPanel />
+        {narrow && <TopLine />}
         <Dock onFit={setDock} />
         <Details host={host} />
         <Toast />

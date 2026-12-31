@@ -235,6 +235,8 @@ export type ServerEvent =
   | { type: "boards"; boards: BoardInfo[] }
   /** A board file changed on disk and Matter did not write it. `text` is undefined when it is not JSON. */
   | { type: "board"; id: string; text: string }
+  /** A window saved a board. `by` is the one that did, which has it already. The others read it again. */
+  | { type: "saved"; id: string; by: string }
   /** A token stylesheet changed on disk. */
   | { type: "tokens" }
   | { type: "reload" };

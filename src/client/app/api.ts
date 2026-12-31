@@ -1,5 +1,8 @@
 import { PATHS, type BoardInfo, type PageSources, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
 
+/** What this window goes by when it saves, so it knows its own saves from another window's. New each time the page loads. */
+export const WINDOW_ID = Math.random().toString(36).slice(2);
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(PATHS.api + path, init);
   if (!response.ok) throw new Error((await response.text()) || `The request failed (${response.status}).`);
@@ -14,10 +17,10 @@ export const api = {
     const response = await fetch(`${PATHS.api}boards/${encodeURIComponent(id)}`);
     return response.status === 200 ? response.text() : undefined;
   },
-  write: (id: string, text: string, keepalive = false) => request(`boards/${encodeURIComponent(id)}`, { method: "PUT", body: text, keepalive }),
+  write: (id: string, text: string, keepalive = false) => request(`boards/${encodeURIComponent(id)}?by=${WINDOW_ID}`, { method: "PUT", body: text, keepalive }),
   create: async (name: string): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
   /** Rename a board. Its file is renamed with it, so the answer carries the board's new id. */
-  rename: async (id: string, name: string): Promise<BoardInfo> => (await request(`boards/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
+  rename: async (id: string, name: string): Promise<BoardInfo> => (await request(`boards/${encodeURIComponent(id)}?by=${WINDOW_ID}`, { method: "PATCH", body: JSON.stringify({ name }) })).json() as Promise<BoardInfo>,
   /** A copy of a board, listed under the one it was made from. */
   duplicate: async (from: string): Promise<BoardInfo> => (await request("boards", { method: "POST", body: JSON.stringify({ from }) })).json() as Promise<BoardInfo>,
   /** Put the boards in this order. The answer is the list as it now is. */
@@ -33,9 +36,10 @@ export const api = {
   },
   /** The project's modules a page's components may come from, for the export. */
   sources: async (): Promise<PageSources> => (await request("sources")).json() as Promise<PageSources>,
-  /** Hear about board files as they change on disk. */
-  listen(onEvent: (event: ServerEvent) => void): () => void {
+  /** Hear about board files as they change on disk. `onOpen` is called each time the stream opens: again after a phone slept, when what it would have said meanwhile was lost. */
+  listen(onEvent: (event: ServerEvent) => void, onOpen: () => void): () => void {
     const source = new EventSource(`${PATHS.api}events`);
+    source.onopen = onOpen;
     source.onmessage = (message) => onEvent(JSON.parse(String(message.data)) as ServerEvent);
     return () => source.close();
   },

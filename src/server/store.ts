@@ -33,8 +33,8 @@ export class BoardStore {
   readonly assetsDir: string;
   /** The order the boards are listed in. A board it does not name comes after the ones it does, by its file name. */
   readonly orderFile: string;
-  /** The text Matter itself last wrote to each board, so its own saves are not mistaken for outside edits. */
-  private readonly written = new Map<string, string>();
+  /** The text Matter itself last wrote to each board and the window that asked for it, so its own saves are not mistaken for outside edits. */
+  private readonly written = new Map<string, { text: string; by: string }>();
 
   constructor(dir: string) {
     this.dir = dir;
@@ -118,19 +118,20 @@ export class BoardStore {
     }
   }
 
-  /** Write through a temporary file, so a reader never sees half a board. */
-  async write(id: string, text: string): Promise<void> {
+  /** Write through a temporary file, so a reader never sees half a board. `by` is the window that asked for it. */
+  async write(id: string, text: string, by = ""): Promise<void> {
     if (!isBoardId(id)) throw new Error("That is not a board name.");
     await mkdir(this.boardsDir, { recursive: true });
     const temporary = path.join(this.boardsDir, `.${id}.${randomBytes(4).toString("hex")}.tmp`);
-    this.written.set(id, text);
+    this.written.set(id, { text, by });
     await writeFile(temporary, text, "utf8");
     await rename(temporary, this.boardFile(id));
   }
 
-  /** True when `text` is what Matter itself last saved for this board. */
-  isOwnWrite(id: string, text: string): boolean {
-    return this.written.get(id) === text;
+  /** The window that saved `text`, when it is what Matter itself last wrote to this board. Nothing when it came from outside. */
+  writerOf(id: string, text: string): string | undefined {
+    const last = this.written.get(id);
+    return last?.text === text ? last.by : undefined;
   }
 
   /** A file name for a board of this name that no board has yet. */
@@ -171,7 +172,7 @@ export class BoardStore {
    * Give a board a new name. Its file takes the name too when that file name is free,
    * so `matter/boards/` reads like the list in the app.
    */
-  async rename(id: string, name: string): Promise<BoardInfo> {
+  async rename(id: string, name: string, by = ""): Promise<BoardInfo> {
     const clean = name.trim() || "Untitled";
     const text = await this.read(id);
     if (text === undefined) return this.create(clean);
@@ -180,7 +181,7 @@ export class BoardStore {
     let next = base;
     for (let count = 2; next !== id && existsSync(this.boardFile(next)); count += 1) next = `${base}-${count}`;
     const before = (await this.list()).map((other) => other.id);
-    await this.write(next, serializeBoard({ ...board, name: clean }));
+    await this.write(next, serializeBoard({ ...board, name: clean }), by);
     if (next !== id) {
       this.written.delete(id);
       await rm(this.boardFile(id), { force: true });

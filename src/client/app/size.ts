@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { parentOf, type ComponentItem, type Item } from "../../shared/board.ts";
-import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
+import { controlValues } from "../../shared/definitions.ts";
 import type { Point, Rect } from "../../shared/geometry.ts";
 import { sizeControl, type Layout, type SizedSide } from "../../shared/layout.ts";
 import { bodyOf, clickPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
@@ -14,17 +14,13 @@ import { canDrag, edgeRule, SIZED_SIDES, sizeNow, sizePatch, type SizeNow, type 
 import { childrenOf, rootOf, type HeldItem } from "../../shared/tree.ts";
 import { patchItems } from "./actions.ts";
 import { hasPlace } from "./items.ts";
-import { containerValues, currentLayout, fillToggles, isContainer, layoutFor, withValues } from "./layout.ts";
+import { containerValues, currentLayout, definitionOf, fillToggles, isContainer, layoutFor, withValues } from "./layout.ts";
 import { takesComponents } from "./nesting.ts";
 import { get, measure, sitsInRow, type State } from "./store.ts";
 
 /** What one side of something held can be told about its size, and what it is told now. */
 export interface SideSize extends Sizing {
   now: SizeNow;
-}
-
-function definitionOf(id: string): DefinitionInfo | undefined {
-  return get().runtime.definitions.find((candidate) => candidate.id === id);
 }
 
 /** True when what holds this runs across. A container says so itself. Anything else is read from where the browser put the thing. */

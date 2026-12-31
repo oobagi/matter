@@ -29,6 +29,25 @@ describe("camera", () => {
     expect(toScreen(camera, { x: 2000, y: 500 })).toEqual({ x: 600, y: 400 });
   });
 
+  it("goes as far out as a very big board needs, down to 1%", () => {
+    const phone = { w: 390, h: 700 };
+    const wide = { x: -1000, y: 0, w: 13_000, h: 4000 };
+    const camera = fitCamera(wide, phone, 0);
+    expect(camera.z).toBeCloseTo(0.03);
+    expect(toScreen(camera, { x: -1000, y: 0 }).x).toBeCloseTo(0, 0);
+    expect(toScreen(camera, { x: 12_000, y: 0 }).x).toBeCloseTo(390, 0);
+    expect(fitCamera({ x: 0, y: 0, w: 1_000_000, h: 10 }, phone).z).toBe(0.01);
+  });
+
+  it("only zooms in by hand from further out than a zoom by hand goes", () => {
+    const camera = { x: 7, y: 9, z: 0.02 };
+    const anchor = { x: 100, y: 100 };
+    expect(zoomAt(camera, anchor, 0.015).z).toBe(0.02);
+    expect(zoomAt(camera, anchor, 0.015).x).toBeCloseTo(camera.x);
+    expect(zoomAt(camera, anchor, 0.03).z).toBe(0.03);
+    expect(zoomAt({ ...camera, z: 0.06 }, anchor, 0.02).z).toBe(0.05);
+  });
+
   it("never zooms past 100% to fit something small", () => {
     expect(fitCamera({ x: 0, y: 0, w: 100, h: 100 }, { w: 1200, h: 800 }).z).toBe(1);
   });

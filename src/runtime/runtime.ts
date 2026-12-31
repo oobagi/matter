@@ -7,7 +7,7 @@ import { Component, createContext, createElement, useContext, useEffect, useLayo
 import { createRoot, type Root } from "react-dom/client";
 import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUTE, LINK_ATTRIBUTE, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ATTRIBUTE, WRAP_ATTRIBUTE, type InstanceCallbacks, type InstanceHandle, type InstanceProps, type InstanceStatus, type MatterRuntime, type Part, type RuntimeSnapshot, type TreeCallbacks, type TreeHandle, type TreeProps, type Where } from "../shared/bridge.ts";
 import type { Theme } from "../shared/config.ts";
-import { controlValues, describe, filledSides, findDefinitions, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
+import { controlValues, describe, filledSides, findDefinitions, missingReason, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { Rect } from "../shared/geometry.ts";
 import type { TreeNode } from "../shared/tree.ts";
 import { capture } from "./capture.ts";
@@ -39,6 +39,9 @@ let snapshot: RuntimeSnapshot = { status: "loading", definitions: [] };
 let generation = 0;
 const listeners = new Set<() => void>();
 const mounted = new Set<() => void>();
+
+/** True once the project's definitions have been read. Definitions that could not be read say why themselves, and no component is called missing for it. */
+const listed = (): boolean => snapshot.status === "ready" || snapshot.definitions.length > 0;
 
 function publish(next: RuntimeSnapshot): void {
   snapshot = next;
@@ -291,7 +294,7 @@ function isEmpty(info: DefinitionInfo, nodes: Record<string, TreeNode[]> | undef
 function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNode {
   const entry = loaded.get(node.component);
   const state = entry && node.state !== undefined ? entry.definition.states?.find((candidate) => candidate.label === node.state) : undefined;
-  const problem = !entry ? `No component has the id "${node.component}".` : node.state !== undefined && !state ? `${entry.info.name} has no state named "${node.state}".` : undefined;
+  const problem = missingReason(node, entry?.info, listed());
   useEffect(() => {
     held.onStatus(node.id, problem ? { kind: "missing", message: problem } : { kind: "ok" });
   }, [held, node.id, problem]);
@@ -417,7 +420,8 @@ function mount(element: HTMLElement, first: InstanceProps, callbacks: InstanceCa
     const entry = loaded.get(props.component);
     if (!entry) {
       root.render(null);
-      if (snapshot.status !== "loading") report({ kind: "missing", message: `No component has the id "${props.component}".` });
+      const problem = missingReason(props, undefined, listed());
+      if (problem) report({ kind: "missing", message: problem });
       return;
     }
     const { definition, info } = entry;

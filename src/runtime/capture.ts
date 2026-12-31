@@ -8,7 +8,7 @@
 import { Fragment, isValidElement, Profiler, StrictMode, Suspense, type ReactElement, type ReactNode } from "react";
 import type { CapturedPage, ComponentRef, PageNode, PageValue } from "../shared/page-code.ts";
 import type { TreeNode } from "../shared/tree.ts";
-import { nameOf } from "./parts.ts";
+import { isPlain, nameOf } from "./parts.ts";
 
 export interface CaptureHost {
   /** The component an element of Matter's own stands for: one that something holds. */
@@ -99,11 +99,6 @@ function isNode(value: unknown): boolean {
   if (value === null || value === undefined || typeof value === "boolean" || typeof value === "string" || typeof value === "number" || typeof value === "bigint") return true;
   if (Array.isArray(value)) return value.every(isNode);
   return isValidElement(value);
-}
-
-function isPlain(value: object): boolean {
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
 }
 
 /** What `nodes` draw, as the project's own components with their props and children. */

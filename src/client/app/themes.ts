@@ -1,6 +1,5 @@
 /** Which theme each thing on a board is shown in. */
 import type { BoxItem, Item } from "../../shared/board.ts";
-import { toOklch, type Rgba } from "../../shared/color.ts";
 import type { Theme } from "../../shared/config.ts";
 import { isHeld } from "../../shared/tree.ts";
 import { holdersOf, type Measure } from "./items.ts";
@@ -17,17 +16,12 @@ export function currentBoardTheme(state: Pick<State, "info" | "theme">): Theme |
 }
 
 /**
- * The theme one press goes to. A project with two themes has a button that
- * goes from one to the other, so there is one. With more, no single press
- * could say where it leads, and the button opens the list.
+ * The theme its key goes to. In a project with two themes the key goes from
+ * one to the other. With more, no single press could say where it leads, and
+ * the key opens the list.
  */
 export function otherTheme(themes: readonly Theme[], current: Theme | undefined): Theme | undefined {
   return themes.length === 2 ? themes.find((theme) => theme !== current) : undefined;
-}
-
-/** True when a page of this color is a dark one. Its theme is shown by a moon, and a light one by a sun. */
-export function readsDark(color: Pick<Rgba, "r" | "g" | "b">): boolean {
-  return toOklch(color).l < 0.55;
 }
 
 /**

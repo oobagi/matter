@@ -6,6 +6,6 @@ export { shortcutLabel } from "../../shared/platform.ts";
 export { ColorField, NumberField, TextField } from "./fields.tsx";
 export { LayerContext } from "./layer.tsx";
 export { ContextMenu, Menu, MenuGroup, MenuGroups, MenuItem, Popover, Select } from "./menu.tsx";
-export { ListRow, Panel, PanelBar, PanelSection, Tabs, Tile, Tiles, type Folding } from "./panel.tsx";
+export { ListRow, Panel, PanelBar, PanelSection, PlainPanel, Tabs, Tile, Tiles, type Folding } from "./panel.tsx";
 export { usePresence } from "./presence.ts";
 export { Scroll } from "./scroll.tsx";

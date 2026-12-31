@@ -217,7 +217,7 @@ The name is a definition's `name` or its id. The definition has to be live and l
 
 - The Screen button (`F`) makes a **screen**: a page with one of these in it, filling it. That one is the screen's own layout. It is never picked by itself and has no row in the Layers list: its direction, gap and padding are in the screen's panel, and what is dropped on the screen lands in it.
 - The Components tab starts with a **Row** and a **Column** tile: this component, set to run across or down. They are there when it has a direction control.
-- A selected one has a **Layout** section first in the right panel, with a control for each thing below, and a **Size** section under it. Something held by one gets a **Width** or a **Height** row in Size, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
+- A selected one has a **Layout** section first in its properties, with a control for each thing below, and a **Size** section under it. Something held by one gets a **Width** or a **Height** row in Size, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
 - `Shift A` wraps the selection in one, and `Alt Shift A` or the Unwrap button beside Layout unwraps it.
 - The Layers list names each one **Row** or **Column**, by the way it runs.
 
@@ -273,7 +273,7 @@ The value that means "no size of its own" is Hug. For a select that is `auto`, `
 
 The edge sizes the thing before it. When that one is set to Fill it takes the room that is left, so the edge sizes the thing after it instead. When neither has a size to set, the edge does not move, and inside a selected stack it says why.
 
-The same control is in the right panel as a **Width** or **Height** row: Hug, Fill, the named sizes, or Fixed with a number. Along the way the stack runs, a toggle from the table above is enough for a row of Hug and Fill. Across it, the row is there only when the component has a control for that side. A side the component can be told nothing about has no row. The size controls count on the layout component and on any other component, by the same exact names.
+The same control is in its properties as a **Width** or **Height** row: Hug, Fill, the named sizes, or Fixed with a number. Along the way the stack runs, a toggle from the table above is enough for a row of Hug and Fill. Across it, the row is there only when the component has a control for that side. A side the component can be told nothing about has no row. The size controls count on the layout component and on any other component, by the same exact names.
 
 The second example app, [`examples/plain-app`](../examples/plain-app), names everything its own way.
 
@@ -410,7 +410,7 @@ export default {
 | `name` | What the theme is called in Matter and in board files. |
 | `class` | The class that turns it on. Empty for the look your page has with no class. Several classes, separated by spaces, work too. |
 
-The first theme is the one a board starts in. The theme button in the bottom right corner sets the theme of the whole board. With two themes it is a toggle: it shows a sun in a light theme and a moon in a dark one, and a press goes to the other. With more than two it opens the list, since one press could not say where it leads. A frame or a section can name its own theme in its properties, which also offers "Same as board", so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
+The first theme is the one a board starts in. The menu under the zoom percent lists the themes, and sets the theme of the whole board. With two themes, `Option M` goes from one to the other. A frame or a section can name its own theme in its properties, which also offers "Same as board", so light and dark can sit side by side. A frame's or a section's theme applies to everything wholly inside it. Both are kept in the board file.
 
 Matter puts the theme's class on an element around each component, and gives a frame the page background of its theme. For that to work, your CSS has to answer to the class **on any element**, not only on `<html>`:
 
@@ -559,7 +559,7 @@ While the details are open:
 - the board under them still moves. Scroll or pinch over it, drag it, hold Space and drag, or use the hand tool and the zoom buttons, and the details stay open where they are. Scrolling over the details scrolls the details;
 - nothing on the board can be changed until they are closed. A click on the board closes them and does nothing else, the way a click beside a menu closes the menu. So do the cross, Escape, and picking a tool that draws;
 - a click on another tile shows that component, and the search still narrows the tiles;
-- the details are in the board's theme. The theme button in the bottom right corner still works, and the details change with the board at once.
+- the details are in the board's theme. The theme can still be changed in the menu under the zoom percent, and the details change with the board at once.
 
 Every picture in the details can be dragged onto the board. The live component at the top goes down with its controls as you have set them, and a state goes down as that state. While you drag, the details are out of the way and the component follows the pointer, drawn at the size it will have on the board. Let go on the board and it goes down there, selected and ready to move, and the details close. Over a page or a component that takes others it goes into that, as it does from a tile. Escape, or letting go anywhere else, gives it up, and the details come back as they were.
 
@@ -596,7 +596,7 @@ Three things follow:
 - When two definitions show the same component (a "Primary Button" and a "Button", both `<Button>`), its parts are named after the first of them, unless one is named after the component.
 - To learn this before anything is on a board, Matter calls each `render` once, off screen, with its controls as they start. A `render` should have no side effects, as in any React code.
 
-**What a part shows.** Its definition's name, and what it says. That comes from the props it was given: `name`, then `title`, then `label`, then any other prop that holds words, then `children` when they are words. A prop that is one of a few choices does not count: one with a select control, or one with no control that reads as a name from code, a path or a number, such as `ml`, `ghost`, `/jobs/3` or `9:30`. With no words among its props, a part says the first words it draws, or else its placeholder, `aria-label` or `alt`. The right panel lists the props it was given, as plain text:
+**What a part shows.** Its definition's name, and what it says. That comes from the props it was given: `name`, then `title`, then `label`, then any other prop that holds words, then `children` when they are words. A prop that is one of a few choices does not count: one with a select control, or one with no control that reads as a name from code, a path or a number, such as `ml`, `ghost`, `/jobs/3` or `9:30`. With no words among its props, a part says the first words it draws, or else its placeholder, `aria-label` or `alt`. Its properties list the props it was given, as plain text:
 
 | A prop that is | Reads |
 |---|---|

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { dotLevels, gridRange, MIN_DOT_GAP } from "../src/client/canvas/dot-grid.ts";
-import { MAX_ZOOM, MIN_ZOOM } from "../src/shared/geometry.ts";
+import { MAX_ZOOM, MIN_FIT_ZOOM } from "../src/shared/geometry.ts";
 
 /** Zoom levels from the minimum to the maximum, in small even ratios. */
 function zoomSweep(): number[] {
   const zooms: number[] = [];
-  for (let zoom = MIN_ZOOM; zoom <= MAX_ZOOM; zoom *= 1.01) zooms.push(zoom);
+  for (let zoom = MIN_FIT_ZOOM; zoom <= MAX_ZOOM; zoom *= 1.01) zooms.push(zoom);
   return zooms;
 }
 

@@ -232,7 +232,8 @@ function isDrawn(value: unknown): boolean {
   return Array.isArray(value) && value.some((item) => isDrawn(item));
 }
 
-function isPlain(value: object): boolean {
+/** True for an object written out as one, and not something of a kind of its own. */
+export function isPlain(value: object): boolean {
   const proto = Object.getPrototypeOf(value) as unknown;
   return proto === Object.prototype || proto === null;
 }

@@ -9,12 +9,13 @@
  * another component, is the exception: the order there is the layout, so a
  * move in the list is a move on the screen.
  */
-import { endItem, isBox, isJoined, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
-import { controlValues, type DefinitionInfo } from "../../shared/definitions.ts";
+import { endItem, isBox, isJoined, itemsById, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
+import { controlValues, definitionsById, type DefinitionInfo } from "../../shared/definitions.ts";
 import type { Point } from "../../shared/geometry.ts";
 import { layoutValues, type Layout } from "../../shared/layout.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
 import { boundsOf, holdersOf, isHolder, putIn, type Measure } from "./items.ts";
+import type { State } from "./store.ts";
 
 export interface Layer {
   item: Item;
@@ -26,6 +27,44 @@ export interface Layer {
   children: Layer[];
   /** True for a page, and for a component that takes others: components can be put in it. */
   takes: boolean;
+}
+
+/** What the list goes by of the store, but for how it is folded. */
+export type ListView = Pick<State, "boardId" | "items" | "selection" | "part" | "measured" | "drawn">;
+
+/**
+ * The store as the list shows it. While a drag on the board moves or sizes
+ * something, or draws a box over it, this stays what it was when the drag
+ * began, and is what the board has come to as soon as the drag ends. So a
+ * step of a drag draws nothing in the list, where nothing could be read in
+ * passing anyway.
+ */
+export function stillView(): (state: ListView & { dragging: boolean; overlay: Pick<State["overlay"], "marquee"> }) => ListView {
+  let last: ListView | undefined;
+  return (state) => {
+    const { boardId, items, selection, part, measured, drawn } = state;
+    if (last?.boardId === boardId) {
+      if (state.dragging || state.overlay.marquee !== null) return last;
+      if (last.items === items && last.selection === selection && last.part === part && last.measured === measured && last.drawn === drawn) return last;
+    }
+    last = { boardId, items, selection, part, measured, drawn };
+    return last;
+  };
+}
+
+/** What a thing is in, from the nearest out: the section, frame, group or component around it, what that is in, and so on. */
+export function holdersAbove(items: readonly Item[], id: string, measure: Measure): string[] {
+  const byId = itemsById(items);
+  const holders = holdersOf(items, measure);
+  const above: string[] = [];
+  for (let at = byId.get(id); at; ) {
+    const parent = isHeld(at) ? at.parent : holders.get(at.id);
+    // A file written by hand may say two things are in one another.
+    if (parent === undefined || parent === null || parent === id || above.includes(parent)) break;
+    above.push(parent);
+    at = byId.get(parent);
+  }
+  return above;
 }
 
 /** Says whether components can be put in an item: a page, or a component with slots. */
@@ -150,7 +189,7 @@ export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo
     case "image":
       return (item.src && fileName(item.src)) || "Image";
     case "component": {
-      const definition = definitions.find((candidate) => candidate.id === item.component);
+      const definition = definitionsById(definitions).get(item.component);
       if (layout && item.component === layout.component && item.state === undefined) return layoutValues(layout, controlValues(definition?.controls ?? {}, item.values)).direction === "row" ? "Row" : "Column";
       const name = definition?.name ?? item.component;
       return item.state ? `${name} · ${item.state}` : name;
@@ -161,7 +200,7 @@ export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo
       // A connector goes by what it joins, so a board with many of them does not list the same word over and over.
       const end = (at: ArrowItem["from"]) => {
         const id = endItem(at);
-        const found = id === undefined ? undefined : items.find((other) => other.id === id);
+        const found = id === undefined ? undefined : itemsById(items).get(id);
         return found && isBox(found) ? layerName(found, definitions) : undefined;
       };
       const from = end(item.from);
@@ -188,7 +227,7 @@ const WORD_CONTROLS = ["label", "title", "name", "text", "heading"];
  */
 export function layerWords(item: Item, definitions: readonly Pick<DefinitionInfo, "id" | "controls">[] = []): string | undefined {
   if (item.type !== "component" || item.name || item.state !== undefined) return undefined;
-  const controls = definitions.find((definition) => definition.id === item.component)?.controls;
+  const controls = definitionsById(definitions).get(item.component)?.controls;
   if (!controls) return undefined;
   const values = controlValues(controls, item.values);
   const words = (name: string) => (controls[name]?.type === "text" ? firstLine(String(values[name] ?? "")) : "");

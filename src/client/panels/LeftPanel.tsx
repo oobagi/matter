@@ -7,10 +7,10 @@ import { createBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts"
 import { closeDetails } from "../app/details.ts";
 import { collapseLayers } from "../app/keys.ts";
 import { openMenu } from "../app/menu.ts";
-import { foldOf, isNarrow, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
+import { foldOf, isNarrow, PANEL_WIDTH, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { get, set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
-import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, Scroll, Tabs, TextField } from "../ui/index.ts";
+import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, PlainPanel, Scroll, Tabs, TextField } from "../ui/index.ts";
 import { Components } from "./Components.tsx";
 import { Layers } from "./Layers.tsx";
 import { BoardItems } from "./Menus.tsx";
@@ -205,13 +205,14 @@ function UnsavedTokens({ count }: { count: number }) {
  * tokens, in a project whose config names a stylesheet of them.
  */
 export function LeftPanel({ host }: { host: HTMLElement }) {
-  const open = useStore((state) => state.panels.left);
+  const open = useStore((state) => state.panelOpen);
   const info = useStore((state) => state.info);
   const name = useStore((state) => state.name);
   const wanted = useStore((state) => state.leftTab);
   const unsaved = useStore((state) => Object.keys(state.tokens.edits).length);
-  const width = useStore((state) => shownWidth(state, "left"));
+  const width = useStore(shownWidth);
   const narrow = useStore(isNarrow);
+  const details = useStore((state) => state.details !== null);
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
   const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut?: string }[] = [
@@ -221,19 +222,33 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
     ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes", shortcut: "alt+k" }] : []),
   ];
 
+  const footer = unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {};
+  const inside = (
+    <>
+      <PanelBar>{info && <Tabs label="Show" value={tab} options={tabs} onChange={setLeftTab} />}</PanelBar>
+      {tab === "layers" ? <LayersTab /> : tab === "components" ? <Components host={host} /> : <Tokens />}
+    </>
+  );
+
+  // On a phone it drops down from the board's name, which shows it and hides it, so it is there only while it is open. A component's details lie in the same place, and it is back once they close.
+  if (narrow) {
+    return open && !details ? (
+      <PlainPanel side="left" label={info?.project ?? ""} {...footer}>
+        {inside}
+      </PlainPanel>
+    ) : null;
+  }
   return (
     <Panel
-      side="left"
       title={info?.project ?? ""}
       shutTitle={name}
       open={open}
-      // In a narrow window it is as wide as the window, which the stylesheet says, and has no edge to drag.
-      {...(narrow ? {} : { width, edge: { min: PANEL_WIDTHS.left.min, max: PANEL_WIDTHS.left.max, onResize: (next: number | undefined) => setPanelWidth("left", next) } })}
-      actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut={"mod+shift+\\"} tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={() => togglePanel("left")} />}
-      {...(unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {})}
+      width={width}
+      edge={{ min: PANEL_WIDTH.min, max: PANEL_WIDTH.max, onResize: setPanelWidth }}
+      actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut={"mod+shift+\\"} tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={togglePanel} />}
+      {...footer}
     >
-      <PanelBar>{info && <Tabs label="Show" value={tab} options={tabs} onChange={setLeftTab} />}</PanelBar>
-      {tab === "layers" ? <LayersTab /> : tab === "components" ? <Components host={host} /> : <Tokens />}
+      {inside}
     </Panel>
   );
 }

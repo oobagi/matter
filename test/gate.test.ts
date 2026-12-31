@@ -169,6 +169,45 @@ describe("Matter opened to the network", () => {
     expect(await board()).toContain("Saved");
   });
 
+  it("sends a picture once, and again only when it has changed", async () => {
+    const file = path.join(root, "matter", "assets", "dot.png");
+    const address = "/__matter/assets/dot.png";
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "one");
+    const first = await request(port, address, { headers: { Cookie: cookie } });
+    expect(first).toMatchObject({ status: 200, body: "one" });
+    const tag = String(first.headers.etag);
+    const again = await request(port, address, { headers: { Cookie: cookie, "If-None-Match": `"other", ${tag}` } });
+    expect(again).toMatchObject({ status: 304, body: "" });
+    expect(again.headers.etag).toBe(tag);
+    // A copy the browser has is no way past the key.
+    expect((await request(port, address, { headers: { "If-None-Match": tag } })).status).toBe(401);
+    // As long as before, and written over in place.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await writeFile(file, "two");
+    expect(await request(port, address, { headers: { Cookie: cookie, "If-None-Match": tag } })).toMatchObject({ status: 200, body: "two" });
+  });
+
+  it("tells every window which one saved a board", async () => {
+    const heard = new Promise<string>((resolve, reject) => {
+      const stream = http.get({ host: "127.0.0.1", port, path: "/__matter/api/events", headers: { Cookie: cookie } }, (response) => {
+        let text = "";
+        response.on("data", (chunk: Buffer) => {
+          text += chunk.toString("utf8");
+          const found = /^data: (.*"by":"window-a".*)$/m.exec(text)?.[1];
+          if (found === undefined) return;
+          resolve(found);
+          stream.destroy();
+        });
+      });
+      stream.on("error", reject);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const saved = await request(port, "/__matter/api/boards/first?by=window-a", { method: "PUT", headers: { Cookie: cookie }, body: `{"version":1,"name":"From A","items":[]}` });
+    expect(saved.status).toBe(200);
+    expect(JSON.parse(await heard)).toEqual({ type: "saved", id: "first", by: "window-a" });
+  });
+
   it("refuses another site's page, and another name for this server, even with the key", async () => {
     const before = await board();
     const other = await request(port, "/__matter/api/boards/first", { method: "PUT", headers: { Cookie: cookie, Origin: "http://evil.example" }, body: `{"version":1,"name":"Theirs","items":[]}` });

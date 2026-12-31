@@ -142,16 +142,18 @@ export interface State {
   /** The zoom is changing step after step: the wheel or two fingers are zooming, or the view is on its way to a screen in Preview. See `zoomUnderWay`. */
   zooming: boolean;
   viewport: Size;
-  /** Which side panels are open. One that is not is rolled up into its header. */
-  panels: { left: boolean; right: boolean };
+  /** The left panel is open. When it is not, it is rolled up into its header, and on a phone it is away. */
+  panelOpen: boolean;
+  /** The panel with the properties of what is selected is open beside it. */
+  properties: boolean;
   /** Everything of Matter's over the canvas is put away, to look at the board alone. It all comes back as it was. */
   bare: boolean;
   /** Where the pointer is over the canvas, from its top left corner, while a tool that puts something down is picked. Null when it is elsewhere. */
   pointer: Point | null;
   /** The tab the left panel is on. */
   leftTab: LeftTab;
-  /** How wide each side panel is. A drag of a panel's inner edge changes it, and it is kept in the browser. */
-  widths: Readonly<Record<"left" | "right", number>>;
+  /** How wide the left panel is. A drag of its inner edge changes it, and it is kept in the browser. */
+  panelWidth: number;
   /** The sections of the panels that are folded shut, and the sections and frames in the Layers list that are, by key. */
   folded: Readonly<Record<string, true>>;
   /** The item the pointer is over in the Layers list, marked on the board. */
@@ -182,8 +184,6 @@ export interface State {
   overlay: Overlay;
   /** The page's background color in each theme, by the theme's name. */
   pageColors: Readonly<Record<string, string>>;
-  /** Whether the page is dark in each theme, by the theme's name. */
-  pageDark: Readonly<Record<string, boolean>>;
   /** Goes up when the page's stylesheets change, so a color read from them is read again. */
   styles: number;
   tokens: TokensState;
@@ -247,11 +247,12 @@ let state: State = {
   camera: { x: 0, y: 0, z: 1 },
   zooming: false,
   viewport: { w: 0, h: 0 },
-  panels: { left: true, right: true },
+  panelOpen: true,
+  properties: false,
   bare: false,
   pointer: null,
   leftTab: "layers",
-  widths: { left: 300, right: 264 },
+  panelWidth: 300,
   folded: {},
   hovered: null,
   played: NO_PLAYED,
@@ -267,7 +268,6 @@ let state: State = {
   help: false,
   overlay: NO_OVERLAY,
   pageColors: {},
-  pageDark: {},
   styles: 0,
   tokens: { files: [], edits: {}, saving: false },
   problems: {},
@@ -323,11 +323,13 @@ export function set(patch: Partial<State>): void {
   // A part is in the one thing selected, so whatever selects something is on the thing itself unless it says otherwise.
   const whole = "selection" in patch && !("part" in patch) && state.part !== null ? { part: null } : {};
   if ("selection" in patch) fellBack = false;
+  // The properties are of what is selected, so with nothing selected they are closed.
+  const closed = patch.selection?.length === 0 && state.properties ? { properties: false } : {};
   // Preview ends with the tool it runs under. Back on the same board, the view and the selection are as they were before it. Another board has its own, and is opened for editing.
   const switched = patch.boardId !== undefined && patch.boardId !== state.boardId;
   const ended = !leaving ? {} : switched ? { preview: null, tool: "select" as const } : state.preview ? { preview: null, ...previewBack(state.preview, patch.items ?? state.items) } : {};
   // Words are typed in the item that is open, so whatever opens or closes one ends them unless it says otherwise.
-  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...whole, ...patch, ...(leaving ? endRun() : {}), ...ended };
+  state = { ...state, ...("editing" in patch && !("wording" in patch) ? { wording: null } : {}), ...whole, ...closed, ...patch, ...(leaving ? endRun() : {}), ...ended };
   for (const listener of listeners) listener();
 }
 

@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fitCamera } from "../src/shared/geometry.ts";
 import { previewCamera } from "../src/client/app/preview.ts";
-import { isNarrowWidth, isSmallScreen, NARROW_DOCK, NARROW_PADDING, NARROW_PREVIEW_DOCK, NARROW_TOP, narrowFreeArea, panelsAfter } from "../src/shared/narrow.ts";
+import { isNarrowWidth, isSmallScreen, NARROW, NARROW_DOCK, NARROW_PADDING, NARROW_PANEL_SHARE, NARROW_PANEL_TOP, NARROW_TOP, narrowFreeArea } from "../src/shared/narrow.ts";
 
 describe("a narrow window", () => {
   it("is one narrower than 600, once it has been measured", () => {
@@ -19,10 +20,12 @@ describe("a narrow window", () => {
     expect(isSmallScreen({ w: 1440, h: 900 })).toBe(false);
   });
 
-  it("leaves the board all of its width, between the line with the name and the bars", () => {
+  it("leaves the board all of its width, between the line with the name and the tools", () => {
     expect(narrowFreeArea({ w: 390, h: 844 })).toEqual({ x: 0, y: NARROW_TOP, w: 390, h: 844 - NARROW_TOP - NARROW_DOCK });
+    // With the panel open, what is under it is left.
+    expect(narrowFreeArea({ w: 390, h: 844 }, true)).toEqual({ x: 0, y: 490, w: 390, h: 844 - 490 - NARROW_DOCK });
     // Never so little that nothing could be fit in it.
-    expect(narrowFreeArea({ w: 390, h: 300 }).h).toBe(200);
+    expect(narrowFreeArea({ w: 390, h: 200 }).h).toBe(120);
   });
 
   it("fits a board inside what is free", () => {
@@ -39,30 +42,18 @@ describe("a narrow window", () => {
     expect(bottom).toBeLessThanOrEqual(844 - NARROW_DOCK);
   });
 
-  it("shows a whole screen in Preview above both bars", () => {
+  it("shows a whole screen in Preview above the bar", () => {
     const screen = { x: 100, y: 200, w: 390, h: 844 };
-    const camera = previewCamera(screen, { w: 390, h: 844 }, true);
-    expect((screen.y + screen.h) * camera.z + camera.y).toBeLessThanOrEqual(844 - NARROW_PREVIEW_DOCK + 1);
+    const camera = previewCamera(screen, { w: 390, h: 844 });
+    expect((screen.y + screen.h) * camera.z + camera.y).toBeLessThanOrEqual(844 - 76 + 1);
     expect(screen.y * camera.z + camera.y).toBeGreaterThanOrEqual(15);
-    // A window that is not a phone's keeps the room it always kept, however narrow it is.
-    expect(previewCamera(screen, { w: 390, h: 844 })).toEqual(previewCamera(screen, { w: 390, h: 844 }, false));
-    expect(previewCamera(screen, { w: 390, h: 844 }).z).toBeCloseTo((844 - 16 - 76) / 844, 5);
-    const wide = previewCamera(screen, { w: 1280, h: 800 });
-    expect((screen.y + screen.h) * wide.z + wide.y).toBeLessThanOrEqual(800 - 76 + 1);
-    expect(wide.z).toBeCloseTo((800 - 16 - 76) / 844, 5);
+    expect(camera.z).toBeCloseTo((844 - 16 - 76) / 844, 5);
   });
 
-  it("opens one panel at a time", () => {
-    expect(panelsAfter({ left: false, right: true }, "left", true, true)).toEqual({ left: true, right: false });
-    expect(panelsAfter({ left: true, right: false }, "right", true, true)).toEqual({ left: false, right: true });
-    // Putting one away leaves the other as it is.
-    expect(panelsAfter({ left: true, right: false }, "left", false, true)).toEqual({ left: false, right: false });
-  });
-});
-
-describe("a window that is not narrow", () => {
-  it("opens and puts away each panel by itself", () => {
-    expect(panelsAfter({ left: false, right: true }, "left", true, false)).toEqual({ left: true, right: true });
-    expect(panelsAfter({ left: true, right: true }, "right", false, false)).toEqual({ left: true, right: false });
+  it("has the same numbers in the stylesheet", () => {
+    const css = readFileSync(new URL("../src/client/styles/index.css", import.meta.url), "utf8");
+    const narrow = css.slice(css.indexOf(`@media (width < ${NARROW}px) and (pointer: coarse)`));
+    expect(narrow).toContain(`top: ${NARROW_PANEL_TOP}px;`);
+    expect(narrow).toContain(`height: ${NARROW_PANEL_SHARE * 100}%;`);
   });
 });
