@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./app/api.ts";
-import { lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
+import { keepCamera, lastBoard, onServerEvent, openBoard, saveNow, undo } from "./app/board.ts";
 import { followAddress } from "./app/details.ts";
 import { holdBackMenu } from "./app/menu.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
@@ -104,7 +104,11 @@ export function App({ host }: { host: HTMLElement }) {
     // After everything in Matter has heard a right-click, so what opened a menu of its own has said so.
     const root = host.shadowRoot;
     root?.addEventListener("contextmenu", holdBackMenu as EventListener);
-    const flush = () => void saveNow(true);
+    // The page is going away: the board is saved, and the view it was left on is written down with it.
+    const flush = () => {
+      keepCamera();
+      void saveNow(true);
+    };
     window.addEventListener("beforeunload", flush);
     window.addEventListener("pagehide", flush);
     return () => {

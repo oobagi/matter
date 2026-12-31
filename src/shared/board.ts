@@ -249,6 +249,22 @@ export function parentOf(item: Item): string | undefined {
   return item.type === "component" ? item.parent : undefined;
 }
 
+const indexed = new WeakMap<readonly Item[], ReadonlyMap<string, Item>>();
+
+/**
+ * The items of a list by their id. It is made once for each list and kept for as long as the list is, so asking about
+ * one thing after another on a large board does not go through the whole board each time. A list of items is never
+ * changed in place: every change makes a new list, which gets a map of its own.
+ */
+export function itemsById(items: readonly Item[]): ReadonlyMap<string, Item> {
+  let byId = indexed.get(items);
+  if (!byId) {
+    byId = new Map(items.map((item) => [item.id, item]));
+    indexed.set(items, byId);
+  }
+  return byId;
+}
+
 /** True for a frame that is a page. */
 export function isPage(item: Item | undefined): item is FrameItem & { page: true } {
   return item?.type === "frame" && item.page === true;

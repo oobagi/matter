@@ -2170,6 +2170,10 @@
     height: 0;
     transform-origin: 0 0;
   }
+  /* While it is being zoomed the board is kept as one picture, which is scaled, and not painted again at each step. It is painted sharp again when the zoom stops. */
+  .m-world[data-zooming="true"] {
+    will-change: transform;
+  }
   .m-item {
     position: absolute;
     display: block;
@@ -3294,6 +3298,8 @@
     content: "";
     position: absolute;
     inset: 0;
+    /* The zoom is not inherited, so the line takes it from the component it is around. */
+    --m-zoom: inherit;
     border-radius: calc(1px / var(--m-zoom, 1));
     box-shadow: 0 0 0 calc(1.5px / var(--m-zoom, 1)) var(--m-accent);
   }

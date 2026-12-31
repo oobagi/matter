@@ -354,13 +354,16 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
  * little room, with a faint dashed line around it. The line is a middle gray,
  * which shows on a light surface and on a dark one: a component in a dark
  * theme can sit on the light board, where its own text color would be lost.
+ * The line is as thin however far the board is zoomed. The canvas says how
+ * far on the element that is marked empty, and since the number is not
+ * inherited, what is drawn inside that element takes it from there.
  * This is only ever on a board, never in what is exported.
  */
 function markEmpties(): void {
   if (document.getElementById("matter-empties")) return;
   const style = document.createElement("style");
   style.id = "matter-empties";
-  style.textContent = `[${ITEM_ATTRIBUTE}][${EMPTY_ATTRIBUTE}]:empty, [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: calc(1px / var(--m-zoom, 1)) dashed rgb(128 128 128); outline-offset: calc(-1px / var(--m-zoom, 1)); background-image: linear-gradient(rgb(128 128 128 / 0.08) 0 0); }`;
+  style.textContent = `[${ITEM_ATTRIBUTE}][${EMPTY_ATTRIBUTE}]:empty, [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { min-width: 48px; min-height: 48px; box-sizing: border-box; outline: calc(1px / var(--m-zoom, 1)) dashed rgb(128 128 128); outline-offset: calc(-1px / var(--m-zoom, 1)); background-image: linear-gradient(rgb(128 128 128 / 0.08) 0 0); } [${BOX_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty, [${WRAP_ATTRIBUTE}][${EMPTY_ATTRIBUTE}] > :empty { --m-zoom: inherit; }`;
   document.head.append(style);
 }
 

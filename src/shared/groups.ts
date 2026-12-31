@@ -6,13 +6,13 @@
  * page or a component holds is laid out by that, and is wrapped in a row or
  * a column to be kept together. Pure: every function returns a new value.
  */
-import { parentOf, type GroupItem, type Item } from "./board.ts";
+import { itemsById, parentOf, type GroupItem, type Item } from "./board.ts";
 import { clickPick, drillPick } from "./pick.ts";
 import { rootOf } from "./tree.ts";
 
 /** The groups `id` is in, the nearest first. */
 export function groupsOf(items: readonly Item[], id: string): string[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   const up: string[] = [];
   for (let at = byId.get(id)?.group; at !== undefined && !up.includes(at) && byId.get(at)?.type === "group"; at = byId.get(at)?.group) up.push(at);
   return up;

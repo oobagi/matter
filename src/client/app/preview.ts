@@ -13,7 +13,7 @@ import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
 import { aboveOf, boundsOf, insideOf, unseenIn } from "./items.ts";
 import { isNarrow } from "./sidebar.ts";
-import { get, measure, set, type State } from "./store.ts";
+import { get, measure, set, zoomUnderWay, type State } from "./store.ts";
 
 /** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
 const CLEAR = 16;
@@ -76,6 +76,7 @@ function moveTo(to: Camera): void {
     if (get().tool !== "interact") return;
     const t = Math.min(1, (now - start) / MOVE_MS);
     const eased = 1 - (1 - t) ** 3;
+    if (to.z !== from.z) zoomUnderWay();
     set({ camera: t === 1 ? to : { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased, z: from.z + (to.z - from.z) * eased } });
     if (t < 1) moving = requestAnimationFrame(step);
   };

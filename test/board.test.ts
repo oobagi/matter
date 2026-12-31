@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inPaintedOrder, isBoardId, linkedFrame, parseBoard, serializeBoard, slugify, type Board, type Item } from "../src/shared/board.ts";
+import { inPaintedOrder, isBoardId, itemsById, linkedFrame, parseBoard, serializeBoard, slugify, type Board, type Item } from "../src/shared/board.ts";
 
 describe("parseBoard", () => {
   it("fills in what a hand-written item leaves out", () => {
@@ -336,6 +336,30 @@ describe("pages and what is held", () => {
     expect(board.items[4]).toMatchObject({ id: "in", parent: "top" });
     expect(problems).toHaveLength(3);
     expect(problems[0]).toBe(`"a" was put on the board on its own: it is inside itself.`);
+  });
+});
+
+describe("itemsById", () => {
+  const note = (id: string, x = 0): Item => ({ id, type: "note", x, y: 0, w: 100, h: 100, color: "yellow", text: id });
+
+  it("is made once for a list, however often it is asked for", () => {
+    const items = [note("a"), note("b")];
+    const byId = itemsById(items);
+    expect(byId.get("b")).toBe(items[1]);
+    expect(byId.get("gone")).toBeUndefined();
+    expect(itemsById(items)).toBe(byId);
+  });
+
+  it("is made again for the list a change leaves, and the one before keeps its own", () => {
+    const before = [note("a"), note("b")];
+    const first = itemsById(before);
+    const after = before.map((item) => (item.id === "b" ? note("b", 40) : item)).concat(note("c"));
+    const second = itemsById(after);
+    expect(second).not.toBe(first);
+    expect(second.get("b")).toBe(after[1]);
+    expect(second.get("c")).toBe(after[2]);
+    expect(first.get("b")).toBe(before[1]);
+    expect(first.has("c")).toBe(false);
   });
 });
 

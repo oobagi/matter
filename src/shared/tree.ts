@@ -6,7 +6,7 @@
  * How those are laid out is the project's own doing: a stack is one of its
  * components, not something of Matter's.
  */
-import { isBox, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
+import { isBox, itemsById, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
 
 /** One component in a tree the project's React draws, with what it holds in each of its slots. */
 export interface TreeNode {
@@ -73,7 +73,7 @@ export function withHeld(items: readonly Item[], ids: Iterable<string>): Set<str
 
 /** What holds `id`, nearest first, up to the one that is on the board itself. */
 export function ancestorsOf(items: readonly Item[], id: string): string[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   const up: string[] = [];
   const first = byId.get(id);
   let parent = first ? parentOf(first) : undefined;

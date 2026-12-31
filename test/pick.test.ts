@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComponentItem, FrameItem, Item } from "../src/shared/board.ts";
-import { bodyOf, clickPick, drillPick, floorOf, layoutBodyOf, pathOf, stepBeside, stepIn, stepOut } from "../src/shared/pick.ts";
+import { bodyOf, clickPick, drillPick, floorOf, layoutBodyOf, pathOf, pathsOf, stepBeside, stepIn, stepOut } from "../src/shared/pick.ts";
 
 const page: FrameItem = { id: "page", type: "frame", x: 0, y: 0, w: 1200, h: 800, title: "Inbox", page: true };
 const held = (id: string, parent: string): ComponentItem => ({ id, type: "component", parent, x: 0, y: 0, component: id.replace(/\d+$/, "") });
@@ -32,6 +32,13 @@ describe("the path to what is under the pointer", () => {
     expect(path("button3")).toEqual(["group", "button3"]);
     expect(path("page")).toEqual([]);
     expect(path(undefined)).toEqual([]);
+  });
+
+  it("is the path in the list it is given, after a change has left another", () => {
+    const moved = board.map((item) => (item.id === "title1" ? held("title1", "rail") : item));
+    expect(pathOf(moved, "title1")).toEqual(["root", "rail", "title1"]);
+    expect(pathsOf(moved, ["title1", "button3"])).toEqual([["root", "rail", "title1"], ["group", "button3"]]);
+    expect(path("title1")).toEqual(["root", "list", "card1", "title1"]);
   });
 
   it("takes the one container a page holds as its body", () => {

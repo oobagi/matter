@@ -28,6 +28,13 @@ describe("what holds what", () => {
     expect(rootOf(board, "loose")).toBe("loose");
   });
 
+  it("answers for the list it is given, after a change has left another", () => {
+    expect(ancestorsOf(board, "card")).toEqual(["page"]);
+    const moved = board.map((item) => (item.id === "card" ? held("card", "stack") : item));
+    expect(ancestorsOf(moved, "card")).toEqual(["stack", "page"]);
+    expect(ancestorsOf(board, "card")).toEqual(["page"]);
+  });
+
   it("keeps of a selection only what nothing else in it holds", () => {
     expect(topmost(board, ["button1", "stack", "card"])).toEqual(["stack", "card"]);
   });

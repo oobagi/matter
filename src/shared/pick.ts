@@ -1,4 +1,4 @@
-import { parentOf, type Item } from "./board.ts";
+import { itemsById, parentOf, type Item } from "./board.ts";
 import { childrenOf } from "./tree.ts";
 
 /**
@@ -19,13 +19,13 @@ function walk(byId: ReadonlyMap<string, Item>, id: string): string[] {
 
 /** The components from the outermost down to `id`. Empty for anything that is not a component. */
 export function pathOf(items: readonly Item[], id: string | undefined): string[] {
-  return id === undefined ? [] : walk(new Map(items.map((item) => [item.id, item])), id);
+  return id === undefined ? [] : walk(itemsById(items), id);
 }
 
 /** The paths of several things at once. */
 export function pathsOf(items: readonly Item[], ids: readonly string[]): string[][] {
   if (ids.length === 0) return [];
-  const byId = new Map(items.map((item) => [item.id, item]));
+  const byId = itemsById(items);
   return ids.map((id) => walk(byId, id));
 }
 

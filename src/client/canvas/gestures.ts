@@ -13,7 +13,7 @@
  */
 import { endItem, endPoint, isBox, parentOf, SIDES, type ArrowEnd, type BoxItem, type Item, type Side } from "../../shared/board.ts";
 import { nearestAlong } from "../../shared/connector.ts";
-import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
+import { contains, fromPoints, hasPoint, intersects, lineTouches, toWorld, union, zoomAt, type Camera, type Handle, type Point, type Rect, type ResizeOptions } from "../../shared/geometry.ts";
 import { groupIn, groupPick, groupsOf, pickAtLevel, withMembers } from "../../shared/groups.ts";
 import { sideMiddle } from "../../shared/shapes.ts";
 import { isMenuPress, modKey as deepKey } from "../../shared/platform.ts";
@@ -32,7 +32,7 @@ import { dropUnder, heldAt, pickUnder } from "../app/nesting.ts";
 import { cancelPlacing, dropPlacing, movePlacing } from "../app/place.ts";
 import { rememberPointer, rememberWindowPointer } from "../app/pointer.ts";
 import { partIsReadOnly, partUnder, pointAtPart, selectedPart, selectPart } from "../app/parts.ts";
-import { get, measure, NO_OVERLAY, set, usedInRun, type Overlay, type State } from "../app/store.ts";
+import { get, measure, NO_OVERLAY, set, usedInRun, zoomUnderWay, type Overlay, type State } from "../app/store.ts";
 import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
@@ -644,7 +644,9 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "pinch": {
         const next = pinchOf();
         const moved = { ...state.camera, x: state.camera.x + next.center.x - gesture.center.x, y: state.camera.y + next.center.y - gesture.center.y };
-        set({ camera: gesture.spread !== undefined && next.spread !== undefined && next.spread !== gesture.spread ? zoomAt(moved, next.center, (moved.z * next.spread) / gesture.spread) : moved });
+        const camera = gesture.spread !== undefined && next.spread !== undefined && next.spread !== gesture.spread ? zoomAt(moved, next.center, (moved.z * next.spread) / gesture.spread) : moved;
+        if (camera.z !== moved.z) zoomUnderWay();
+        set({ camera });
         gesture.center = next.center;
         gesture.spread = next.spread;
         break;
@@ -1082,22 +1084,44 @@ export function attachGestures(canvas: HTMLElement): () => void {
     return false;
   };
 
+  /**
+   * What the wheel has asked of the view since the last frame. A trackpad sends more turns than there are frames, and
+   * moving the view for each one would draw the board more often than it is shown. So the turns are kept, and once a
+   * frame the view goes where it would be had each been done as it came.
+   */
+  let turns: ((camera: Camera) => Camera)[] = [];
+  let turnFrame = 0;
+  const applyTurns = () => {
+    cancelAnimationFrame(turnFrame);
+    turnFrame = 0;
+    if (turns.length === 0) return;
+    const before = get().camera;
+    const camera = turns.reduce((view, turn) => turn(view), before);
+    turns = [];
+    if (camera.z !== before.z) zoomUnderWay();
+    set({ camera });
+    rememberCamera();
+  };
+  const turnView = (turn: (camera: Camera) => Camera) => {
+    turns.push(turn);
+    if (turnFrame === 0) turnFrame = requestAnimationFrame(applyTurns);
+  };
+
   const onWheel = (event: WheelEvent) => {
-    const { camera } = get();
     const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PIXELS_PER_LINE : 1;
     // A pinch on a trackpad arrives as a wheel with the control key down.
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       const delta = Math.max(-60, Math.min(60, event.deltaY * scale));
-      set({ camera: zoomAt(camera, screenPoint(event), camera.z * Math.exp(-delta * 0.01)) });
+      const at = screenPoint(event);
+      turnView((camera) => zoomAt(camera, at, camera.z * Math.exp(-delta * 0.01)));
     } else {
       if (scrollsInside(event)) return;
       event.preventDefault();
       const dx = (event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX) * scale;
       const dy = (event.shiftKey && event.deltaX === 0 ? 0 : event.deltaY) * scale;
-      set({ camera: { ...camera, x: camera.x - dx, y: camera.y - dy } });
+      turnView((camera) => ({ ...camera, x: camera.x - dx, y: camera.y - dy }));
     }
-    rememberCamera();
   };
 
   /** A picture or a link in a component in use is not picked up by the browser, unless the project made it draggable. */
@@ -1150,6 +1174,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("dblclick", onDoubleClick);
     canvas.removeEventListener("contextmenu", onContextMenu);
     canvas.removeEventListener("wheel", onWheel);
+    // Turns of the wheel that have not been shown yet are not lost.
+    applyTurns();
     canvas.removeEventListener("dragstart", onDragStart);
     canvas.removeEventListener("dragover", onDragOver);
     canvas.removeEventListener("drop", onDrop);

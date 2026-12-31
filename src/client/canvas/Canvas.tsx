@@ -17,6 +17,7 @@ import { attachGestures } from "./gestures.ts";
 import { ItemView, shapeLook, ShapeOutline } from "./items.tsx";
 import { ArrowView, DraftArrow, Overlay } from "./overlay.tsx";
 import { WordEditor } from "./WordEditor.tsx";
+import { tellZoom } from "./zoom.ts";
 
 /** The dots behind the board, painted again whenever the view moves. */
 function Grid() {
@@ -121,6 +122,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const wording = useStore((state) => state.wording);
   const preview = useStore((state) => state.preview);
   const camera = useStore((state) => state.camera);
+  const zooming = useStore((state) => state.zooming);
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
@@ -198,7 +200,9 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const only = useMemo(() => (tool === "interact" ? previewed({ items, preview }) : undefined), [tool, items, preview]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
-  const world = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`, "--m-zoom": camera.z } as CSSProperties;
+  // The zoom is not put on the board for everything to inherit: what is drawn by it is told, in the same turn as the board is scaled.
+  useLayoutEffect(() => tellZoom(camera.z, board.current), [camera.z]);
+  const world: CSSProperties = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` };
   // A sheet over the board takes the pointer for the tools that never touch an item. Interact has none: the components are what it is for.
   // While a component is being placed it takes every press, so nothing under the pointer lights up as if it would be picked.
   // Under a component's details the board is only looked at: a drag moves the view, and nothing on it takes a press.
@@ -207,7 +211,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   return (
     <div ref={ref} className="m-canvas" data-tool={tool} data-over-group={overGroup || undefined} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-looking={looking || undefined} data-taken={taken || undefined}>
       <Grid />
-      <div ref={board} className="m-world" style={world}>
+      <div ref={board} className="m-world" data-zooming={zooming || undefined} style={world}>
         {inPage.map((item) =>
           item.type === "group" ? null : item.type === "arrow" ? (
             <ArrowView key={item.id} arrow={item} find={find} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} locked={locked.has(item.id)} />

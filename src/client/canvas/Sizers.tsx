@@ -27,6 +27,8 @@ const THRESHOLD = 3;
 
 type Moved = NonNullable<Edge["target"]>;
 
+const NO_EDGES: readonly Edge[] = [];
+
 /** Where an edge is on the window: as long as its two neighbors, cut to what can be seen, and as far across as the gap. Nothing, when too little of it can be seen. */
 function placeOf(edge: Edge, camera: Camera, viewport: Size, always: boolean): { box: Rect; gap: number } | undefined {
   const rect = rectToScreen(camera, edge.gap);
@@ -270,10 +272,12 @@ export function Sizers() {
   );
   const measured = useStore((state) => state.measured);
   const drag = useSizeDrag();
-  // Not worked out again for every step of a pan or a zoom, which move nothing on the board.
-  const edges = useMemo(() => edgesOf({ items, selection, info, runtime, measured }), [items, selection, info, runtime, measured]);
+  const hidden = quiet && !drag;
+  // Not worked out again for every step of a pan or a zoom, which move nothing on the board. And not at all while no handle is shown:
+  // a drag changes the board at every step, and going through all of it each time would be for nothing.
+  const edges = useMemo(() => (hidden ? NO_EDGES : edgesOf({ items, selection, info, runtime, measured })), [hidden, items, selection, info, runtime, measured]);
 
-  if (quiet && !drag) return null;
+  if (hidden) return null;
   // While one is dragged it is the only one, and it stays even if the board would no longer have it.
   const shown = drag ? [edges.find((edge) => edge.key === drag.edge.key) ?? drag.edge] : edges;
   const sized = drag ? measure(drag.target) : undefined;

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isBox, type ArrowEnd, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
+import { isBox, itemsById, type ArrowEnd, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import type { BoardInfo, ProjectInfo, RuntimeSnapshot, TokenFile } from "../../shared/bridge.ts";
 import type { Camera, Point, Rect, Size } from "../../shared/geometry.ts";
 import type { PartStep } from "../../shared/parts.ts";
@@ -139,6 +139,8 @@ export interface State {
   /** What a drag is moving across the board, which is painted over everything until it is let go. */
   lifted: ReadonlySet<string> | null;
   camera: Camera;
+  /** The zoom is changing step after step: the wheel or two fingers are zooming, or the view is on its way to a screen in Preview. See `zoomUnderWay`. */
+  zooming: boolean;
   viewport: Size;
   /** Which side panels are open. One that is not is rolled up into its header. */
   panels: { left: boolean; right: boolean };
@@ -243,6 +245,7 @@ let state: State = {
   dragging: false,
   lifted: null,
   camera: { x: 0, y: 0, z: 1 },
+  zooming: false,
   viewport: { w: 0, h: 0 },
   panels: { left: true, right: true },
   bare: false,
@@ -328,6 +331,22 @@ export function set(patch: Partial<State>): void {
   for (const listener of listeners) listener();
 }
 
+/** How long after the last step of a zoom the board is still kept as a picture of its own. */
+const ZOOM_REST_MS = 200;
+let zoomRest: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Say that the zoom has just changed, and that more steps are likely: a turn of the wheel, a pinch, a frame of a
+ * move. While that goes on the board is a layer of its own, which the browser scales as a picture. Otherwise every
+ * step draws every tile of the board again, which is most of what a zoom costs. A moment after the last step the
+ * board is drawn the way it always is, so at rest nothing is different.
+ */
+export function zoomUnderWay(): void {
+  if (!state.zooming) set({ zooming: true });
+  clearTimeout(zoomRest);
+  zoomRest = setTimeout(() => set({ zooming: false }), ZOOM_REST_MS);
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -352,18 +371,12 @@ export interface HeldPlace extends Rect {
 }
 
 const places = new Map<string, HeldPlace & { root: string }>();
-let indexed: { items: Item[]; byId: Map<string, Item> } | undefined;
-
-function itemById(id: string): Item | undefined {
-  if (indexed?.items !== state.items) indexed = { items: state.items, byId: new Map(state.items.map((item) => [item.id, item])) };
-  return indexed.byId.get(id);
-}
 
 /** The size of an item as the screen has it. For one that something else holds, where it is on the board as well. */
 export function measure(id: string): (Size & Partial<Point>) | undefined {
   const place = places.get(id);
   if (!place) return sizes.get(id);
-  const root = itemById(place.root);
+  const root = itemsById(state.items).get(place.root);
   return root && isBox(root) ? { x: root.x + place.x, y: root.y + place.y, w: place.w, h: place.h } : undefined;
 }
 

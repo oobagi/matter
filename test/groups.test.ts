@@ -17,6 +17,10 @@ const nested: Item[] = [note("out", 900, 0), group("g"), group("h", "g"), note("
 describe("what is in a group", () => {
   it("is read from each thing's own line", () => {
     expect(groupsOf(nested, "a")).toEqual(["h", "g"]);
+    // A change leaves another list, and the answer is for the list that is asked about.
+    const out = nested.map((item) => (item.id === "h" ? group("h") : item));
+    expect(groupsOf(out, "a")).toEqual(["h"]);
+    expect(groupsOf(nested, "a")).toEqual(["h", "g"]);
     expect(groupPath(nested, "a")).toEqual(["g", "h", "a"]);
     expect(groupPath(nested, "out")).toEqual(["out"]);
     expect(ids(membersOf(nested, "g"))).toEqual(["h", "c"]);

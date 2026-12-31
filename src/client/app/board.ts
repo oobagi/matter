@@ -170,12 +170,33 @@ function cameraKey(id: string): string {
   return `matter:${get().info?.project ?? ""}:camera:${id}`;
 }
 
+/** How long the view is left to come to rest before it is written down. */
+const CAMERA_DELAY_MS = 200;
+/** The view that is waiting to be written down, as it was when it was last asked to be kept, and the board it is of. */
+let cameraToKeep: { key: string; camera: Camera; last: string; board: string } | undefined;
+let cameraTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Keep the view for the next time the board is opened. A wheel and a drag ask at every step, and writing to storage
+ * holds the page up each time, so the view is written once, a moment after the last of them, as it was then.
+ */
 export function rememberCamera(): void {
-  const { boardId, camera } = get();
+  const { boardId, camera, info } = get();
   if (!boardId) return;
+  cameraToKeep = { key: cameraKey(boardId), camera, last: `matter:${info?.project ?? ""}:board`, board: boardId };
+  clearTimeout(cameraTimer);
+  cameraTimer = setTimeout(keepCamera, CAMERA_DELAY_MS);
+}
+
+/** Write down the view that is waiting, at once: the page is going away, or another board is about to be shown. */
+export function keepCamera(): void {
+  clearTimeout(cameraTimer);
+  const waiting = cameraToKeep;
+  cameraToKeep = undefined;
+  if (!waiting) return;
   try {
-    localStorage.setItem(cameraKey(boardId), JSON.stringify(camera));
-    localStorage.setItem(`matter:${get().info?.project ?? ""}:board`, boardId);
+    localStorage.setItem(waiting.key, JSON.stringify(waiting.camera));
+    localStorage.setItem(waiting.last, waiting.board);
   } catch {
     // Private windows may refuse storage. The camera is only a convenience.
   }
@@ -248,6 +269,8 @@ export function zoomToFit(bounds?: Rect): void {
 function show(name: string, items: Item[], id: string, theme: string | null = null): void {
   history.clear();
   gesture = undefined;
+  // The view of the board that was open is written down before this one's takes its place.
+  keepCamera();
   // A menu, and a name being typed, were for what the board before this one showed.
   set({ boardId: id, name, theme, items, selection: [], editing: null, placing: null, menu: null, naming: null, canUndo: false, canRedo: false });
   const url = new URL(location.href);

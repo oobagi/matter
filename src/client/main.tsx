@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { followZoom } from "./canvas/zoom.ts";
 import styles from "./styles/index.css?inline";
 
 /**
@@ -14,6 +15,7 @@ const shadow = host.attachShadow({ mode: "open" });
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(styles);
 shadow.adoptedStyleSheets = [sheet];
+followZoom(shadow);
 
 const mount = document.createElement("div");
 mount.className = "m-app";
