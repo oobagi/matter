@@ -247,7 +247,7 @@ let state: State = {
   panels: { left: true, right: true },
   bare: false,
   pointer: null,
-  leftTab: "components",
+  leftTab: "layers",
   widths: { left: 300, right: 264 },
   folded: {},
   hovered: null,
