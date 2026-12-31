@@ -1,14 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ViteDevServer } from "vite";
 import { loadConfig, type LoadedConfig } from "./config.ts";
+import { guard, KEY_PARAM, networkAddresses, newSecret } from "./gate.ts";
 import { loadVite } from "./load-vite.ts";
 import { matterPlugin } from "./plugin.ts";
 
-/** Matter is only ever served to this machine. */
+/** Matter is served to this machine and no other, unless it is asked for more. */
 const LOOPBACK = "127.0.0.1";
+/** Every address this machine has. */
+const EVERYWHERE = "0.0.0.0";
 export const DEFAULT_PORT = 5300;
 
 export interface StartOptions {
@@ -16,10 +19,19 @@ export interface StartOptions {
   port?: number;
   /** Where Matter's built files are. Tests point this at a build of their own. */
   distDir?: string;
+  /**
+   * Open it to the network this machine is on, so a phone on the same Wi-Fi can reach it. Everything is then
+   * behind a key that is in the link (see `gate.ts`). True listens on every address. A test names the one
+   * address to listen on, so it can try the key without opening anything.
+   */
+  host?: boolean | string;
 }
 
 export interface Matter {
+  /** The link on this machine. Opened to the network, it has the key in it. */
   url: string;
+  /** The links for other devices on the same network, each with the key in it. None unless it was opened to them. */
+  network: string[];
   project: string;
   config: LoadedConfig;
   /** True when the project's own Vite is serving it. */
@@ -40,7 +52,8 @@ function projectName(root: string): string {
 /**
  * Start Matter on a project: the project's own Vite dev server, with its own
  * config, plus Matter's plugin. A few server options are overridden so the
- * server stays private to this machine and never opens a window by itself.
+ * server stays private to this machine, unless `host` opens it, and never
+ * opens a window by itself.
  */
 export async function startMatter(options: StartOptions): Promise<Matter> {
   const root = path.resolve(options.root);
@@ -53,6 +66,8 @@ export async function startMatter(options: StartOptions): Promise<Matter> {
     delete config.components;
   }
   const project = projectName(root);
+  const secret = options.host ? newSecret() : undefined;
+  const listensOn = options.host === true ? EVERYWHERE : options.host || LOOPBACK;
 
   // A cache of its own, so Matter never fights the project's dev server.
   const cacheDir = existsSync(path.join(root, "node_modules")) ? path.join(root, "node_modules", ".matter", "vite") : path.join(tmpdir(), "matter-vite", Buffer.from(root).toString("base64url").slice(-24));
@@ -64,10 +79,23 @@ export async function startMatter(options: StartOptions): Promise<Matter> {
     clearScreen: false,
     logLevel: "warn",
     cacheDir,
-    server: { host: LOOPBACK, port: options.port ?? DEFAULT_PORT, strictPort: false, open: false },
+    // Opened to the network, it may be asked for by this machine's name as well as by its address.
+    server: { host: listensOn, port: options.port ?? DEFAULT_PORT, strictPort: false, open: false, ...(secret !== undefined ? { allowedHosts: [hostname().toLowerCase()] } : {}) },
     optimizeDeps: config.components ? { include: ["react", "react-dom/client"] } : {},
     plugins: [matterPlugin({ vite: loaded.vite, root, project, config, clientDir: path.join(distDir, "client"), runtimeFile: path.join(distDir, "runtime.js") })],
   });
+  // Before it listens, so nothing is ever answered without the key.
+  if (secret !== undefined) {
+    const http = server.httpServer;
+    if (!http) {
+      await server.close();
+      throw new Error("There is no server to put the key on.");
+    }
+    guard(http as unknown as import("node:http").Server, secret, () => {
+      const at = http.address();
+      return at && typeof at !== "string" ? at.port : 0;
+    });
+  }
   await server.listen();
 
   const address = server.httpServer?.address();
@@ -75,5 +103,7 @@ export async function startMatter(options: StartOptions): Promise<Matter> {
     await server.close();
     throw new Error("The server did not report a port.");
   }
-  return { url: `http://${LOOPBACK}:${address.port}/`, project, config, ownVite: loaded.own, close: () => server.close() };
+  const key = secret === undefined ? "" : `?${KEY_PARAM}=${secret}`;
+  const network = options.host === true ? networkAddresses().map((name) => `http://${name}:${address.port}/${key}`) : [];
+  return { url: `http://${LOOPBACK}:${address.port}/${key}`, network, project, config, ownVite: loaded.own, close: () => server.close() };
 }

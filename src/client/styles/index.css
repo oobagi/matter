@@ -84,6 +84,9 @@
     cursor: default;
     user-select: none;
     -webkit-user-select: none;
+    /* A finger scrolls a list. It never zooms the page, with two fingers or with two taps: the board has its own zoom. */
+    touch-action: pan-x pan-y;
+    -webkit-tap-highlight-color: transparent;
   }
   .m-ui *,
   .m-ui *::before,
@@ -1896,7 +1899,7 @@
     grid-column: 2;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--m-tool-gap, 2px);
     height: 48px;
     padding: 0 6px;
     border-radius: 16px;
@@ -1996,6 +1999,140 @@
   .m-toast > .m-button:hover {
     background: rgba(255, 255, 255, 0.16);
   }
+
+  /*
+   * A narrow window under a finger: a phone held upright. A panel lies over the board there, so one is open
+   * at a time (`setPanel`). The left one is as wide as the window, and rolled up it is the line across the top
+   * with the board's name. The right one is under that line, so it never covers the name, and rolled up it is only as
+   * wide as its name and its buttons. The tools are in two rows of six, with the view bar over them.
+   * `app/sidebar.ts` has the same width, and the same room for the bars. With a mouse a narrow window is laid
+   * out as a wide one is: there a component is dragged out of the panel and onto the board.
+   */
+  @media (width < 600px) and (pointer: coarse) {
+    .m-chrome,
+    .m-chrome[data-dock="stacked"] {
+      --m-dock-room: 176px;
+    }
+    .m-chrome[data-dock] > .m-panel[data-side="left"] {
+      right: 12px;
+      bottom: var(--m-dock-room);
+      width: auto;
+    }
+    .m-panel[data-side="right"] {
+      top: 64px;
+      width: min(264px, calc(100% - 24px));
+      max-height: calc(100% - 64px - var(--m-dock-room));
+    }
+    .m-panel[data-side="right"][data-open="false"] {
+      width: fit-content;
+      max-width: calc(100% - 24px);
+    }
+    /* What it holds is as wide as it was and stays where it was, against the side the panel is on, so it is covered and not squeezed as the panel rolls up. The margin takes its width back, or the rolled up panel would be as wide as that. */
+    .m-panel[data-side="right"] > .m-panel-body {
+      --m-held: min(264px, calc(100vw - 24px));
+      align-self: flex-end;
+      width: var(--m-held);
+      margin-left: calc(-1 * var(--m-held));
+    }
+    /* While the left one is open it is over everything under the line, the right one too. */
+    .m-chrome:has(> .m-panel[data-side="left"][data-open="true"]) > .m-panel[data-side="right"] {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    /* A component's details are as wide as the window too, under the line with the board's name. */
+    .m-chrome > .m-details {
+      top: 64px;
+      left: 12px;
+      width: calc(100% - 24px);
+      max-height: calc(100% - 64px - var(--m-dock-room));
+    }
+    /* They lie where the panel they were opened from is, so while they are open that panel is only its line. */
+    .m-chrome:has(> .m-details) > .m-panel[data-side="left"] {
+      bottom: auto;
+    }
+    .m-chrome:has(> .m-details) > .m-panel[data-side="left"] > .m-panel-body {
+      display: none;
+    }
+    /* Six to a row. Screen leads the second row, so Shape and Connector, whose kinds open over them, are in the first. */
+    .m-chrome[data-dock] .m-tools {
+      flex-wrap: wrap;
+      width: calc(6 * 36px + 5 * var(--m-tool-gap, 2px) + 12px);
+      height: auto;
+      padding: 6px;
+      row-gap: var(--m-tool-gap, 2px);
+      overflow: visible;
+    }
+    .m-tools > .m-separator {
+      display: none;
+    }
+    /* Each button is inside the element that shows its tooltip, which takes no room of its own. */
+    .m-tools .m-button[data-size="large"] {
+      width: 36px;
+      padding: 0;
+    }
+    .m-tools [data-row="second"] {
+      order: 1;
+    }
+    .m-tools [data-row="second-after"] {
+      order: 2;
+    }
+  }
+
+  /*
+   * Under a finger. What is pressed on the bars and at the top of a panel is 44 across to it: the buttons
+   * look the same, stand further apart, and take a press from the room around them. The rows of a list,
+   * the tabs and the lines of a menu are 44 tall.
+   */
+  @media (pointer: coarse) {
+    .m-chrome {
+      --m-tool-gap: 8px;
+    }
+    .m-toolbar .m-separator[data-direction="vertical"] {
+      margin: 0;
+    }
+    :is(.m-toolbar, .m-panel-header, .m-details-header) :is(.m-button, .m-icon-button) {
+      position: relative;
+    }
+    :is(.m-toolbar, .m-panel-header, .m-details-header) :is(.m-button, .m-icon-button)::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .m-toolbar .m-button:not([data-size="large"])::before {
+      inset: -8px -4px;
+    }
+    :is(.m-panel-header, .m-details-header) .m-icon-button::before {
+      inset: -8px;
+    }
+    /* The last one is 6 from the edge of the panel, which is where a press on it ends. */
+    :is(.m-panel-header, .m-details-header) .m-icon-button:last-child::before {
+      right: calc(-1 * var(--m-overhang));
+      left: -10px;
+    }
+    :is(.m-menu-item, .m-row) {
+      min-height: 44px;
+    }
+    /* A menu of taller lines may be as tall as the window. */
+    .m-menu {
+      max-height: calc(100dvh - 16px);
+    }
+    .m-tabs {
+      height: 44px;
+    }
+    :is(.m-tab, .m-tab-pill) {
+      height: 40px;
+    }
+    /* A tab takes a press from the whole height of the track it is on. */
+    .m-tab::before {
+      content: "";
+      position: absolute;
+      inset: -2px 0;
+    }
+    .m-segmented[data-size="large"] .m-segment {
+      width: 44px;
+      height: 44px;
+    }
+  }
 }
 
 /*
@@ -2012,6 +2149,8 @@
     overflow: hidden;
     background-color: var(--m-bg);
     touch-action: none;
+    /* A finger held still opens Matter's menu, and not the browser's sheet for a link or a picture. */
+    -webkit-touch-callout: none;
     outline: none;
   }
   /* The dots, painted by canvas/dot-grid.ts. */

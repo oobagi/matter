@@ -7,7 +7,7 @@ import { createBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts"
 import { closeDetails } from "../app/details.ts";
 import { collapseLayers } from "../app/keys.ts";
 import { openMenu } from "../app/menu.ts";
-import { foldOf, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
+import { foldOf, isNarrow, PANEL_WIDTHS, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { get, set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
 import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, Scroll, Tabs, TextField } from "../ui/index.ts";
@@ -211,6 +211,7 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const wanted = useStore((state) => state.leftTab);
   const unsaved = useStore((state) => Object.keys(state.tokens.edits).length);
   const width = useStore((state) => shownWidth(state, "left"));
+  const narrow = useStore(isNarrow);
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
   const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut?: string }[] = [
@@ -226,8 +227,8 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
       title={info?.project ?? ""}
       shutTitle={name}
       open={open}
-      width={width}
-      edge={{ min: PANEL_WIDTHS.left.min, max: PANEL_WIDTHS.left.max, onResize: (next) => setPanelWidth("left", next) }}
+      // In a narrow window it is as wide as the window, which the stylesheet says, and has no edge to drag.
+      {...(narrow ? {} : { width, edge: { min: PANEL_WIDTHS.left.min, max: PANEL_WIDTHS.left.max, onResize: (next: number | undefined) => setPanelWidth("left", next) } })}
       actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut={"mod+shift+\\"} tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={() => togglePanel("left")} />}
       {...(unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {})}
     >

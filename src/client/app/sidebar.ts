@@ -4,6 +4,7 @@
  * for each board: the panels list the project's own things, the same on
  * every board, and a look around never writes a board file.
  */
+import { isNarrowWidth, panelsAfter } from "../../shared/narrow.ts";
 import { get, set, type LeftTab, type State } from "./store.ts";
 
 export type PanelSide = "left" | "right";
@@ -17,6 +18,22 @@ export const PANEL_WIDTHS: Readonly<Record<PanelSide, { usual: number; min: numb
   left: { usual: 300, min: 300, max: 480 },
   right: { usual: 264, min: 264, max: 420 },
 };
+
+/** What points here is a finger: a phone or a tablet. It is asked each time, since a mouse can be plugged in. */
+const finger = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : undefined;
+export function underFinger(): boolean {
+  return finger?.matches ?? false;
+}
+// Whatever is laid out by it is laid out again when it changes.
+finger?.addEventListener("change", () => set({ viewport: { ...get().viewport } }));
+
+/**
+ * True on a phone held upright: a narrow window under a finger (see `shared/narrow.ts`). With a mouse a
+ * window of any width is laid out as it always was, since there a component is dragged out of the panel.
+ */
+export function isNarrow(state: Pick<State, "viewport"> = get()): boolean {
+  return underFinger() && isNarrowWidth(state.viewport.w);
+}
 
 /** The least of the board that stays in sight between the two panels. */
 const BETWEEN = 320;
@@ -86,7 +103,7 @@ export function recallSidebar(): void {
 export function setPanel(side: PanelSide, open: boolean): void {
   const { panels } = get();
   if (panels[side] === open) return;
-  const next = { ...panels, [side]: open };
+  const next = panelsAfter(panels, side, open, isNarrow());
   set({ panels: next });
   try {
     localStorage.setItem("matter:panels", JSON.stringify(next));

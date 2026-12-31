@@ -6,7 +6,7 @@ import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { newScreen } from "../app/layout.ts";
 import { endPreview, previewName, startPreview } from "../app/preview.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
-import { panelReach } from "../app/sidebar.ts";
+import { isNarrow, panelReach } from "../app/sidebar.ts";
 import { set, useStore, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
@@ -38,10 +38,12 @@ const stay = () => {};
  */
 function KindTool<T extends string>({ entry, on, kind, kinds, onKind }: { entry: ToolEntry; on: boolean; kind: T; kinds: readonly { value: T; label: string; icon: IconType }[]; onKind: (kind: T) => void }) {
   const button = useRef<HTMLButtonElement>(null);
+  // In a narrow window the view bar is over the tools, and the kinds go over that.
+  const narrow = useStore(isNarrow);
   return (
     <>
       <IconButton ref={button} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={on} onClick={() => setTool(entry.tool)} />
-      <Popover open={on} onClose={stay} pinned anchor={button} label={entry.label} size="compact" side="top" align="center" gap={16}>
+      <Popover open={on} onClose={stay} pinned anchor={button} label={entry.label} size="compact" side="top" align="center" gap={narrow ? 72 : 16}>
         <SegmentedControl size="large" label={entry.label} value={kind} options={kinds} onChange={onKind} />
       </Popover>
     </>
@@ -130,11 +132,12 @@ function Tools() {
   }
 
   return (
-    <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Tools">
+    <div className="m-ui m-surface m-toolbar m-tools" data-bar="tools" role="toolbar" aria-label="Tools">
       <IconButton size="large" icon={MousePointer2} label="Select" shortcut="v" pressed={tool === "select"} onClick={() => setTool("select")} />
       <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
       <Separator direction="vertical" />
-      <Button variant="ghost" size="large" icon={Monitor} tip="New screen" shortcut="f" aria-label="Screen" onClick={newScreen}>
+      {/* In a narrow window the tools are in two rows, and Screen leads the second: the two whose kinds open over them stay in the first. */}
+      <Button variant="ghost" size="large" icon={Monitor} tip="New screen" shortcut="f" aria-label="Screen" data-row="second" onClick={newScreen}>
         <span className="m-toolbar-word">Screen</span>
       </Button>
       <Separator direction="vertical" />
@@ -144,13 +147,13 @@ function Tools() {
       <KindTool entry={{ tool: "shape", icon: SHAPE_ICONS[draw.shape], label: "Shape", shortcut: "r" }} on={tool === "shape"} kind={draw.shape} kinds={SHAPE_OPTIONS} onKind={(shape) => setDraw({ shape })} />
       <KindTool entry={{ tool: "arrow", icon: LINE_ICONS[draw.line], label: "Connector", shortcut: "a" }} on={tool === "arrow"} kind={draw.line} kinds={LINE_OPTIONS} onKind={(line) => setDraw({ line })} />
       {PLACES.map((entry) => (
-        <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} onClick={() => setTool(entry.tool)} />
+        <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} shortcut={entry.shortcut} pressed={tool === entry.tool} data-row="second-after" onClick={() => setTool(entry.tool)} />
       ))}
       <Separator direction="vertical" />
-      <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} onClick={undo} />
-      <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} onClick={redo} />
+      <IconButton size="large" icon={Undo2} label="Undo" shortcut="mod+z" disabled={!canUndo} data-row="second-after" onClick={undo} />
+      <IconButton size="large" icon={Redo2} label="Redo" shortcut="mod+shift+z" disabled={!canRedo} data-row="second-after" onClick={redo} />
       <Separator direction="vertical" />
-      <Button variant="secondary" size="large" icon={Play} tip="Preview" shortcut="p" aria-label="Preview" onClick={() => startPreview()}>
+      <Button variant="secondary" size="large" icon={Play} tip="Preview" shortcut="p" aria-label="Preview" data-row="second-after" onClick={() => startPreview()}>
         <span className="m-toolbar-word">Preview</span>
       </Button>
     </div>

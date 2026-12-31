@@ -37,6 +37,10 @@ import { wordsAt } from "./words.ts";
 
 /** How far the pointer travels before a press counts as a drag. */
 const DRAG_THRESHOLD = 3;
+/** The same for a finger, which is never as still as a mouse. */
+const TOUCH_SLOP = 8;
+/** How long a finger rests in one place before it asks for the menu a right-click opens. */
+const HOLD_MS = 450;
 /** How small a side, on screen, a drag may draw a new item. One let go smaller than this was a click, and puts down the usual size. */
 const SMALLEST_DRAWN = 24;
 /** How close, in screen pixels, a dragged box must come to another before it snaps into line. */
@@ -69,7 +73,15 @@ type Gesture =
   /** The words on an arrow, moved along its line. */
   | { kind: "label"; id: string; start: Point; origin: Item[]; moved: boolean }
   /** A press on a part of a component. A part cannot be moved, so a drag from one says so, once, and moves nothing. */
-  | { kind: "part"; start: Point; told: boolean };
+  | { kind: "part"; start: Point; told: boolean }
+  /**
+   * One finger on what is not picked. A drag moves the view, and never the thing under it. Lifted where it went
+   * down it is a tap, which does what a click there does, so `down` and the path it took are kept for that.
+   * Held still it asks for the menu, and `hold` is the wait for that.
+   */
+  | { kind: "touch"; start: Point; cameraX: number; cameraY: number; moved: boolean; down: PointerEvent; path: EventTarget[]; hold: number }
+  /** Two fingers: the view goes with the point between them, and is as much larger as they come apart. With one of them lifted, it goes with the other. */
+  | { kind: "pinch"; center: Point; spread: number | undefined };
 
 interface Hit {
   id?: string;
@@ -89,6 +101,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
   let givenUp = false;
   /** The held component the pointer is over, which is marked on the board. */
   let pointed: string | null = null;
+  /** The fingers on the board, and where each one is. */
+  const fingers = new Map<number, Point>();
+  /** True while a tap is doing what a click there does: by then the finger is up, so there is no press to keep hold of. */
+  let tapping = false;
+  /** When a finger held still last opened a menu. The browser may ask for one of its own a moment later, for the same hold. */
+  let menuHeld = -Infinity;
   /** When and where a press on the board last closed a component's details. */
   let closed = { at: -Infinity, x: 0, y: 0 };
   /** True for the second press of a double press whose first one closed a component's details. Closing them is all the two do. */
@@ -168,8 +186,17 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const begin = (event: PointerEvent, next: Gesture) => {
     gesture = next;
     givenUp = false;
+    if (tapping) return;
     canvas.setPointerCapture(event.pointerId);
     event.preventDefault();
+  };
+
+  /** Where the fingers are as one: the point between the first two, and how far apart they are. */
+  const pinchOf = (): { center: Point; spread: number | undefined } => {
+    const [first, second] = [...fingers.values()];
+    if (!first) return { center: { x: 0, y: 0 }, spread: undefined };
+    if (!second) return { center: first, spread: undefined };
+    return { center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }, spread: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)) };
   };
 
   /** The boxes on screen a drag or a resize can line up with, leaving out what is being moved. */
@@ -249,12 +276,15 @@ export function attachGestures(canvas: HTMLElement): () => void {
   /** What is drawn while an arrow end is being put somewhere. */
   const aimMarks = (over: Overlay["sides"], ...ends: ArrowEnd[]): Pick<Overlay, "targets" | "sides"> => ({ targets: targetsOf(...ends), sides: over });
 
-  const onPointerDown = (event: PointerEvent) => {
+  /**
+   * What a press does. `touch` is true for a finger: it does what a mouse does, but for one thing. By touch a
+   * drag moves only what is already picked. From anything else it moves the view, and what is under it is picked by a tap.
+   */
+  const press = (event: PointerEvent, path: EventTarget[], touch: boolean) => {
     // A press that asks for a menu picks nothing up. What it does is in `onContextMenu`.
     if (gesture || isMenuPress(event)) return;
     const state = get();
     const point = screenPoint(event);
-    const path = event.composedPath();
     if (!isTextBox(path[0])) dropWords();
 
     if (event.button === 1 || (event.button === 0 && (state.spaceHeld || state.tool === "hand"))) {
@@ -366,13 +396,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
       // A part of a component is picked once its component is: by a press beside the part that is selected, or with Command or Control, which goes to the deepest thing there.
       // Shift adds to what is selected, which is never a part.
       const within = under ?? holder;
-      if (!event.shiftKey && target.part !== "label" && target.part !== "edge" && (deepKey(event) || selectedPart(state)?.item === within)) {
-        const picks = partUnder(within, world, deepKey(event) ? "deepest" : "click");
-        if (picks) {
-          settle();
-          selectPart(within, picks);
-          return begin(event, { kind: "part", start: point, told: false });
-        }
+      const picks = !event.shiftKey && target.part !== "label" && target.part !== "edge" && (deepKey(event) || selectedPart(state)?.item === within) ? partUnder(within, world, deepKey(event) ? "deepest" : "click") : undefined;
+      if (touch && (picks !== undefined || !state.selection.includes(id))) return beginTouch(event, path);
+      if (picks) {
+        settle();
+        selectPart(within, picks);
+        return begin(event, { kind: "part", start: point, told: false });
       }
       if (target.part === "tag" && whole === undefined) {
         // The words on an arrow: a press picks the arrow, and a drag moves them along its line.
@@ -401,10 +430,51 @@ export function attachGestures(canvas: HTMLElement): () => void {
       return begin(event, pressed && isHeld(pressed) ? carryOf(world, inside ?? id, narrowOnClick) : moveOf(world, inside ?? id, narrowOnClick));
     }
 
+    if (touch) return beginTouch(event, path);
     settle();
     const level = levelAt(state, world);
     if (!event.shiftKey) select([]);
     begin(event, { kind: "marquee", start: point, base: event.shiftKey ? state.selection : [], pressed: undefined, moved: false, level });
+  };
+
+  /** One finger down on what is not picked: nothing is changed yet. What it does is told by what the finger does next. */
+  const beginTouch = (event: PointerEvent, path: EventTarget[]) => {
+    const { camera } = get();
+    const hold = window.setTimeout(() => {
+      if (gesture?.kind !== "touch" || gesture.down !== event || gesture.moved) return;
+      // Held still: the menu a right-click there opens. The finger is still down, and lifting it does nothing more.
+      gesture = undefined;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      menuHeld = performance.now();
+      menuAt(event, path);
+    }, HOLD_MS);
+    begin(event, { kind: "touch", start: screenPoint(event), cameraX: camera.x, cameraY: camera.y, moved: false, down: event, path, hold });
+  };
+
+  /** Give up what is being dragged: what was being moved, sized or drawn goes back to how it was, and letting go then changes nothing. */
+  const giveUp = () => {
+    if (!gesture || givenUp) return;
+    givenUp = true;
+    if ((gesture.kind === "move" && gesture.moved) || gesture.kind === "resize" || gesture.kind === "end" || gesture.kind === "bend" || (gesture.kind === "label" && gesture.moved)) change(gesture.origin);
+    if (gesture.kind === "marquee") select(gesture.base);
+    set({ overlay: NO_OVERLAY });
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") return press(event, event.composedPath(), false);
+    fingers.set(event.pointerId, screenPoint(event));
+    if (fingers.size === 1) return press(event, event.composedPath(), true);
+    // A second finger gives up whatever the first was doing, and the two move the view together.
+    if (gesture && gesture.kind !== "pinch") {
+      giveUp();
+      finish(event, true);
+    }
+    for (const id of fingers.keys()) canvas.setPointerCapture(id);
+    event.preventDefault();
+    // Under Interact the sheet this puts over the board keeps the two fingers from the components.
+    set({ overlay: { ...NO_OVERLAY, panning: true } });
+    gesture = { kind: "pinch", ...pinchOf() };
+    givenUp = false;
   };
 
   /**
@@ -414,8 +484,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
    * Shift the browser's own menu opens instead, as it does in Preview and where words are typed.
    */
   const onContextMenu = (event: MouseEvent) => {
+    // A finger held still has opened it already.
+    if (performance.now() - menuHeld < 1000) return event.preventDefault();
+    menuAt(event, event.composedPath());
+  };
+  const menuAt = (event: MouseEvent, path: EventTarget[]) => {
     const before = get();
-    const path = event.composedPath();
     if (event.shiftKey || before.tool === "interact" || isTextBox(path[0])) return;
     // With a tool that puts things down the board takes every press itself, so what is under this one is found by where things are.
     const under = before.tool === "select" ? undefined : itemAt(before.items, measure, worldPoint(event));
@@ -540,11 +614,15 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    const touch = event.pointerType === "touch";
+    if (touch && fingers.has(event.pointerId)) fingers.set(event.pointerId, screenPoint(event));
     follow(event);
-    if (!gesture) return get().tool === "arrow" ? aimAhead(event) : hover(event);
+    // A finger marks nothing on its way: there is no pointer resting over the board to mark for.
+    if (!gesture) return touch ? undefined : get().tool === "arrow" ? aimAhead(event) : hover(event);
     if (givenUp) return;
     const state = get();
     const point = screenPoint(event);
+    const slop = touch ? TOUCH_SLOP : DRAG_THRESHOLD;
     const world = toWorld(state.camera, point);
     // Command or Control lets go of the guides for as long as it is held.
     const snapping = !(event.metaKey || event.ctrlKey);
@@ -553,9 +631,27 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "pan":
         set({ camera: { ...state.camera, x: gesture.cameraX + point.x - gesture.start.x, y: gesture.cameraY + point.y - gesture.start.y } });
         break;
+      case "touch":
+        if (!gesture.moved) {
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
+          gesture.moved = true;
+          clearTimeout(gesture.hold);
+          // The view goes from where the finger is now, so it does not jump the little way that made this a drag.
+          gesture.start = point;
+        }
+        set({ camera: { ...state.camera, x: gesture.cameraX + point.x - gesture.start.x, y: gesture.cameraY + point.y - gesture.start.y } });
+        break;
+      case "pinch": {
+        const next = pinchOf();
+        const moved = { ...state.camera, x: state.camera.x + next.center.x - gesture.center.x, y: state.camera.y + next.center.y - gesture.center.y };
+        set({ camera: gesture.spread !== undefined && next.spread !== undefined && next.spread !== gesture.spread ? zoomAt(moved, next.center, (moved.z * next.spread) / gesture.spread) : moved });
+        gesture.center = next.center;
+        gesture.spread = next.spread;
+        break;
+      }
       case "look":
         if (!gesture.moved) {
-          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
           gesture.moved = true;
         }
         set({ overlay: { ...NO_OVERLAY, panning: true }, camera: { ...state.camera, x: gesture.cameraX + point.x - gesture.start.x, y: gesture.cameraY + point.y - gesture.start.y } });
@@ -564,7 +660,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
         let dx = world.x - gesture.start.x;
         let dy = world.y - gesture.start.y;
         if (!gesture.moved) {
-          if (Math.hypot(dx, dy) * state.camera.z < DRAG_THRESHOLD) break;
+          if (Math.hypot(dx, dy) * state.camera.z < slop) break;
           gesture.moved = true;
           beginGesture();
           set({ dragging: true, lifted: gesture.ids });
@@ -594,7 +690,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const dx = world.x - gesture.start.x;
         const dy = world.y - gesture.start.y;
         if (!gesture.moved) {
-          if (Math.hypot(dx, dy) * state.camera.z < DRAG_THRESHOLD) break;
+          if (Math.hypot(dx, dy) * state.camera.z < slop) break;
           gesture.moved = true;
         }
         const marks = dropMarks(world, new Set(gesture.ids), !snapping);
@@ -613,7 +709,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       }
       case "marquee": {
         if (!gesture.moved) {
-          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
           gesture.moved = true;
         }
         const marquee = fromPoints(gesture.start, point);
@@ -643,7 +739,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       case "draw":
         // Until it is a drag, the footprint stays where it would go down.
         if (!gesture.moved) {
-          if (Math.hypot(point.x - gesture.at.x, point.y - gesture.at.y) < DRAG_THRESHOLD) break;
+          if (Math.hypot(point.x - gesture.at.x, point.y - gesture.at.y) < slop) break;
           gesture.moved = true;
         }
         set({ overlay: { ...NO_OVERLAY, draft: fromPoints(gesture.start, world) } });
@@ -652,7 +748,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
         const { from } = gesture;
         const { end: to, over } = aim(world, event, endItem(from));
         gesture.to = to;
-        const drawn = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= DRAG_THRESHOLD;
+        const drawn = Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= slop;
         set({ overlay: { ...NO_OVERLAY, arrow: drawn ? { from, to, line: state.draw.line } : null, ...aimMarks(over, from, to) } });
         break;
       }
@@ -679,14 +775,14 @@ export function attachGestures(canvas: HTMLElement): () => void {
       }
       case "part":
         // A part stays where its component draws it. The component is not moved in its place: moving something other than what is selected would be a surprise.
-        if (!gesture.told && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= DRAG_THRESHOLD) {
+        if (!gesture.told && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= slop) {
           gesture.told = true;
           partIsReadOnly();
         }
         break;
       case "label": {
         if (!gesture.moved) {
-          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < DRAG_THRESHOLD) break;
+          if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < slop) break;
           gesture.moved = true;
           beginGesture();
           set({ dragging: true });
@@ -726,7 +822,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
     };
     switch (done.kind) {
       case "pan":
+      case "pinch":
         rememberCamera();
+        break;
+      case "touch":
+        clearTimeout(done.hold);
+        if (done.moved) rememberCamera();
         break;
       case "look":
         if (done.moved) rememberCamera();
@@ -787,7 +888,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
       }
       case "arrow": {
         const point = screenPoint(event);
-        const drawn = Math.hypot(point.x - done.start.x, point.y - done.start.y) >= DRAG_THRESHOLD;
+        const drawn = Math.hypot(point.x - done.start.x, point.y - done.start.y) >= (event.pointerType === "touch" ? TOUCH_SLOP : DRAG_THRESHOLD);
         if (dropped || !drawn) break;
         const id = addArrow(done.from, done.to);
         // Drawn off the side of something and let go on empty board, what goes at its end is offered there.
@@ -805,7 +906,31 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
   };
 
+  /** A finger came up, or was taken away. True when two were moving the view and another is still down: it goes on with that one. */
+  const lifted = (event: PointerEvent): boolean => {
+    if (event.pointerType !== "touch") return false;
+    fingers.delete(event.pointerId);
+    if (gesture?.kind !== "pinch" || fingers.size === 0) return false;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    Object.assign(gesture, pinchOf());
+    return true;
+  };
+
   const onPointerUp = (event: PointerEvent) => {
+    if (lifted(event)) return;
+    if (gesture?.kind === "touch" && !gesture.moved && !givenUp) {
+      // A tap: what a click there does, all at once, now that it is known not to be a drag.
+      const { down, path, hold } = gesture;
+      clearTimeout(hold);
+      gesture = undefined;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      tapping = true;
+      try {
+        press(down, path, false);
+      } finally {
+        tapping = false;
+      }
+    }
     // A plain click may have picked something the properties panel now covers.
     const clicked = gesture === undefined || ((gesture.kind === "move" || gesture.kind === "carry") && !gesture.moved);
     // A section or a frame picked by its empty part is brought out only from under the press itself.
@@ -816,7 +941,13 @@ export function attachGestures(canvas: HTMLElement): () => void {
     // Wait a frame, so the click itself still lands where it was aimed.
     if ((clicked || within !== undefined) && event.button === 0) requestAnimationFrame(() => revealSelection(within));
   };
-  const onPointerCancel = (event: PointerEvent) => finish(event, true);
+  const onPointerCancel = (event: PointerEvent) => {
+    if (!lifted(event)) finish(event, true);
+  };
+  /** A finger that came up somewhere the board does not hear of is no longer on it. */
+  const onWindowPointerEnd = (event: PointerEvent) => {
+    if (event.pointerType === "touch" && !event.composedPath().includes(canvas)) fingers.delete(event.pointerId);
+  };
 
   /** Whether the pointer is over the board is kept, so a key can go by it: Space moves the board only from there. */
   const onPointerEnter = () => set({ overBoard: true });
@@ -855,14 +986,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
       else cancelPlacing();
       return;
     }
-    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look" || gesture.kind === "part") return;
+    if (event.key !== "Escape" || !gesture || givenUp || gesture.kind === "pan" || gesture.kind === "look" || gesture.kind === "part" || gesture.kind === "touch" || gesture.kind === "pinch") return;
     if (gesture.kind === "carry" && !gesture.moved) return;
     event.stopPropagation();
     event.preventDefault();
-    givenUp = true;
-    if ((gesture.kind === "move" && gesture.moved) || gesture.kind === "resize" || gesture.kind === "end" || gesture.kind === "bend" || (gesture.kind === "label" && gesture.moved)) change(gesture.origin);
-    if (gesture.kind === "marquee") select(gesture.base);
-    set({ overlay: NO_OVERLAY });
+    giveUp();
   };
 
   /**
@@ -1009,6 +1137,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   window.addEventListener("keydown", onDeepKey);
   window.addEventListener("keyup", onDeepKey);
   window.addEventListener("pointermove", onWindowPointerMove, true);
+  window.addEventListener("pointerup", onWindowPointerEnd, true);
+  window.addEventListener("pointercancel", onWindowPointerEnd, true);
   return () => {
     canvas.removeEventListener("pointerdown", onPointerDown);
     canvas.removeEventListener("pointermove", onPointerMove);
@@ -1027,5 +1157,7 @@ export function attachGestures(canvas: HTMLElement): () => void {
     window.removeEventListener("keydown", onDeepKey);
     window.removeEventListener("keyup", onDeepKey);
     window.removeEventListener("pointermove", onWindowPointerMove, true);
+    window.removeEventListener("pointerup", onWindowPointerEnd, true);
+    window.removeEventListener("pointercancel", onWindowPointerEnd, true);
   };
 }

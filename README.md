@@ -36,10 +36,24 @@ node bin/matter.js ../your-project
 It prints a link, `http://127.0.0.1:5300` by default. Open it.
 
 ```
-matter [folder] [--port 5300] [--open]
+matter [folder] [--port 5300] [--open] [--host]
 ```
 
 To look around without a project of your own, `pnpm sample` in a clone opens the small app in `examples/sample-app`.
+
+### On a phone
+
+Matter works by touch in a phone's browser. One finger moves the view and two fingers zoom it. A tap picks a thing, and a drag moves what is already picked, so looking around never moves anything by accident. A finger held still opens the menu a right-click opens, and two taps go in to a note's words. The panels start rolled up and open one at a time, and the tools, Undo and Preview are all on the bars at the bottom.
+
+A phone cannot reach `127.0.0.1` on your computer, so start Matter with `--host`:
+
+```sh
+matter --host
+```
+
+It then prints a second link, for other devices on the same Wi-Fi. Both links carry a key that is new each time Matter starts, and nothing is answered without it: no page, no source file, no board and no save. Anyone on that Wi-Fi who has the link can see and change the project until Matter is stopped, so keep the link to yourself. Without `--host`, Matter listens to your computer only.
+
+Use one device at a time. A board open on two is not kept in step between them.
 
 ## What is on a board
 

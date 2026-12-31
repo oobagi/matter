@@ -6,7 +6,8 @@ import { moved } from "../../shared/order.ts";
 import { api } from "./api.ts";
 import { History } from "./history.ts";
 import { boundsOfAll, forFile, keptIn, settled } from "./items.ts";
-import { panelReach, showBoards } from "./sidebar.ts";
+import { NARROW_PADDING, narrowFreeArea } from "../../shared/narrow.ts";
+import { isNarrow, panelReach, showBoards } from "./sidebar.ts";
 import { withStartSizes } from "./sizing.ts";
 import { loadTokens } from "./tokens.ts";
 import { dropUndoToast, get, measure, set, toast } from "./store.ts";
@@ -200,7 +201,10 @@ export function lastBoard(): string | undefined {
 
 /** The part of the canvas the panels and the toolbar leave free. */
 export function freeArea(): Rect {
-  const { viewport, panels, selection } = get();
+  const state = get();
+  const { viewport, panels, selection } = state;
+  // In a narrow window a panel lies over the board and takes no side of it.
+  if (isNarrow(state)) return narrowFreeArea(viewport);
   const left = panels.left ? panelReach("left") : 0;
   const right = panels.right && selection.length > 0 ? panelReach("right") : 0;
   return { x: left, y: 0, w: Math.max(200, viewport.w - left - right), h: Math.max(200, viewport.h - 72) };
@@ -214,7 +218,8 @@ export function freeArea(): Rect {
  */
 export function revealSelection(pressed?: number): void {
   const { items, selection, camera, panels } = get();
-  if (!panels.right || selection.length === 0) return;
+  // In a narrow window the properties are over the board only while they are being used, and the board stays where it is under them.
+  if (!panels.right || selection.length === 0 || isNarrow()) return;
   const bounds = boundsOfAll(items.filter((item) => selection.includes(item.id)), measure, items);
   if (!bounds) return;
   const area = freeArea();
@@ -235,7 +240,7 @@ export function zoomToFit(bounds?: Rect): void {
     set({ camera: { x: Math.round(area.x + area.w / 2), y: Math.round(area.y + area.h / 2), z: 1 } });
     return;
   }
-  const camera = fitCamera(target, area, 48);
+  const camera = fitCamera(target, area, isNarrow() ? NARROW_PADDING : 48);
   set({ camera: { x: camera.x + area.x, y: camera.y + area.y, z: camera.z } });
   rememberCamera();
 }

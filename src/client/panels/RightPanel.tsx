@@ -18,7 +18,7 @@ import { copyPage, downloadPage } from "../app/export.ts";
 import { addLayout, containerValues, isContainer, layerTitle, layoutFor, setControl, setLayout, sizingOf, unwrapSelection } from "../app/layout.ts";
 import { slotsFor, takesComponents } from "../app/nesting.ts";
 import { openPartDetails, partName, partWhere, selectedPart, shapeOf } from "../app/parts.ts";
-import { foldOf, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
+import { foldOf, isNarrow, PANEL_WIDTHS, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { sizesOf } from "../app/size.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf, boundsOfAll, isUnit } from "../app/items.ts";
@@ -498,6 +498,7 @@ function Arrange({ count }: { count: number }) {
 export function RightPanel() {
   const open = useStore((state) => state.panels.right);
   const width = useStore((state) => shownWidth(state, "right"));
+  const narrow = useStore(isNarrow);
   const items = useStore((state) => state.items);
   const selection = useStore((state) => state.selection);
   const definitions = useStore((state) => state.runtime.definitions);
@@ -527,8 +528,8 @@ export function RightPanel() {
       title={title}
       open={open}
       leaving={shown.leaving}
-      width={width}
-      edge={{ min: PANEL_WIDTHS.right.min, max: PANEL_WIDTHS.right.max, onResize: (next) => setPanelWidth("right", next) }}
+      // In a narrow window the stylesheet says how wide it is, open and rolled up, and it has no edge to drag.
+      {...(narrow ? {} : { width, edge: { min: PANEL_WIDTHS.right.min, max: PANEL_WIDTHS.right.max, onResize: (next: number | undefined) => setPanelWidth("right", next) } })}
       actions={
         <>
           {/* What a component is for, its states and its props are in its details, one press away. */}

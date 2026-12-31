@@ -5,7 +5,8 @@ import { followAddress } from "./app/details.ts";
 import { holdBackMenu } from "./app/menu.ts";
 import { NO_THEME, refreshPage, themePortals, watchPage } from "./app/page-theme.ts";
 import { startRuntime } from "./app/runtime.ts";
-import { recallSidebar } from "./app/sidebar.ts";
+import { isSmallScreen } from "../shared/narrow.ts";
+import { recallSidebar, underFinger } from "./app/sidebar.ts";
 import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, takeToastUndo, toast, useStore } from "./app/store.ts";
 import { currentBoardTheme } from "./app/themes.ts";
@@ -26,11 +27,15 @@ async function start(): Promise<void> {
   const info = await api.info();
   set({ info });
   recallSidebar();
-  try {
-    const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
-    if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
-  } catch {
-    // Keep both panels open.
+  // On a phone, held either way, the board comes first: both panels start rolled up, however they were left.
+  if (underFinger() && isSmallScreen({ w: window.innerWidth, h: window.innerHeight })) set({ panels: { left: false, right: false } });
+  else {
+    try {
+      const panels = JSON.parse(localStorage.getItem("matter:panels") ?? "null") as { left?: unknown; right?: unknown } | null;
+      if (panels) set({ panels: { left: panels.left !== false, right: panels.right !== false } });
+    } catch {
+      // Keep both panels open.
+    }
   }
   startRuntime();
   void loadTokens();

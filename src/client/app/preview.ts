@@ -8,9 +8,11 @@
  */
 import type { FrameItem, Item } from "../../shared/board.ts";
 import { clampZoom, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
+import { NARROW_PREVIEW_DOCK } from "../../shared/narrow.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
 import { aboveOf, boundsOf, insideOf, unseenIn } from "./items.ts";
+import { isNarrow } from "./sidebar.ts";
 import { get, measure, set, type State } from "./store.ts";
 
 /** The room kept clear around a screen in Preview, and under it for the bars along the bottom. */
@@ -53,9 +55,9 @@ export function screenToPreview(state: Pick<State, "items" | "selection" | "came
   return all.toSorted((a, b) => distance(a, x, y) - distance(b, x, y))[0]?.id;
 }
 
-/** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. */
-export function previewCamera(screen: Rect, viewport: Size): Camera {
-  const room = { w: Math.max(1, viewport.w - CLEAR * 2), h: Math.max(1, viewport.h - CLEAR - DOCK_ROOM) };
+/** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. On a phone (`narrow`) the bars are one over the other, and take more. */
+export function previewCamera(screen: Rect, viewport: Size, narrow = false): Camera {
+  const room = { w: Math.max(1, viewport.w - CLEAR * 2), h: Math.max(1, viewport.h - CLEAR - (narrow ? NARROW_PREVIEW_DOCK : DOCK_ROOM)) };
   const z = clampZoom(Math.min(1, room.w / Math.max(1, screen.w), room.h / Math.max(1, screen.h)));
   return { x: Math.round(CLEAR + (room.w - screen.w * z) / 2 - screen.x * z), y: Math.round(CLEAR + (room.h - screen.h * z) / 2 - screen.y * z), z };
 }
@@ -82,7 +84,7 @@ function moveTo(to: Camera): void {
 
 function fit(id: string): void {
   const screen = get().items.find((item) => item.id === id);
-  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport));
+  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport, isNarrow()));
 }
 
 /** Try the board. `screen` is the one whose Preview button was pressed. Without it, the one `screenToPreview` finds. */
