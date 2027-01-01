@@ -1,0 +1,183 @@
+/*
+ * The hub's home page. Everything it is made of is Matter's own: its colors, its buttons, its tiles. These are only
+ * the few things a page of projects needs that a board's page does not.
+ */
+@layer ui {
+  /* The page is paper, and a board's tile on it is the color of a board. */
+  .m-home {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow-y: auto;
+    background: var(--m-surface);
+  }
+  .m-home-page {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 40px 24px 64px;
+  }
+  .m-home-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .m-home-word {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: -0.01em;
+  }
+  .m-home-project {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  /* A project's name, what it is doing, and what can be done with it, on one line. */
+  .m-home-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 28px;
+  }
+  .m-home-name,
+  .m-home-title {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    color: var(--m-text);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-home-name {
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .m-home-name:hover {
+    text-decoration: underline;
+  }
+  .m-home-name:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: 2px;
+  }
+  .m-home-state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .m-home-state::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--m-text-3);
+  }
+  .m-home-state[data-state="awake"]::before {
+    background: var(--m-strong-green);
+  }
+  .m-home-state[data-state="waking"]::before {
+    background: var(--m-strong-yellow);
+  }
+  .m-home-state[data-state="failed"]::before {
+    background: var(--m-danger);
+  }
+  .m-home-facts {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--m-text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-home-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+  }
+  /* Where a project is, and how the hub itself is doing: said quietly, and there to be copied. */
+  .m-home-where,
+  .m-home-foot {
+    overflow: hidden;
+    color: var(--m-text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+  .m-home-where {
+    margin-top: -10px;
+    font-family: var(--m-font-mono);
+    font-size: 11px;
+  }
+  .m-home-problem {
+    color: var(--m-danger);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .m-home-add {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+  }
+  /* Boards are bigger here than components are in a panel: there is a page of room for them. */
+  .m-home .m-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+    gap: 20px 16px;
+  }
+  .m-home .m-tile-label {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* The picture of a board: each thing on it as a box of its own color. */
+  .m-home-map {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .m-home-map > rect {
+    fill: var(--m-paper);
+    stroke: var(--m-line-strong);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+  .m-home-map > rect:is([data-kind="note"], [data-kind="image"], [data-kind="text"]) {
+    stroke: none;
+  }
+  .m-home-map > rect[data-kind="section"] {
+    fill-opacity: 0.4;
+    stroke: none;
+  }
+  .m-home-map > rect[data-kind="image"] {
+    fill: var(--m-empty-2);
+  }
+  .m-home-map > rect[data-kind="text"] {
+    fill: var(--m-text-3);
+  }
+  .m-home-map > rect[data-kind="component"] {
+    fill: var(--m-accent-soft);
+    stroke: var(--m-accent-ring);
+  }
+}

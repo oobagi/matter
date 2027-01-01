@@ -11,7 +11,7 @@ import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { PATHS, type BoardInfo } from "../shared/bridge.ts";
 import { DEFAULT_PORT, HUB_API, HUB_PREFIX, type HubState, type KnownProject, type ProjectState } from "../shared/hub.ts";
-import { boardsIn } from "./boards.ts";
+import { boardsIn, boardText } from "./boards.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { memoryOf } from "./memory.ts";
 import { endStream, ProjectProcess } from "./project.ts";
@@ -243,10 +243,18 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
       return send(response, 200, await show(add(root).id));
     }
 
-    const [, id, what] = /^projects\/([^/]+)(?:\/([^/]+))?$/.exec(route) ?? [];
+    const [, id, what, which] = /^projects\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(route) ?? [];
     if (id === undefined) return send(response, 404, "The hub has nothing at that address.");
     const project = registry.find(id);
     if (!project) return send(response, 404, `The hub knows no project called ${id}.`);
+    if (which !== undefined) {
+      // One board, as it is in its file: what the home page draws its picture from.
+      const text = what === "boards" && method === "GET" ? await boardText(project.dir ?? path.join(project.root, "matter"), decodeURIComponent(which)) : undefined;
+      if (text === undefined) return send(response, 404, "The hub has nothing at that address.");
+      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      response.end(text);
+      return;
+    }
     if (what === undefined && method === "DELETE") {
       // Forgotten first, so nothing asked meanwhile starts it again.
       const running = processes.get(id);

@@ -115,6 +115,14 @@ describe("a hub", () => {
     expect((await ask(hub.port, "/logo.png", page("evil.example"))).status).toBe(404);
   });
 
+  it("hands over one board as it is in its file", async () => {
+    const answer = await ask(hub.port, "/__hub/api/projects/shop/boards/first");
+    expect(answer).toMatchObject({ status: 200, headers: { "content-type": "application/json; charset=utf-8" } });
+    expect(answer.body).toBe(await readFile(path.join(dir, "shop/matter/boards/first.json"), "utf8"));
+    expect((await ask(hub.port, "/__hub/api/projects/shop/boards/none")).status).toBe(404);
+    expect((await ask(hub.port, "/__hub/api/projects/shop/boards/..%2F..%2Fpackage")).status).toBe(404);
+  });
+
   it("makes a board in a project", async () => {
     const made = await ask(hub.port, "/__hub/api/projects/shop/boards", { method: "POST", body: `{"name":"Third one"}` });
     expect(JSON.parse(made.body)).toEqual({ id: "third-one", name: "Third one" });
@@ -237,7 +245,7 @@ describe("a project nobody looks at", () => {
     expect(await shop()).toMatchObject({ state: "awake", pid, windows: 1 });
     events.close();
     await is("asleep");
-    expect(isAlive(pid)).toBe(false);
+    await until(() => !isAlive(pid), "its server is gone");
   });
 
   it("has its boards read from the folder its config names, once it has run", async () => {

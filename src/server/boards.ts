@@ -22,3 +22,8 @@ export async function boardsIn(dir: string): Promise<BoardSummary[]> {
   kept.set(dir, { stamp, boards });
   return boards;
 }
+
+/** What is in one board's file, or nothing when there is no such board. Read from the folder, so a look at it wakes nothing. */
+export async function boardText(dir: string, id: string): Promise<string | undefined> {
+  return new BoardStore(dir).read(id);
+}
