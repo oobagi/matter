@@ -1149,6 +1149,28 @@ export function attachGestures(canvas: HTMLElement): () => void {
     }
   };
 
+  /**
+   * Safari on a Mac says a pinch on the trackpad in events of its own, with how far apart the fingers are as a
+   * share of where they started, and zooms the whole page unless they are taken. So they are taken everywhere
+   * in the window, and over the board they zoom the board. A device with a touch screen says its pinch with
+   * two pointers as well, which is where it is read.
+   */
+  const pinches = navigator.maxTouchPoints === 0;
+  let pinchedFrom: number | undefined;
+  const onPinch = (event: Event) => {
+    event.preventDefault();
+    const pinch = event as Event & { scale?: number; clientX: number; clientY: number };
+    if (event.type === "gesturestart") pinchedFrom = get().camera.z;
+    else if (event.type === "gestureend") pinchedFrom = undefined;
+    else if (pinchedFrom !== undefined && typeof pinch.scale === "number") {
+      const at = screenPoint(pinch);
+      const to = pinchedFrom * pinch.scale;
+      turnView((camera) => zoomAt(camera, at, to));
+    }
+  };
+  const keepPage = (event: Event) => event.preventDefault();
+  const PINCH = ["gesturestart", "gesturechange", "gestureend"] as const;
+
   /** A picture or a link in a component in use is not picked up by the browser, unless the project made it draggable. */
   const onDragStart = (event: DragEvent) => {
     const target = event.composedPath()[0];
@@ -1178,6 +1200,12 @@ export function attachGestures(canvas: HTMLElement): () => void {
   canvas.addEventListener("dblclick", onDoubleClick);
   canvas.addEventListener("contextmenu", onContextMenu);
   canvas.addEventListener("wheel", onWheel, { passive: false });
+  if (pinches) {
+    for (const type of PINCH) {
+      canvas.addEventListener(type, onPinch);
+      window.addEventListener(type, keepPage);
+    }
+  }
   canvas.addEventListener("dragstart", onDragStart);
   canvas.addEventListener("dragover", onDragOver);
   canvas.addEventListener("drop", onDrop);
@@ -1199,6 +1227,10 @@ export function attachGestures(canvas: HTMLElement): () => void {
     canvas.removeEventListener("dblclick", onDoubleClick);
     canvas.removeEventListener("contextmenu", onContextMenu);
     canvas.removeEventListener("wheel", onWheel);
+    for (const type of PINCH) {
+      canvas.removeEventListener(type, onPinch);
+      window.removeEventListener(type, keepPage);
+    }
     // Turns of the wheel that have not been shown yet are not lost.
     applyTurns();
     canvas.removeEventListener("dragstart", onDragStart);

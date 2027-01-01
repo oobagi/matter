@@ -20,6 +20,7 @@ import { get, reportProblem, reportSize, useStore, type State } from "../app/sto
 import { Button, Tooltip } from "../ui/index.ts";
 import { useHeldPlaces } from "./held.ts";
 import { ScreenFrame } from "./Screen.tsx";
+import { zoomReader } from "./zoom.ts";
 
 interface ViewProps<T> {
   item: T;
@@ -284,7 +285,7 @@ function ScreenPlay({ item }: { item: FrameItem }) {
   if (!fits) return null;
   return (
     <Tooltip label="Preview">
-      <button type="button" className="m-ui m-screen-play" data-part="play" aria-label={`Preview ${item.title}`} onClick={() => startPreview(item.id)}>
+      <button ref={zoomReader} type="button" className="m-ui m-screen-play" data-part="play" aria-label={`Preview ${item.title}`} onClick={() => startPreview(item.id)}>
         <Play size={12} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </Tooltip>

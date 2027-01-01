@@ -3,114 +3,94 @@
  * it: a name that keeps its size on the screen, a line that stays as thin
  * however far the board is zoomed.
  *
- * The board used to say it once, on itself, for everything on it to inherit.
- * Every step of a zoom then had the browser work out the style of everything
- * on the board again, for the sake of the few things that read the number. So
- * `--m-zoom` is a property that is not inherited, and only what reads it is
- * given it, by rules whose value is all that a step changes.
+ * `--m-zoom` is a property that is not inherited, and it is written on each
+ * thing that reads it, and on nothing else. The board used to say it once, for
+ * everything on it to inherit, and after that a stylesheet of a few rules said
+ * it. Either way the browser worked out styles far and wide at every step of a
+ * zoom. Safari goes over everything on the board whenever a stylesheet
+ * changes at all: on a board of 1,366 things that was 100 ms of every step,
+ * where scaling the board is 5. Written on a thing, the number costs the style
+ * of that thing.
+ *
+ * So a step of a zoom tells only what is seen to keep its size: the names of
+ * the screens, and what is selected. The rest is told once the zoom has come
+ * to rest, or when the pointer goes onto it, which is before it is first
+ * drawn.
  */
 import { EMPTY_ATTRIBUTE } from "../../shared/bridge.ts";
 
 const ZOOM = "--m-zoom";
 
-/**
- * What on the board is drawn by the zoom, and is told it at every step. For
- * each rule of the stylesheet that reads `--m-zoom` this has the rule's own
- * selector, or, for a thing that is hidden most of the time, the selectors of
- * the rules that show it. A rule that reads the zoom and is not fed here draws
- * as if the zoom were 1, so a test holds this list against the stylesheet.
- */
-export const BY_ZOOM: readonly string[] = [
-  // A screen's name and its Preview button are always there.
-  ".m-frame > .m-title",
-  ".m-screen-play",
-  // So is what takes the press for a connector. The band behind one is there only while it is pointed at or selected.
-  ".m-arrow-hit",
-  '.m-canvas[data-tool="select"] .m-arrow:hover > .m-arrow-band',
-  '.m-arrow[data-selected="true"] > .m-arrow-band',
-  '.m-canvas[data-tool="select"] .m-arrow[data-selected="true"]:hover > .m-arrow-band',
-  // A component's name tag is there only then as well.
-  '.m-canvas[data-tool="select"] .m-component:hover > .m-component-label',
-  '.m-component[data-selected="true"] > .m-component-label',
-  // The line around a component under the pointer.
-  '.m-canvas[data-tool="select"] .m-component:hover > .m-live',
-  // A dragged component while something would take it.
-  '.m-canvas[data-taken="true"] .m-world > .m-component[data-selected="true"]',
-];
+/** Always there, and seen to keep its size while the board is zoomed: a screen's name and its Preview button. Told at every step. */
+export const SEEN: readonly string[] = [".m-frame > .m-title", ".m-screen-play"];
+
+/** Always there, with nothing to see of it: what takes the press for a connector. Told when the zoom rests. */
+export const AT_REST: readonly string[] = [".m-arrow-hit"];
 
 /**
- * The line around a note, a text, a picture or a shape under the pointer, which is told the zoom apart from the rest.
- * Its rule says `:hover` of the very thing it draws on. When the value of such a rule changes the browser works out
- * the style of every thing the rule could be about, pointed at or not, and on a board of notes that is most of a
- * step. So this rule is told the zoom when the zoom comes to rest, and before that only if the pointer goes onto
- * such a thing. One that is under the pointer while the zoom changes is told by itself.
+ * Drawn by the zoom only on a thing that is pointed at or selected: the line around it, its name tag, the band
+ * behind a connector. These are the things that read it themselves, and what reads it straight inside one.
+ * A thing is told when the pointer goes onto it and when it is selected.
  */
-export const BY_ZOOM_UNDER_POINTER = '.m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover';
-const POINTED_KINDS = ".m-note, .m-text, .m-image, .m-shape";
-
-/**
- * What reads the zoom while it cannot be seen: a component's name tag and the band behind a connector, until a rule
- * above shows one. Nothing of them is drawn, but a hidden name tag still has its size, and how the browser divides
- * what is near it into layers goes by that size, down to the smoothing of a letter's edge. So these are told the
- * zoom as well, once it has come to rest. Everything on the board at rest then has the size it had when everything
- * inherited the number, and no step of a zoom works out the style of a tag nobody sees.
- */
-export const BY_ZOOM_AT_REST: readonly string[] = [".m-component-label", ".m-arrow-band"];
+export const ON_THING: readonly string[] = [".m-note", ".m-text", ".m-image", ".m-shape", ".m-component"];
+export const IN_THING: readonly string[] = [".m-component-label", ".m-live", ".m-arrow-band", ".m-arrow-hit"];
 
 /** The same in the page, where the runtime marks a component that is empty. What it draws inside one takes the number from it. */
 export const BY_ZOOM_IN_PAGE = `[${EMPTY_ATTRIBUTE}]`;
 
-/** How long the zoom is still before the rules that wait for it to rest are told it. */
+/** A thing on the board: what the pointer is over, what is selected. */
+const THING = ".m-item, .m-arrow";
+const CHOSEN = '[data-selected="true"]';
+
+/** How long the zoom is still before what waits for it to rest is told it. */
 const REST_MS = 200;
+/** Past this many, what is told at every step waits for the zoom to rest as well. */
+const FEW = 80;
 
-/** A way to tell one rule the zoom. */
-type Tell = (zoom: string) => void;
-
-/** The rules that are told at every step: one among Matter's own styles and one in the page. */
-let told: Tell[] = [];
-/** The rule for what is under the pointer, the zoom it has yet to be told, and the things that were told by themselves meanwhile. */
-let pointed: Tell | undefined;
-let owed: string | undefined;
-const alone = new Set<HTMLElement>();
-/** The rule for what cannot be seen, and the zoom as it was last said. */
-let unseen: Tell | undefined;
+/** The zoom as it was last said, and the element everything on the board is in. */
 let said = "1";
+let board: Element | null = null;
+/** What is told at every step, found once for the board as it is drawn. */
+let seen: Element[] | undefined;
+let chosen: Element[] | undefined;
 let resting: ReturnType<typeof setTimeout> | undefined;
+/** The one rule in the page, what it was last told, and the wait for the runtime to mark what is empty. */
+let inPage: CSSStyleRule | undefined;
+let pageSaid = "1";
+let pageWait: ReturnType<typeof setTimeout> | undefined;
 
-/** Tell the rule for what is under the pointer the zoom it is owed. What was told by itself goes by the rule again. */
-function settle(): void {
-  if (owed === undefined) return;
-  pointed?.(owed);
-  owed = undefined;
-  for (const element of alone) element.style.removeProperty(ZOOM);
-  alone.clear();
+/** Write the zoom on one element, unless it has it. */
+function give(element: Element): void {
+  const style = (element as HTMLElement | SVGElement).style;
+  if (style.getPropertyValue(ZOOM) !== said) style.setProperty(ZOOM, said);
 }
 
-/** The zoom has come to rest: the rules that waited for that are told it. */
-function rest(): void {
-  settle();
-  unseen?.(said);
+/** Tell one thing on the board, and what reads the zoom inside it. */
+function tellThing(thing: Element): void {
+  give(thing);
+  for (const part of thing.querySelectorAll(IN_THING.join(", "))) give(part);
 }
 
 /**
- * A sheet of one rule among Matter's own styles, and the way to tell the rule the zoom.
- *
- * The rule is written anew each time, and never changed in place through its `style`. Once a rule has been changed
- * in place, Chrome takes several times as long over each thing the rule is about whenever it styles one again, as
- * if it no longer reused what it worked out for the last thing like it. A drag styles every name on the board again
- * at every step, so on a board of 1,345 things rules changed in place made the style work of a step of a drag 6 ms,
- * where rules written anew leave it at the 0.9 ms it was. A step of a zoom costs no more this way.
+ * Tell the page, where a component that is empty is outlined by the zoom. The rule is changed only while something
+ * is marked empty: a change to a rule of the page has the browser style the project's components again.
  */
-function ruleIn(root: ShadowRoot, selector: string): Tell {
-  const sheet = new CSSStyleSheet();
-  const tell: Tell = (zoom) => sheet.replaceSync(`${selector} { ${ZOOM}: ${zoom}; }`);
-  tell("1");
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-  return tell;
+function tellPage(): void {
+  if (!inPage || pageSaid === said || !document.querySelector(BY_ZOOM_IN_PAGE)) return;
+  inPage.style.setProperty(ZOOM, said);
+  pageSaid = said;
+}
+
+/** Tell everything that is drawn by the zoom now: the board is at rest, or what is on it has changed. */
+function tellAll(): void {
+  if (!board) return;
+  for (const element of board.querySelectorAll([...SEEN, ...AT_REST].join(", "))) give(element);
+  for (const thing of board.querySelectorAll(`${CHOSEN}, :is(${THING}):hover`)) tellThing(thing);
+  tellPage();
 }
 
 /**
- * Make the rules that hand the zoom out, once, before anything is drawn.
+ * Get ready to hand the zoom out, once, before anything is drawn.
  *
  * The property is registered with no type, so that the number is used as it
  * is written. Registered as a number it would be rounded to six digits, and a
@@ -118,43 +98,51 @@ function ruleIn(root: ShadowRoot, selector: string): Tell {
  */
 export function followZoom(root: ShadowRoot): void {
   CSS.registerProperty({ name: ZOOM, syntax: "*", inherits: false });
-  // Each rule is in a sheet of its own, so that a change to one is a change to nothing else.
-  const own = ruleIn(root, BY_ZOOM.join(", "));
-  pointed = ruleIn(root, BY_ZOOM_UNDER_POINTER);
-  unseen = ruleIn(root, BY_ZOOM_AT_REST.join(", "));
   // The page may replace the sheets it has adopted, so its rule is in an element of its own, as the runtime's rules are.
-  // A sheet that belongs to an element cannot be written anew, so this one rule is changed in place. It is about
-  // nothing but the components that are empty.
   const page = document.createElement("style");
   page.id = "matter-zoom";
   page.textContent = `${BY_ZOOM_IN_PAGE} { ${ZOOM}: 1; }`;
   document.head.append(page);
-  const inPage = page.sheet?.cssRules[0];
-  told = inPage instanceof CSSStyleRule ? [own, (zoom) => inPage.style.setProperty(ZOOM, zoom)] : [own];
-  // The pointer goes onto a thing whose line is drawn by the zoom: its rule is told before the line is first painted.
+  const rule = page.sheet?.cssRules[0];
+  inPage = rule instanceof CSSStyleRule ? rule : undefined;
+  // The pointer goes onto a thing: it is told before its line or its name is first painted.
   const onOver = (event: Event) => {
-    if (owed !== undefined && event.target instanceof Element && event.target.closest(POINTED_KINDS)) settle();
+    const thing = event.composedPath().find((node): node is Element => node instanceof Element && node.matches(THING));
+    if (thing) tellThing(thing);
   };
   root.addEventListener("pointerover", onOver, true);
   root.addEventListener("mouseover", onOver, true);
 }
 
-/** Say how far the board is zoomed now. `board` is the element everything on the board is in. */
-export function tellZoom(zoom: number, board: Element | null): void {
-  const value = String(zoom);
-  for (const tell of told) tell(value);
-  owed = value;
-  said = value;
+/** Say how far the board is zoomed now. `world` is the element everything on the board is in. */
+export function tellZoom(zoom: number, world: Element | null): void {
+  said = String(zoom);
+  board = world;
   clearTimeout(resting);
-  resting = setTimeout(rest, REST_MS);
-  // The rule for what is under the pointer waits. If such a thing is under the pointer now, that one is told by itself.
-  if (!board?.matches(":hover")) return;
-  for (const thing of board.children) {
-    if (!(thing instanceof HTMLElement) || !thing.matches(":hover")) continue;
-    if (thing.matches(POINTED_KINDS)) {
-      thing.style.setProperty(ZOOM, value);
-      alone.add(thing);
-    }
-    return;
-  }
+  resting = setTimeout(tellAll, REST_MS);
+  if (!world) return;
+  seen ??= [...world.querySelectorAll(SEEN.join(", "))];
+  chosen ??= [...world.querySelectorAll(CHOSEN)];
+  if (seen.length <= FEW) for (const element of seen) give(element);
+  if (chosen.length <= FEW) for (const thing of chosen) tellThing(thing);
+}
+
+/** Something that is told at every step has just been drawn by itself, or taken away: it is told at once, and those told at every step are found again. */
+export function zoomReader(element: Element | null): void {
+  seen = undefined;
+  if (element) give(element);
+}
+
+/**
+ * What is drawn on the board, or what is selected on it, is no longer what it was: something new may read the zoom,
+ * and is told it before it is painted. The runtime marks an empty component a moment after it is drawn, so the page
+ * is asked once more then.
+ */
+export function zoomReadersChanged(world: Element | null): void {
+  board = world;
+  seen = undefined;
+  chosen = undefined;
+  tellAll();
+  clearTimeout(pageWait);
+  pageWait = setTimeout(tellPage, 300);
 }
