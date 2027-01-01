@@ -24,7 +24,7 @@ const NOTE: ToolEntry = { tool: "note", icon: StickyNote, label: "Note", shortcu
 const TEXT: ToolEntry = { tool: "text", icon: Type, label: "Text", shortcut: "t" };
 const SECTION: ToolEntry = { tool: "section", icon: SquareDashed, label: "Section", shortcut: "s" };
 const IMAGE: ToolEntry = { tool: "image", icon: Image, label: "Image", shortcut: "i" };
-/** The ones that are behind Add on a phone. */
+/** The ones that are behind Add where the bar has no room for all of them: on a phone, and in a window too narrow for the two bars. */
 const PLACES: readonly ToolEntry[] = [SECTION, IMAGE];
 
 const stay = () => {};
@@ -82,11 +82,11 @@ const NO_THEMES: readonly Theme[] = [];
 const GAP = 8;
 const EDGE = 12;
 
-/** How the bars along the bottom fit the window: side by side with the left panel reaching down past them, side by side under it, or one over the other. */
-export type DockFit = "wide" | "lifted" | "stacked";
+/** How the bars along the bottom fit the window: with the left panel reaching down past them, with it ending above them, or with no room for every tool, so some are behind Add and the panel ends above them too. */
+export type DockFit = "wide" | "lifted" | "tight";
 
-/** What is put down whole, behind one button on a phone, where the row has no room for all of it: a screen, a section, a picture. The button is on while one of its tools is. */
-function Add({ tool }: { tool: Tool }) {
+/** What is put down whole, behind one button where the row has no room for all of it: a screen, a section, a picture. The button is on while one of its tools is. With keys, each says its own. */
+function Add({ tool, keys }: { tool: Tool; keys: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -98,9 +98,9 @@ function Add({ tool }: { tool: Tool }) {
     <>
       <IconButton ref={button} size="large" icon={Plus} label="Add" pressed={PLACES.some((entry) => entry.tool === tool)} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} />
       <Popover open={open} onClose={close} anchor={button} label="Add" size="compact" side="top" align="center">
-        <IconButton size="large" icon={Monitor} label="Screen" onClick={pick(newScreen)} />
+        <IconButton size="large" icon={Monitor} label="Screen" {...(keys ? { shortcut: "f" } : {})} onClick={pick(newScreen)} />
         {PLACES.map((entry) => (
-          <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} onClick={pick(() => setTool(entry.tool))} />
+          <IconButton key={entry.tool} size="large" icon={entry.icon} label={entry.label} {...(keys ? { shortcut: entry.shortcut } : {})} onClick={pick(() => setTool(entry.tool))} />
         ))}
       </Popover>
     </>
@@ -110,10 +110,11 @@ function Add({ tool }: { tool: Tool }) {
 /**
  * The tools, in the middle of the bottom of the canvas, every one an icon: how the board is picked and moved, the
  * places things go, and what is put on the board around them. Screen makes one at a press. On a phone one finger
- * already moves the board, so Hand is not here, and what is put down whole is behind Add. In Preview the bar is only
- * the way back, with the name of the screen that is shown.
+ * already moves the board, so Hand is not here, and what is put down whole is behind Add. It is behind Add too in a
+ * window with no room for every tool beside the view bar (`folded`). In Preview the bar is only the way back, with the
+ * name of the screen that is shown.
  */
-function Tools() {
+function Tools({ folded }: { folded: boolean }) {
   const tool = useStore((state) => state.tool);
   const draw = useStore((state) => state.draw);
   const previewing = useStore(previewName);
@@ -140,6 +141,10 @@ function Tools() {
         <>
           <IconButton size="large" icon={Hand} label="Hand" shortcut="h" pressed={tool === "hand"} onClick={() => setTool("hand")} />
           <Separator direction="vertical" />
+        </>
+      )}
+      {!narrow && !folded && (
+        <>
           <IconButton size="large" icon={Monitor} label="Screen" shortcut="f" onClick={newScreen} />
           {button(SECTION)}
           <Separator direction="vertical" />
@@ -149,7 +154,7 @@ function Tools() {
       {button(TEXT)}
       <KindTool entry={{ tool: "shape", icon: SHAPE_ICONS[draw.shape], label: "Shape", shortcut: "r" }} on={tool === "shape"} kind={draw.shape} kinds={SHAPE_OPTIONS} onKind={(shape) => setDraw({ shape })} />
       <KindTool entry={{ tool: "arrow", icon: LINE_ICONS[draw.line], label: "Connector", shortcut: "a" }} on={tool === "arrow"} kind={draw.line} kinds={LINE_OPTIONS} onKind={(line) => setDraw({ line })} />
-      {narrow ? <Add tool={tool} /> : button(IMAGE)}
+      {narrow || folded ? <Add tool={tool} keys={!narrow} /> : button(IMAGE)}
     </div>
   );
 }
@@ -241,26 +246,39 @@ export function View() {
 
 /**
  * The bars along the bottom of the canvas: the tools, and the view bar in
- * the corner. The tools sit in the middle of the window while there is room,
- * and move over before they would touch the view bar. `onFit` is told how
- * they fit, so the left panel can end above them in a window too narrow for
- * it to reach down beside the tools, and above both rows in one too narrow
- * for the two bars side by side. On a phone the tools have the bottom to
- * themselves, and the view bar is in the line at the top (`TopLine.tsx`).
+ * the corner, always in one row. The tools sit in the middle of the window
+ * while there is room, and move over before they would touch the view bar.
+ * With no room for every tool beside it, some go behind Add. `onFit` is told
+ * how they fit, so the left panel can end above them in a window too narrow
+ * for it to reach down beside the tools. On a phone the tools have the
+ * bottom to themselves, and the view bar is in the line at the top
+ * (`TopLine.tsx`).
  */
 export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
   const dock = useRef<HTMLDivElement>(null);
   const reach = useStore(panelReach);
   const narrow = useStore(isNarrow);
+  const previewing = useStore((state) => state.tool === "interact");
+  const [tight, setTight] = useState(false);
+  // A phone's bar is short already, whatever was found before the window became one.
+  const folded = tight && !narrow;
+  // How wide the tools are with every one of them on the bar. Folded, the bar can not say, so it is kept from when it last could.
+  const whole = useRef(0);
   useLayoutEffect(() => {
     if (narrow) return onFit("wide");
     const element = dock.current;
     const [tools, view] = element ? [...element.children] : [];
     if (!element || !(tools instanceof HTMLElement) || !(view instanceof HTMLElement)) return;
     const fit = () => {
-      // How wide each bar is does not depend on how they fit, so reading them here never feeds back.
       const room = element.offsetWidth;
-      if (room < tools.scrollWidth + GAP + view.offsetWidth) return onFit("stacked");
+      // The bar of Preview is the same folded or not and gives way by itself, so it has nothing to say about the tools: what was found before stands until the tools are back.
+      if (!previewing) {
+        if (!folded) whole.current = tools.scrollWidth;
+        // The row keeps a gap on both sides of the tools, also where nothing is left before them.
+        const over = room < whole.current + 2 * GAP + view.offsetWidth;
+        if (over !== folded) return setTight(over);
+        if (folded) return onFit("tight");
+      }
       const share = (room - tools.offsetWidth - 2 * GAP) / 2;
       const before = share >= view.offsetWidth ? share : room - tools.offsetWidth - view.offsetWidth - 2 * GAP;
       onFit(EDGE + before + GAP < reach ? "lifted" : "wide");
@@ -269,10 +287,10 @@ export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
     for (const watched of [element, tools, view]) observer.observe(watched);
     fit();
     return () => observer.disconnect();
-  }, [onFit, reach, narrow]);
+  }, [onFit, reach, narrow, previewing, folded]);
   return (
     <div ref={dock} className="m-dock">
-      <Tools />
+      <Tools folded={folded} />
       {!narrow && <View />}
     </div>
   );

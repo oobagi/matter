@@ -4,6 +4,7 @@ import { Diamond, TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
+import { fitScale } from "../../shared/geometry.ts";
 import { madeOf } from "../../shared/parts.ts";
 import { closeDetails, exampleSpan, openDetails } from "../app/details.ts";
 import { openMenu, typesWords } from "../app/menu.ts";
@@ -44,18 +45,27 @@ interface ExampleProps {
  * One look of a component, running, at the size it would start at on a
  * board. It is drawn the way one on the canvas is: by the project's React,
  * through the project's wrapper, into an element in the page, shown here
- * through a slot. It is never wider than the room there is for it.
+ * through a slot. It is never wider than the room there is for it: one
+ * whose definition asks for more width than that is drawn at the width it
+ * asks for and shrunk to fit, as its tile is, so a screen is shown whole.
  * Nothing here is arranged, so every one takes the pointer and the keyboard
  * as it would in the app: a state that is a closed menu can be opened.
  */
 function Example({ host, definition, state, slot, values, theme, page, onChange, onWidth, onDrawn }: ExampleProps) {
   const box = useRef<HTMLDivElement>(null);
+  const shown = useRef<HTMLSlotElement>(null);
   const instance = useRef<HTMLDivElement>(undefined);
   const handle = useRef<InstanceHandle>(undefined);
   const [status, setStatus] = useState<InstanceStatus>({ kind: "ok" });
   const [fills, setFills] = useState(() => knownToFill(definition.id, state));
   const declared = startSize(definition, state);
   const width = declared.width ?? (fills ? FILL_WIDTH : undefined);
+  // The room there is across the picture it is in, for one that asks for a width: more than the room, and it is shrunk by what it is over.
+  const [room, setRoom] = useState(0);
+  const scale = declared.width !== undefined && room > 0 ? fitScale({ w: declared.width, h: 1 }, { w: room, h: 1 }) : 1;
+  const shrunk = scale < 1;
+  // How tall it drew at its own width, for one that is shrunk and asks for no height.
+  const [drew, setDrew] = useState(0);
   const props = useMemo(() => ({ component: definition.id, where: "details" as const, ...(state === undefined ? {} : { state }), ...(values ? { values } : {}), ...(theme ? { theme } : {}) }), [definition.id, state, values, theme]);
   const latest = useRef({ props, onChange, onWidth, onDrawn });
   useLayoutEffect(() => {
@@ -140,9 +150,40 @@ function Example({ host, definition, state, slot, values, theme, page, onChange,
     for (const [name, value] of Object.entries(page)) element.style.setProperty(name, value);
   }, [page]);
 
+  // The picture's width does not depend on what is in it, so reading it here never feeds back.
+  const sized = declared.width !== undefined;
+  useLayoutEffect(() => {
+    const stage = box.current?.parentElement;
+    if (!sized || !stage) return;
+    const measure = () => {
+      const style = getComputedStyle(stage);
+      setRoom(stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    };
+    measure();
+    const observer = new ResizeObserver(() => flushSync(measure));
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [sized]);
+
+  const tall = shrunk && declared.height === undefined;
+  useLayoutEffect(() => {
+    const element = shown.current;
+    if (!tall || !element) return;
+    const measure = () => setDrew(element.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(() => flushSync(measure));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [tall]);
+
+  // Shrunk, the box is the size that is seen, and what is in it is the size it asked for, scaled down from the corner.
+  const height = declared.height ?? (drew || undefined);
+  const boxSize = shrunk ? { width: (declared.width ?? 0) * scale, height: height === undefined ? undefined : height * scale } : { width: width ?? "max-content", height: declared.height };
+  const shrink: CSSProperties | undefined = shrunk ? { display: "block", width: declared.width, height: declared.height, transform: `scale(${scale})`, transformOrigin: "0 0" } : undefined;
+
   return (
-    <div ref={box} className="m-example-box" style={{ width: width ?? "max-content", height: declared.height }}>
-      <slot name={slot} />
+    <div ref={box} className="m-example-box" style={boxSize}>
+      <slot ref={shown} name={slot} style={shrink} />
       {status.kind !== "ok" && (
         <div className="m-ui m-problem">
           <TriangleAlert size={14} strokeWidth={1.75} aria-hidden="true" />
