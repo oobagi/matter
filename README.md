@@ -135,16 +135,24 @@ So to try an idea, ask for a file. There is no format to learn for it.
 
 ## Your components
 
-Matter shows a project's components when the project tells it where they are. Add a `matter.config.ts` next to your `vite.config.ts`:
+Matter lists a project's components by itself. It looks in `src/components`, `components` and `src/ui`, and shows every component a file there exports. To name the folder yourself, and to load your stylesheet, add a `matter.config.ts` next to your `vite.config.ts`:
 
 ```ts
 export default {
-  components: "./src/components.tsx",
+  components: "./src/ui",
   setup: ["./src/index.css"],
 };
 ```
 
-and export a list of plain objects from that file:
+The controls of each component are read from its props, as the file writes them: a union of names is a choice, a boolean is a switch, a string is words to type, and each starts at the value the component gives it. There is nothing to write a second time.
+
+```tsx
+export function Button({ kind = "primary", disabled = false, children }: { kind?: "primary" | "secondary"; disabled?: boolean; children: ReactNode }) { ... }
+```
+
+Only what the file itself says is read. A prop whose type is imported from another file gets a control when the value it starts at says what it is.
+
+**When you want more than that**, such as named states or sample content, name a file of definitions as well (`components: ["./src/ui", "./src/components.tsx"]`) and export a list of plain objects from it. A component with a definition is listed once, as its definition:
 
 ```tsx
 import { Button } from "./ui/Button";

@@ -62,8 +62,12 @@ export interface LoadOptions {
 /** Take a freshly imported definitions module. Called again on every hot update. */
 export function load(module: Record<string, unknown>, options: LoadOptions = {}): void {
   const next = new Map<string, Loaded>();
-  const screens = screenDefinitions(options.screens ?? [], (component) => createElement(component as ComponentType));
-  for (const definition of [...findDefinitions(module, options.exportName), ...screens]) {
+  const written = findDefinitions(module, options.exportName);
+  // A component the project wrote a definition for is listed once, as that definition.
+  const plain = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+  const names = new Set(written.map((definition) => plain(definition.name)));
+  const files = screenDefinitions(options.screens ?? [], (component, props) => createElement(component as ComponentType, props)).filter((definition) => definition.screen !== undefined || !names.has(plain(definition.name)));
+  for (const definition of [...written, ...files]) {
     const info = describe(definition);
     if (!next.has(info.id)) next.set(info.id, { definition, info });
   }

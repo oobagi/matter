@@ -7,17 +7,32 @@
  * three, as three states of one screen would be written.
  */
 import type { ReactNode } from "react";
-import type { Definition } from "./definitions.ts";
+import type { Control, Definition } from "./definitions.ts";
 import { words } from "./words.ts";
 
 /** In the app already, or a draft beside the boards. */
 export type ScreenKind = "app" | "draft";
 
-/** One file of screens, as the page loaded it. */
+/** A file of the project that Matter lists what it exports from: screens, or the project's components. */
+export type FileKind = ScreenKind | "component";
+
+/** One component a file exports, and the controls read from its props. */
+export interface FoundPart {
+  exported: string;
+  /** What it is called in the file. */
+  name?: string;
+  controls: Record<string, Control>;
+}
+
+/** One file of screens or of components, as the page loaded it. */
 export interface ScreenModule {
   /** Its path from the project's folder, with forward slashes. */
   path: string;
-  kind: ScreenKind;
+  kind: FileKind;
+  /** For a file of components: what was read of each one's props. */
+  found?: readonly FoundPart[];
+  /** For a file of components: the heading they are listed under. */
+  group?: string;
   /** What the file exports, once it has loaded. */
   module?: Record<string, unknown>;
   /** Why it could not be loaded, when it could not. */
@@ -26,6 +41,14 @@ export interface ScreenModule {
 
 /** The heading each kind is listed under. */
 export const SCREEN_GROUPS: Readonly<Record<ScreenKind, string>> = { app: "Screens", draft: "Drafts" };
+
+/** The heading the components of a folder are listed under, when they are in no folder of their own inside it. */
+export const COMPONENTS_GROUP = "Components";
+
+/** The props a component is handed: its controls, less the words that are empty, which are left out as if nobody wrote them. */
+function given(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ""));
+}
 
 /** How large a screen is shown before anyone has sized it: a desktop. */
 export const SCREEN_SIZE = { width: 1280, height: 800 } as const;
@@ -61,12 +84,33 @@ export function screenId(path: string, exported: string): string {
  * project's React, and this has none. A file that could not be loaded is
  * still one screen, which says why where it would have been drawn.
  */
-export function screenDefinitions(screens: readonly ScreenModule[], draw: (component: unknown) => ReactNode): Definition[] {
+export function screenDefinitions(screens: readonly ScreenModule[], draw: (component: unknown, props?: Record<string, unknown>) => ReactNode): Definition[] {
   const found: Definition[] = [];
   for (const screen of screens) {
-    const group = SCREEN_GROUPS[screen.kind];
-    const shared = { group, screen: screen.kind, file: screen.path, ...SCREEN_SIZE };
-    const { error, module } = screen;
+    const { error, module, kind } = screen;
+    if (kind === "component") {
+      // A file of components that cannot be loaded has none to list. Its error is the project's own to see, where it builds.
+      if (!module) continue;
+      const seen = new Set<unknown>();
+      for (const name of Object.keys(module)) {
+        const component = module[name];
+        if (!isComponent(name, component) || seen.has(component)) continue;
+        seen.add(component);
+        const part = screen.found?.find((candidate) => candidate.exported === name);
+        const called = part?.name ?? (name === "default" ? undefined : name);
+        found.push({
+          id: screenId(screen.path, name),
+          name: called ? words(called) : screenName(screen.path),
+          group: screen.group ?? COMPONENTS_GROUP,
+          file: screen.path,
+          controls: part?.controls ?? {},
+          render: (values) => draw(component, given(values)),
+        });
+      }
+      continue;
+    }
+    const group = SCREEN_GROUPS[kind];
+    const shared = { group, screen: kind, file: screen.path, ...SCREEN_SIZE };
     if (error !== undefined || !module) {
       if (error === undefined) continue;
       found.push({ ...shared, id: screen.path, name: screenName(screen.path), about: error, render: () => {

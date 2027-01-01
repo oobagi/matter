@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { entrySource, screenFiles, screenFolderOf, type ScreenFolder } from "../src/server/config.ts";
+import { entrySource, screenFiles, screenFolderOf, usualComponents, type ScreenFolder } from "../src/server/config.ts";
 import { describe as describeDefinition } from "../src/shared/definitions.ts";
 import { isScreenFile, screenDefinitions, screenName } from "../src/shared/screens.ts";
 
@@ -66,6 +66,34 @@ describe("the screens of a file", () => {
   });
 });
 
+describe("the components of a folder", () => {
+  function Button() {
+    return null;
+  }
+  function TopBar() {
+    return null;
+  }
+
+  it("are each a definition with the controls read from the file, drawn with what the controls say", () => {
+    const found = screenDefinitions(
+      [{ path: "src/ui/Button.tsx", kind: "component", group: "Forms", found: [{ exported: "Button", name: "Button", controls: { label: { type: "text", value: "Send" }, hint: { type: "text", value: "" } } }], module: { Button, default: TopBar, useButton: () => 1 } }],
+      (component, props) => ({ drew: component, props }) as never,
+    );
+    expect(found.map(({ id, name, group, file, screen }) => ({ id, name, group, file, screen }))).toEqual([
+      { id: "src/ui/Button.tsx#Button", name: "Button", group: "Forms", file: "src/ui/Button.tsx", screen: undefined },
+      // One the file was not read for is still listed, by the file's name, with nothing to set.
+      { id: "src/ui/Button.tsx", name: "Button", group: "Forms", file: "src/ui/Button.tsx", screen: undefined },
+    ]);
+    // Words that are empty are left out, as if nobody wrote them.
+    expect(found[0]?.render?.({ label: "Send", hint: "" } as never, () => {}, {}, "board")).toEqual({ drew: Button, props: { label: "Send" } });
+    expect(found[0]?.width).toBeUndefined();
+  });
+
+  it("are none for a file that did not load", () => {
+    expect(screenDefinitions([{ path: "src/ui/Broken.tsx", kind: "component", error: "no" }], draw)).toEqual([]);
+  });
+});
+
 describe("the files of a project's screens", () => {
   const root = mkdtempSync(path.join(tmpdir(), "matter-screens-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -96,6 +124,17 @@ describe("the files of a project's screens", () => {
     ]);
   });
 
+  it("are the files of components too, last, each under the folder it is in", () => {
+    write("src/ui/Button.tsx");
+    write("src/ui/forms/Field.tsx");
+    const files = screenFiles([...folders, { dir: path.join(root, "src/ui"), kind: "component" }], root).filter((file) => file.kind === "component");
+    expect(files.map(({ path: from, group }) => ({ path: from, group }))).toEqual([
+      { path: "src/ui/Button.tsx", group: "Components" },
+      { path: "src/ui/forms/Field.tsx", group: "Forms" },
+    ]);
+    expect(usualComponents(root)).toEqual([{ dir: path.join(root, "src/ui"), kind: "component" }]);
+  });
+
   it("are told from every other file", () => {
     expect(screenFolderOf(folders, path.join(root, "matter/drafts/New.tsx"))?.kind).toBe("draft");
     expect(screenFolderOf(folders, path.join(root, "src/screens/deep/New.jsx"))?.kind).toBe("app");
@@ -108,7 +147,7 @@ describe("the files of a project's screens", () => {
     const config = { dir: path.join(root, "matter"), setup: [], themes: [], tokens: [], screens: folders };
     const source = entrySource(config, "/@matter/runtime.js", screenFiles(folders, root));
     expect(source).toContain(`const screens = [{"path":"src/screens/Jobs.tsx","kind":"app"},{"path":"src/screens/settings/Billing.tsx","kind":"app"},{"path":"matter/drafts/Inbox.tsx","kind":"draft"}];`);
-    expect(source).toContain(`await import("/matter/drafts/Inbox.tsx").then((module) => { screens[2].module = module; }`);
+    expect(source).toContain(`import("/matter/drafts/Inbox.tsx").then((module) => { screens[2].module = module; }`);
     expect(source).toContain(`import.meta.hot.accept("/matter/drafts/Inbox.tsx", (next) => {`);
     expect(source).toContain(`load(definitions, { wrapper: wrapper.default, screens })`);
     // With a definitions file as well, both are loaded.

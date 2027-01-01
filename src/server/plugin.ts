@@ -6,7 +6,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { BASE_META, under, withoutBase } from "../shared/base.ts";
 import { PATHS, SCREEN_ATTRIBUTE, SCREEN_ROOT, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
 import { applyTokenChanges } from "../shared/tokens.ts";
-import { entrySource, loadConfig, screenFiles, screenFolderOf, type LoadedConfig } from "./config.ts";
+import { entrySource, loadConfig, partsChanged, screenFiles, screenFolderOf, withProps, type LoadedConfig } from "./config.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
 import { pageSources } from "./sources.ts";
@@ -324,7 +324,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     async load(id) {
       if (id === PATHS.runtime) return readFile(runtimeFile, "utf8");
-      if (id === PATHS.entry) return entrySource(config, PATHS.runtime, screenFiles(config.screens, root));
+      if (id === PATHS.entry) return entrySource(config, PATHS.runtime, await withProps(screenFiles(config.screens, root)));
       return undefined;
     },
 
@@ -355,8 +355,15 @@ export function matterPlugin(options: MatterOptions): Plugin {
         else void server.reloadModule(entry);
       };
 
+      // What a component can be told is in that module too, so a change to its props is read into it. Any other change is the file's own hot update.
+      const onComponent = async (file: string) => {
+        if (await partsChanged(file)) onScreens();
+      };
+
       server.watcher.on("all", (event, file) => {
-        if ((event === "add" || event === "unlink") && screenFolderOf(config.screens, file)) return onScreens();
+        const folder = event === "add" || event === "unlink" || event === "change" ? screenFolderOf(config.screens, file) : undefined;
+        if (folder && event !== "change") return onScreens();
+        if (folder?.kind === "component") return void onComponent(file);
         const id = store.boardIdOf(file);
         if (id) return onBoardFile(id);
         if (file === store.orderFile) return onOrderFile();

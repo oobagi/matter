@@ -10,8 +10,15 @@ export interface Theme {
 
 /** What a project's `matter.config.ts` holds. Every field is optional. */
 export interface MatterConfig {
-  /** The file that exports the component definitions, relative to the config file. */
-  components?: string;
+  /**
+   * Where the project's components are, relative to the config file. A
+   * folder: every component a file in it exports is listed, with controls
+   * read from its props, and nothing more is written for it. A file: one
+   * that exports component definitions, for the states and the samples a
+   * folder cannot say. Both can be named, in a list. Left out, Matter looks
+   * for `src/components`, `components` and `src/ui`.
+   */
+  components?: string | string[];
   /** Which export of that file to read. Left out, Matter finds the lists of definitions itself. */
   export?: string;
   /**
