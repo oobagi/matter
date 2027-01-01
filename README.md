@@ -116,6 +116,23 @@ After a change that takes a lot with it, such as deleting a screen with everythi
 
 As you drag or resize, edges and centers snap to what is nearby and a line shows what they are lined up with. A box also snaps to the spot that leaves equal gaps between its neighbors. Hold `Cmd` to turn snapping off.
 
+## Your screens
+
+A screen is a file of your project, and Matter shows the file. Nothing about it is kept in a board.
+
+- **Your app's screens.** Name the folder they are in (`screens: "./src/screens"` in `matter.config.ts`) and every component a file in it exports is listed under **Screens**.
+- **Drafts.** A screen that is not in the app yet goes in `matter/drafts/`, beside the boards, and is listed under **Drafts**. It is a normal `.tsx` file built from your own components. When it is right, move the file into the app.
+
+Drag one onto a board and it is there live, in a frame the size of a desktop. Edit the file, by hand or with an agent, and the board follows as you save. Add a file and it is in the list. A file that exports three components is three screens, which is how three states of one screen are written:
+
+```tsx
+// matter/drafts/Inbox.tsx
+export default function Inbox() { ... }
+export function InboxEmpty() { ... }
+```
+
+So to try an idea, ask for a file. There is no format to learn for it.
+
 ## Your components
 
 Matter shows a project's components when the project tells it where they are. Add a `matter.config.ts` next to your `vite.config.ts`:

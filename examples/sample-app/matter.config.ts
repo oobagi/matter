@@ -2,6 +2,8 @@
 export default {
   // The file that exports the component definitions.
   components: "./src/components.tsx",
+  // The folder the app's own screens are in. Each is shown live on a board, and so is every draft in matter/drafts.
+  screens: "./src/screens",
   // What the app's entry file loads for its effect: here, the stylesheet.
   setup: ["./src/index.css"],
   // What goes around every component: the place for the app's providers.

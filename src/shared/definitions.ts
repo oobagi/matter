@@ -67,6 +67,10 @@ export interface Definition {
    * everywhere else.
    */
   part?: boolean;
+  /** Set by Matter for a screen that is a file of the project: whether it is in the app or a draft. See `screens.ts`. */
+  screen?: "app" | "draft";
+  /** The file it is, from the project's folder, for a screen that is one. */
+  file?: string;
 }
 
 /** The size a definition or a state asks to start at. A side left out is worked out from the component itself. */
@@ -92,6 +96,10 @@ export interface DefinitionInfo {
   props: Record<string, string>;
   width?: number;
   height?: number;
+  /** For a screen that is a file of the project: whether it is in the app or a draft. */
+  screen?: "app" | "draft";
+  /** The file it is, from the project's folder. */
+  file?: string;
 }
 
 const indexed = new WeakMap<object, ReadonlyMap<string, unknown>>();
@@ -189,6 +197,8 @@ export function describe(definition: Definition): DefinitionInfo {
     props: { ...definition.props },
     ...(width ? { width } : {}),
     ...(height ? { height } : {}),
+    ...(definition.screen === "app" || definition.screen === "draft" ? { screen: definition.screen } : {}),
+    ...(typeof definition.file === "string" ? { file: definition.file } : {}),
   };
 }
 

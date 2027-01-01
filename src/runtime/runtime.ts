@@ -10,6 +10,7 @@ import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, missingReason, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { Rect } from "../shared/geometry.ts";
 import { ownSizeStyle, type Flow, type OwnSizes } from "../shared/own-size.ts";
+import { screenDefinitions, type ScreenModule } from "../shared/screens.ts";
 import type { TreeNode } from "../shared/tree.ts";
 import { capture } from "./capture.ts";
 import { drawnNodes, learn, noKinds, oneLine, partsUnder, type Fiber, type Kinds, type PartsHost } from "./parts.ts";
@@ -54,12 +55,15 @@ function publish(next: RuntimeSnapshot): void {
 export interface LoadOptions {
   exportName?: string;
   wrapper?: unknown;
+  /** The project's screens that are files, each with what it exports. */
+  screens?: readonly ScreenModule[];
 }
 
 /** Take a freshly imported definitions module. Called again on every hot update. */
 export function load(module: Record<string, unknown>, options: LoadOptions = {}): void {
   const next = new Map<string, Loaded>();
-  for (const definition of findDefinitions(module, options.exportName)) {
+  const screens = screenDefinitions(options.screens ?? [], (component) => createElement(component as ComponentType));
+  for (const definition of [...findDefinitions(module, options.exportName), ...screens]) {
     const info = describe(definition);
     if (!next.has(info.id)) next.set(info.id, { definition, info });
   }

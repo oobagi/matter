@@ -214,6 +214,12 @@ On a board the box starts as the component itself wherever it has a size of its 
 
 A component that asks for no width is looked at the same way in its tile and its details (`fillsWidth`), where one that asks for a size is shown at that size.
 
+### Screens that are files
+
+A screen is a module of the project, and a board only says where it is shown (`shared/screens.ts`). The app's own screens are in the folders the config names (`screens`), and drafts are in `drafts` beside the boards. The server lists the files (`screenFiles` in `server/config.ts`: `.tsx` and `.jsx`, no tests or stories) and writes each into the module that loads the project (`entrySource`), imported one by one, so a file that cannot be loaded is one screen that says why and the rest are still there. The runtime turns every component a file exports into a definition (`screenDefinitions`): its id is the file's path from the project, with `#Name` for an export that is not the default, and it is listed under Screens or Drafts, first in the Components tab, shown whole in its tile. So a screen is drawn, themed and wrapped by everything that draws a component, and nothing else had to learn about it. Dropped on a board it is a page named for it that holds it and nothing else (`addFileScreen` in `app/layout.ts`).
+
+The module that loads the project takes each file's hot update, so a save redraws the screen in place. It also takes its own: the server watches the folders, and when a file is added or taken away it reads that module again (`onScreens` in `server/plugin.ts`), so the list changes with no page load. A draft is under the boards' folder, where a change is otherwise data and not code, so `handleHotUpdate` lets the files of screens through.
+
 ### Pages, and components inside components
 
 A screen in code is components inside components, laid out by the project's own layout components. A board builds one the same way, so that everything on a page can be said in the project's code.

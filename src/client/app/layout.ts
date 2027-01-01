@@ -160,6 +160,24 @@ export function newScreen(): void {
   zoomToFit({ x: frame.x, y: frame.y, w, h });
 }
 
+/** How large a screen that is a file starts: what its definition says, which is a desktop. */
+export function screenSize(definition: DefinitionInfo): { w: number; h: number } {
+  return { w: definition.width ?? DEFAULTS.frame.w, h: definition.height ?? DEFAULTS.frame.h };
+}
+
+/**
+ * Put a screen that is a file of the project on the board, its top left at
+ * `point`: a page named for it that holds it and nothing else, so it is the
+ * file itself that is shown, live. One undo step.
+ */
+export function addFileScreen(definition: DefinitionInfo, point: Point): void {
+  const ids = taken();
+  const frame: FrameItem = { id: newId("frame", ids), type: "frame", x: Math.round(point.x), y: Math.round(point.y), ...screenSize(definition), title: definition.name, page: true };
+  const held: ComponentItem = { id: newId("component", new Set([...ids, frame.id])), type: "component", parent: frame.id, x: 0, y: 0, component: definition.id };
+  change((list) => [...list, frame, held]);
+  set({ selection: [frame.id], editing: null, placing: null, offer: null, tool: "select" });
+}
+
 /** The components of a frame that is not a page yet, in the order they read: the loose ones that are in it. */
 function insideFrame(list: readonly Item[], frame: FrameItem): ComponentItem[] {
   const within = insideOf(list, [frame.id], measure);

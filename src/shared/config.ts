@@ -33,6 +33,13 @@ export interface MatterConfig {
   /** The folder boards and assets are kept in, relative to the config file. Default: `matter`. */
   dir?: string;
   /**
+   * The folders the app's own screens are in, relative to the config file.
+   * Every component a file in them exports is listed and can be put on a
+   * board, where it is the file itself, live. Drafts need no line here:
+   * they are the files in `drafts` in the folder above.
+   */
+  screens?: string | string[];
+  /**
    * The folder the app's pages are kept in, relative to the config file. A
    * page exported from a board is written to be put there: its imports are
    * paths from that folder. Left out, they are paths from the project's own

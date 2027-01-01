@@ -6,7 +6,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { BASE_META, under, withoutBase } from "../shared/base.ts";
 import { PATHS, SCREEN_ATTRIBUTE, SCREEN_ROOT, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
 import { applyTokenChanges } from "../shared/tokens.ts";
-import { entrySource, loadConfig, type LoadedConfig } from "./config.ts";
+import { entrySource, loadConfig, screenFiles, screenFolderOf, type LoadedConfig } from "./config.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
 import { pageSources } from "./sources.ts";
@@ -108,7 +108,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
   const info = (): ProjectInfo => ({
     project: options.project,
-    components: Boolean(config.components),
+    components: Boolean(config.components) || screenFiles(config.screens, root).length > 0,
     dir: path.relative(root, store.boardsDir).split(path.sep).join("/") || ".",
     themes: config.themes,
     tokens: config.tokens.map((source) => source.path),
@@ -324,13 +324,15 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     async load(id) {
       if (id === PATHS.runtime) return readFile(runtimeFile, "utf8");
-      if (id === PATHS.entry) return entrySource(config, PATHS.runtime);
+      if (id === PATHS.entry) return entrySource(config, PATHS.runtime, screenFiles(config.screens, root));
       return undefined;
     },
 
     // A board or a picture is data, not code. Without this, a stylesheet that
     // scans the project for class names would be built again on every save.
+    // A draft is in that folder too, and it is code like any other.
     handleHotUpdate(update) {
+      if (screenFolderOf(config.screens, update.file)) return undefined;
       const relative = path.relative(store.dir, update.file);
       return relative.startsWith("..") || path.isAbsolute(relative) ? undefined : [];
     },
@@ -339,8 +341,22 @@ export function matterPlugin(options: MatterOptions): Plugin {
       rebuildStylesOnAdd(server);
       server.watcher.add(store.dir);
       server.watcher.add(config.tokens.map((source) => source.file));
+      server.watcher.add(config.screens.map((folder) => folder.dir));
 
-      server.watcher.on("all", (_event, file) => {
+      // The screens are listed in the module that loads them, so that module is read again when one is added or taken away.
+      let listed = screenFiles(config.screens, root).length;
+      const onScreens = () => {
+        const before = listed;
+        listed = screenFiles(config.screens, root).length;
+        const entry = server.moduleGraph.getModuleById(PATHS.entry);
+        if (entry) server.moduleGraph.invalidateModule(entry);
+        // With no definitions file, the first screen is the first thing there is to load, and the last one gone leaves nothing: the page starts over.
+        if (!entry || (!config.components && (before === 0) !== (listed === 0))) broadcast({ type: "reload" });
+        else void server.reloadModule(entry);
+      };
+
+      server.watcher.on("all", (event, file) => {
+        if ((event === "add" || event === "unlink") && screenFolderOf(config.screens, file)) return onScreens();
         const id = store.boardIdOf(file);
         if (id) return onBoardFile(id);
         if (file === store.orderFile) return onOrderFile();
@@ -353,6 +369,8 @@ export function matterPlugin(options: MatterOptions): Plugin {
           store = new BoardStore(config.dir);
           server.watcher.add(store.dir);
           server.watcher.add(config.tokens.map((source) => source.file));
+          server.watcher.add(config.screens.map((folder) => folder.dir));
+          listed = screenFiles(config.screens, root).length;
           const entry = server.moduleGraph.getModuleById(PATHS.entry);
           if (entry) server.moduleGraph.invalidateModule(entry);
           broadcast({ type: "reload" });

@@ -129,7 +129,8 @@ function Picture({ definition, host, page, theme }: PictureProps) {
       if (size.w === 0 || size.h === 0) return;
       const room = { w: box.clientWidth - 2 * PICTURE_PADDING, h: box.clientHeight - 2 * PICTURE_PADDING };
       const whole = fitScale(size, room);
-      const scale = whole >= SMALLEST_WHOLE ? whole : CROPPED_SCALE;
+      // A screen is always shown whole: it is a picture of the screen, not of one corner of it.
+      const scale = definition.screen || whole >= SMALLEST_WHOLE ? whole : CROPPED_SCALE;
       // Half a pixel over is rounding, not a component too big for its picture.
       setFit({ scale, cropX: size.w * scale > room.w + 0.5, cropY: size.h * scale > room.h + 0.5 });
     };
@@ -144,7 +145,7 @@ function Picture({ definition, host, page, theme }: PictureProps) {
       instance.current = undefined;
       element.remove();
     };
-  }, [seen, host, slot, definition.id, state, width, height]);
+  }, [seen, host, slot, definition.id, definition.screen, state, width, height]);
 
   useEffect(() => {
     handle.current?.update(props);
@@ -274,8 +275,10 @@ export function Components({ host }: { host: HTMLElement }) {
     const found = runtime.definitions.filter((definition) => definition !== container && definition.name.toLowerCase().includes(wanted));
     const byGroup = new Map<string, DefinitionInfo[]>();
     for (const definition of found) byGroup.set(definition.group, [...(byGroup.get(definition.group) ?? []), definition]);
+    // The screens that are files come first, the app's own before the drafts: they are what the components are for.
+    const rank = (definitions: readonly DefinitionInfo[]) => (definitions[0]?.screen === "app" ? 0 : definitions[0]?.screen === "draft" ? 1 : 2);
     // Wide ones go after the rest of their group, so a row is never left half empty in the middle of it.
-    return [...byGroup].map(([group, definitions]) => [group, definitions.toSorted((a, b) => Number(isWide(a)) - Number(isWide(b)))] as const);
+    return [...byGroup].map(([group, definitions]) => [group, definitions.toSorted((a, b) => Number(isWide(a)) - Number(isWide(b)))] as const).toSorted((a, b) => rank(a[1]) - rank(b[1]));
   }, [runtime.definitions, container, query]);
 
   // Found by their own names, and by the name of the component they are.
@@ -297,12 +300,27 @@ export function Components({ host }: { host: HTMLElement }) {
     );
   }
 
+  const section = ([group, definitions]: (typeof groups)[number]) => {
+    // A group that is folded shut still shows what a search finds in it.
+    const fold = { ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) };
+    return (
+      <PanelSection key={group} title={group} fold={fold}>
+        <Tiles>
+          {definitions.map((definition) => (
+            <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
+          ))}
+        </Tiles>
+      </PanelSection>
+    );
+  };
+
   return (
     <>
       <PanelBar>
         <TextField search icon={Search} label="Find a component" placeholder="Find a component" shortcut="/" value={query} onChange={setQuery} />
       </PanelBar>
       <Scroll>
+        {rest.filter(([, definitions]) => definitions[0]?.screen).map(section)}
         {container && direction && (ways.length > 0 || beside) && (
           <PanelSection title="Layout" fold={{ ...foldOf(folded, `group:${beside?.[0] ?? "Layout"}`), ...(searching ? { open: true } : {}) }}>
             <Tiles>
@@ -315,19 +333,7 @@ export function Components({ host }: { host: HTMLElement }) {
             </Tiles>
           </PanelSection>
         )}
-        {rest.map(([group, definitions]) => {
-          // A group that is folded shut still shows what a search finds in it.
-          const fold = { ...foldOf(folded, `group:${group}`), ...(searching ? { open: true } : {}) };
-          return (
-            <PanelSection key={group} title={group} fold={fold}>
-              <Tiles>
-                {definitions.map((definition) => (
-                  <ComponentTile key={definition.id} definition={definition} host={host} page={page} theme={theme} open={details === definition.id} />
-                ))}
-              </Tiles>
-            </PanelSection>
-          );
-        })}
+        {rest.filter(([, definitions]) => !definitions[0]?.screen).map(section)}
         {groups.length === 0 && ways.length === 0 && <EmptyState>No components match</EmptyState>}
       </Scroll>
     </>
