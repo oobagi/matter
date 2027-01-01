@@ -82,7 +82,7 @@ export function attachPickUp(stage: HTMLElement, host: HTMLElement, pickUp: (at:
     setTimeout(() => window.removeEventListener("click", swallow, true));
     // Let go over the board, it goes down there. Anywhere else, it is given up.
     const root = stage.getRootNode() as ShadowRoot;
-    dropPlacing(root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas"), { x: event.clientX, y: event.clientY }, event.metaKey || event.ctrlKey);
+    dropPlacing(root.elementFromPoint(event.clientX, event.clientY)?.closest(".m-canvas"), { x: event.clientX, y: event.clientY });
   };
 
   const onCancel = (event: PointerEvent) => {

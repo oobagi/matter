@@ -606,178 +606,9 @@
     width: 32px;
   }
 
-  /* AlignmentGrid: the nine places what a container holds can go, as dots. The one chosen, and the one under the pointer, show three bars, set the way the things in the container are: side by side in a row, one under the other in a column. A place the project has no value for has no dot and takes no press. */
-  .m-align-grid {
-    --m-align-inset: 3px;
-    display: grid;
-    grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
-    flex: 1 1 0;
-    min-width: 0;
-    height: 60px;
-    padding: var(--m-align-inset);
-    border-radius: var(--m-radius-control);
-    background: var(--m-fill);
-  }
-  /* With nothing at its end it is as wide as any control, and this much room keeps its three columns to whole pixels. */
-  .m-align-grid:only-child {
-    padding-inline: 4px;
-  }
-  .m-align-cell {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-width: 0;
-    color: var(--m-text-2);
-  }
-  /* The dot. */
-  .m-align-cell::before {
-    content: "";
-    grid-area: 1 / 1;
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--m-text-3);
-  }
-  .m-align-bars {
-    grid-area: 1 / 1;
-    display: flex;
-    gap: 2px;
-    width: 10px;
-    height: 12px;
-    align-items: var(--m-across, center);
-    opacity: 0;
-  }
-  .m-align-bars > span {
-    display: block;
-    flex: none;
-    width: 2px;
-    height: 12px;
-    border-radius: 1px;
-    background: currentColor;
-  }
-  .m-align-bars > span:nth-child(1) {
-    height: 8px;
-  }
-  .m-align-bars > span:nth-child(3) {
-    height: 6px;
-  }
-  .m-align-grid[data-direction="column"] .m-align-bars {
-    flex-direction: column;
-    width: 12px;
-    height: 10px;
-  }
-  .m-align-grid[data-direction="column"] .m-align-bars > span {
-    width: 12px;
-    height: 2px;
-  }
-  .m-align-grid[data-direction="column"] .m-align-bars > span:nth-child(1) {
-    width: 8px;
-  }
-  .m-align-grid[data-direction="column"] .m-align-bars > span:nth-child(3) {
-    width: 6px;
-  }
-  .m-align-cell[data-across="start"] {
-    --m-across: flex-start;
-  }
-  .m-align-cell[data-across="end"] {
-    --m-across: flex-end;
-  }
-  .m-align-cell:is(:hover, :focus-visible, [aria-checked="true"])::before {
-    opacity: 0;
-  }
-  .m-align-cell:is(:hover, :focus-visible, [aria-checked="true"]) > .m-align-bars {
-    opacity: 1;
-  }
-  .m-align-cell[aria-checked="true"] {
-    color: var(--m-ink);
-  }
 
-  /* Space between: a cell is a whole line of three, and its bars go apart, to the two ends and the middle. Until it is pointed at or chosen each bar is a dot. */
-  .m-align-grid[data-between="true"] .m-align-cell {
-    place-items: center stretch;
-  }
-  .m-align-grid[data-between="true"] .m-align-cell::before {
-    content: none;
-  }
-  .m-align-grid[data-between="true"] .m-align-bars {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    place-items: center;
-    gap: 0;
-    width: auto;
-    height: 12px;
-    opacity: 1;
-  }
-  .m-align-grid[data-between="true"][data-direction="column"] .m-align-cell {
-    place-items: stretch center;
-  }
-  .m-align-grid[data-between="true"][data-direction="column"] .m-align-bars {
-    grid-template: repeat(3, minmax(0, 1fr)) / none;
-    width: 12px;
-    height: auto;
-  }
-  .m-align-grid[data-between="true"] .m-align-cell:not(:hover, :focus-visible, [aria-checked="true"]) > .m-align-bars > span {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--m-text-3);
-  }
 
-  /* Stretch: the bars run the whole way across, over the places they cover. They take no press, so a place under them still does. */
-  .m-align-stretch {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    gap: 2px;
-    padding: var(--m-align-inset) 0;
-    color: var(--m-ink);
-    pointer-events: none;
-  }
-  .m-align-stretch > span {
-    display: block;
-    width: 2px;
-    border-radius: 1px;
-    background: currentColor;
-  }
-  .m-align-grid[data-direction="column"] .m-align-stretch {
-    flex-direction: column;
-    padding: 0 13px;
-  }
-  .m-align-grid[data-direction="column"] .m-align-stretch > span {
-    width: auto;
-    height: 2px;
-  }
-  .m-align-grid[data-between="true"] .m-align-stretch {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    justify-content: stretch;
-    justify-items: center;
-    gap: 0;
-  }
-  .m-align-grid[data-between="true"][data-direction="column"] .m-align-stretch {
-    grid-template: repeat(3, minmax(0, 1fr)) / none;
-    justify-items: stretch;
-    align-items: center;
-  }
-  .m-align-cell[data-under="true"]:not(:hover, :focus-visible)::before,
-  .m-align-grid[data-between="true"] .m-align-cell[data-under="true"]:not(:hover, :focus-visible) > .m-align-bars {
-    opacity: 0;
-  }
-  /* A place under the bars is pointed at: they step back, so what a press would choose is seen. */
-  .m-align-grid:has(.m-align-cell[data-under="true"]:hover) > .m-align-stretch {
-    opacity: 0.2;
-  }
-  .m-align-grid:has(:focus-visible) {
-    box-shadow: 0 0 0 2px var(--m-accent);
-  }
 
-  /* The two that sit at the end of the grid, one over the other: Space between and Stretch. As tall together as the grid. */
-  .m-align-more {
-    display: flex;
-    flex-direction: column;
-    flex: none;
-    gap: 4px;
-  }
 
   /* Tabs: across the whole width of the panel, on a track, with a white pill under the one that is on. They share the width evenly, so every one is as wide as the others. Every one has the same weight, so none moves as another is picked. */
   .m-tabs {
@@ -1708,25 +1539,9 @@
   .m-tile:focus-visible > .m-tile-picture::after {
     box-shadow: inset 0 0 0 2px var(--m-accent);
   }
-  /* The picture of Row and of Column, which Matter draws itself, so it is on Matter's own background in every theme. */
+  /* A picture Matter draws itself is on Matter's own background in every theme. */
   .m-tile-picture[data-own="true"] {
     background: var(--m-bg);
-  }
-  .m-tile-bars {
-    position: absolute;
-    inset: 16px;
-    display: flex;
-    gap: 6px;
-  }
-  .m-tile-bars[data-direction="column"] {
-    flex-direction: column;
-  }
-  .m-tile-bars > span {
-    display: block;
-    flex: 1;
-    border-radius: 4px;
-    background: var(--m-accent-soft);
-    box-shadow: inset 0 0 0 1px var(--m-accent-ring);
   }
   .m-tile-stage {
     position: absolute;
@@ -1770,13 +1585,6 @@
     color: var(--m-text-2);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  /* Beside a control taller than one line, a label is on its first line. */
-  .m-property:has(.m-align-grid) {
-    align-items: flex-start;
-  }
-  .m-property:has(.m-align-grid) > .m-property-label {
-    line-height: 28px;
   }
   .m-property-control {
     display: flex;
@@ -2954,13 +2762,6 @@
     box-shadow: 0 0 0 1px var(--m-accent);
     opacity: 0.6;
   }
-  /* What a selected container lays out: a dashed line around each thing directly in it, so a container reads apart from a component that holds nothing. */
-  .m-outline[data-part="held"] {
-    box-shadow: none;
-    outline: 1px dashed var(--m-accent);
-    outline-offset: -1px;
-    opacity: 0.6;
-  }
   /* A component the pointer is over has the thinner line it has on the board, so one inside a page reads apart from the one that is selected. */
   .m-outline[data-pointed="true"][data-kind="component"] {
     box-shadow: 0 0 0 1px var(--m-accent);
@@ -2985,10 +2786,6 @@
     box-shadow: 0 0 0 2px var(--m-accent);
     border-radius: 3px;
     background: var(--m-accent-soft);
-  }
-  /* What would take a dragged component. Only a line, so what is in it keeps its own colors. */
-  .m-outline[data-target="drop"] {
-    box-shadow: 0 0 0 2px var(--m-accent);
   }
   /* A name on the corner of an outline. */
   .m-drop-name {
@@ -3050,21 +2847,6 @@
   .m-canvas .m-component[data-looking]:not([data-selected="true"]) > .m-component-label {
     opacity: 0;
     pointer-events: none;
-  }
-  /* Where a dragged component would go among what a page or another component holds. */
-  .m-drop-line {
-    position: absolute;
-    display: block;
-    border-radius: 1.5px;
-    background: var(--m-accent);
-  }
-  .m-drop-line[data-axis="x"] {
-    width: 3px;
-    margin-left: -1.5px;
-  }
-  .m-drop-line[data-axis="y"] {
-    height: 3px;
-    margin-top: -1.5px;
   }
   /* A line through everything the dragged box is lined up with. */
   .m-guide {
@@ -3268,96 +3050,11 @@
    * edge and 12 across on screen, more where the gap is wider. ::before is
    * the line, ::after the grip in the middle of it.
    */
-  .m-sizer {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: auto;
-  }
-  .m-sizer[data-axis="x"] {
-    cursor: col-resize;
-  }
-  .m-sizer[data-axis="y"] {
-    cursor: row-resize;
-  }
-  .m-sizer::before {
-    content: "";
-    position: absolute;
-    border-radius: 1px;
-    background: var(--m-accent);
-    opacity: 0;
-    transition: opacity 100ms var(--m-ease);
-  }
-  .m-sizer[data-axis="x"]::before {
-    inset: 0 calc(50% - 1px);
-  }
-  .m-sizer[data-axis="y"]::before {
-    inset: calc(50% - 1px) 0;
-  }
-  .m-sizer::after {
-    content: "";
-    position: relative;
-    display: block;
-    flex: none;
-    width: 5px;
-    height: 20px;
-    border-radius: 2.5px;
-    background: var(--m-accent);
-    box-shadow: 0 0 0 1.5px #fff;
-    transition:
-      height 100ms var(--m-ease),
-      width 100ms var(--m-ease),
-      opacity 100ms var(--m-ease);
-  }
-  .m-sizer[data-axis="y"]::after {
-    width: 20px;
-    height: 5px;
-  }
-  /* Nothing around it is selected: there is nothing to see until the pointer is on it. */
-  .m-sizer[data-shown="false"]:not(:hover, [data-hover="true"], [data-dragged="true"])::after {
-    opacity: 0;
-  }
-  .m-sizer:is(:hover, [data-hover="true"], [data-dragged="true"])::before {
-    opacity: 1;
-  }
-  .m-sizer[data-axis="x"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
-    height: 32px;
-  }
-  .m-sizer[data-axis="y"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
-    width: 32px;
-  }
-  /* Neither side has a size to set: a gray line, no grip, and the words are a Tooltip. */
-  .m-sizer[data-fixed="true"] {
-    cursor: default;
-  }
-  .m-sizer[data-fixed="true"]::before {
-    background: var(--m-text-3);
-  }
-  .m-sizer[data-fixed="true"]::after {
-    content: none;
-  }
-  /* While an edge is dragged: a dashed line at each other size it can stop at. */
-  .m-size-stop {
-    position: absolute;
-    display: block;
-  }
-  .m-size-stop[data-axis="x"] {
-    width: 0;
-    border-left: 1px dashed var(--m-accent);
-  }
-  .m-size-stop[data-axis="y"] {
-    height: 0;
-    border-top: 1px dashed var(--m-accent);
-  }
   /* The size being set, beside the pointer. */
   .m-size[data-at="pointer"] {
     translate: 14px 14px;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.m-sizer::before, .m-sizer::after) {
-      transition: none;
-    }
   }
   .m-marquee {
     position: absolute;
@@ -3449,12 +3146,6 @@
   .m-placing {
     transition: translate 120ms var(--m-ease);
   }
-  .m-placing[data-taken="true"] {
-    translate: calc(-50% + 12px) calc(-50% + 12px);
-  }
-  .m-placing[data-taken="true"] > .m-placing-box {
-    opacity: 0.6;
-  }
   .m-placing-box {
     transition: opacity 120ms var(--m-ease);
   }
@@ -3464,19 +3155,11 @@
       translate 120ms var(--m-ease),
       opacity 120ms var(--m-ease);
   }
-  .m-canvas[data-taken="true"] .m-world > .m-component[data-selected="true"] {
-    translate: calc(12px / var(--m-zoom, 1)) calc(12px / var(--m-zoom, 1));
-    opacity: 0.6;
-  }
   /* Its line goes with it. */
   .m-outline[data-lifts="true"] {
     transition:
       translate 120ms var(--m-ease),
       opacity 120ms var(--m-ease);
-  }
-  .m-canvas[data-taken="true"] .m-outline[data-lifts="true"] {
-    translate: 12px 12px;
-    opacity: 0.6;
   }
 
   /* Under a finger: a corner is drawn a little larger and takes a press from 44 around it. So do the dot a connector is drawn from and the way to try a screen. */

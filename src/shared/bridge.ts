@@ -7,7 +7,6 @@
 import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
 import type { Rect } from "./geometry.ts";
-import type { LayoutConfig } from "./layout.ts";
 import type { TreeNode } from "./tree.ts";
 
 /** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components tab. */
@@ -200,8 +199,6 @@ export interface ProjectInfo {
   themes: Theme[];
   /** The stylesheets that hold its design tokens, relative to the project. */
   tokens: string[];
-  /** What the config says of the project's layout component, when it names one. Which definition that is, is found in the page. */
-  layout?: LayoutConfig;
 }
 
 /** One token stylesheet as it is on disk. `text` is missing when the file could not be read. */

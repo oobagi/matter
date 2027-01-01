@@ -6,7 +6,6 @@
 import { createBoard, deleteBoard, duplicateBoard, moveBoard, openBoard, setBoardTheme } from "./board.ts";
 import { layerRows, layersToFold, layerTree } from "./layers.ts";
 import { findField, firstField, focusSoon, foldHeadings, layerFold, styleBarStart, viewMenuButton } from "./reach.ts";
-import { takesComponents } from "./nesting.ts";
 import { collapseParts } from "./parts.ts";
 import { hasProperties, setLayerFolds, setLeftTab, setPanel, setProperties, showBoards, toggleFold } from "./sidebar.ts";
 import { get, measure, set, type LeftTab, type State } from "./store.ts";
@@ -75,7 +74,7 @@ export function layersShown(state: Pick<State, "panelOpen" | "leftTab"> = get())
  */
 export function collapseLayers(): void {
   const { items, selection, part } = get();
-  const rows = layerRows(layerTree(items, measure, takesComponents));
+  const rows = layerRows(layerTree(items, measure));
   // With a part selected, its component stays open as well: the part's row is under it.
   setLayerFolds(layersToFold(rows, selection).filter((id) => !(part !== null && selection.includes(id))));
   collapseParts();

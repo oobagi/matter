@@ -1,6 +1,6 @@
 /**
- * Components inside pages and inside other components: which things take
- * them, what is under the pointer among them, and where a drop would go.
+ * Components inside pages and inside other components: which things hold
+ * them, and what is under the pointer among them.
  * `shared/tree.ts` has the rules; this is the part that reads the board and
  * the screen.
  */
@@ -9,14 +9,11 @@ import { definitionsById } from "../../shared/definitions.ts";
 import type { Point } from "../../shared/geometry.ts";
 import { hasPoint } from "../../shared/geometry.ts";
 import { clickPick, drillPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
-import { deepOrder, dropAt, FIRST_SLOT, heldTrees, isHeld, type Drop, type TreeNode } from "../../shared/tree.ts";
-import { boundsOf, everyBox, hasPlace, lockedIn } from "./items.ts";
-import { get, measure, sitsInRow } from "./store.ts";
+import { deepOrder, FIRST_SLOT, heldTrees, isHeld, type TreeNode } from "../../shared/tree.ts";
+import { boundsOf, hasPlace, lockedIn } from "./items.ts";
+import { get, measure } from "./store.ts";
 
 const PAGE_SLOTS: readonly string[] = [FIRST_SLOT];
-/** How near the end of a container, on screen, a drop still goes beside it and not into it. */
-const EDGE_REACH = 8;
-
 /**
  * The slots of something components can be put in: one with no name for a
  * page, and its definition's for a live component that lists any. Nothing,
@@ -29,9 +26,6 @@ export function slotsFor(item: Item | undefined): readonly string[] | undefined 
   const slots = definitionsById(get().runtime.definitions).get(item.component)?.slots;
   return slots && slots.length > 0 ? slots : undefined;
 }
-
-/** Putting one thing into another by dropping it there is no longer offered. */
-const NO_DROPS = true as boolean;
 
 /** True for something components can be put in. */
 export function takesComponents(item: Item): boolean {
@@ -69,20 +63,6 @@ export function pickUnder(root: string, deepest: string | undefined, how: "click
 export function isFileScreen(items: readonly Item[], root: string, id: string): boolean {
   const item = itemsById(items).get(id);
   return item?.type === "component" && item.parent === root && definitionsById(get().runtime.definitions).get(item.component)?.screen !== undefined;
-}
-
-/** Where `moving` would go if it were let go at a point of the board, or nothing when it would land on the board itself. */
-export function dropUnder(point: Point, moving: ReadonlySet<string>): Drop | undefined {
-  // A screen is a file, so nothing on a board goes into a screen or into a component any more: it lands on the board itself.
-  if (NO_DROPS) return undefined;
-  const { items, camera } = get();
-  return dropAt(items, point, moving, {
-    order: everyBox(items, measure),
-    boxOf: (item) => (hasPlace(item, measure) ? boundsOf(item, measure) : undefined),
-    slotsOf: slotsFor,
-    inRow: sitsInRow,
-    edge: EDGE_REACH / camera.z,
-  });
 }
 
 const kept = new Map<string, { key: string; tree: Record<string, TreeNode[]> }>();

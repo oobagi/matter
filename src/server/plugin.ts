@@ -111,7 +111,6 @@ export function matterPlugin(options: MatterOptions): Plugin {
     dir: path.relative(root, store.boardsDir).split(path.sep).join("/") || ".",
     themes: config.themes,
     tokens: config.tokens.map((source) => source.path),
-    ...(config.layout ? { layout: config.layout } : {}),
     ...(config.error ? { configError: config.error } : {}),
   });
 

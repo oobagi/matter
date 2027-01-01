@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewCamera, previewed, previewName, screenInView, screenToPreview } from "../src/client/app/preview.ts";
+import { previewCamera, previewed, previewName, screenToPreview } from "../src/client/app/preview.ts";
 import type { Item } from "../src/shared/board.ts";
 
 const screen = (id: string, x: number, y: number, w = 400, h = 300): Item => ({ id, type: "frame", x, y, w, h, title: id.toUpperCase(), page: true });
@@ -24,23 +24,6 @@ describe("the screen Preview shows", () => {
 
   it("is none on a board with no screens", () => {
     expect(screenToPreview({ ...view, items: [note("n", 0, 0)], selection: ["n"] })).toBeUndefined();
-  });
-});
-
-describe("the screen a tapped component goes into", () => {
-  const items = [screen("a", 0, 0), screen("b", 600, 0), held("save", "b"), screen("far", 5000, 0), { ...screen("gone", 100, 400), hidden: true } as Item];
-  const camera = { x: 0, y: 0, z: 1 };
-  const area = { x: 0, y: 0, w: 1000, h: 800 };
-
-  it("is the selected one while it is in view, or the one that holds what is selected", () => {
-    expect(screenInView(area, { items, camera, selection: ["a"] })?.id).toBe("a");
-    expect(screenInView(area, { items, camera, selection: ["save"] })?.id).toBe("b");
-    expect(screenInView(area, { items, camera, selection: ["far"] })?.id).toBe("a");
-  });
-
-  it("is otherwise the one in view nearest the middle, and never a hidden one", () => {
-    expect(screenInView({ ...area, x: 400, w: 600 }, { items, camera, selection: [] })?.id).toBe("b");
-    expect(screenInView({ ...area, y: 350, h: 400 }, { items, camera, selection: [] })).toBeUndefined();
   });
 });
 

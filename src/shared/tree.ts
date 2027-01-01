@@ -6,8 +6,7 @@
  * How those are laid out is the project's own doing: a stack is one of its
  * components, not something of Matter's.
  */
-import type { OwnSizes } from "./own-size.ts";
-import { isBox, itemsById, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
+import { itemsById, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
 
 /** One component in a tree the project's React draws, with what it holds in each of its slots. */
 export interface TreeNode {
@@ -16,8 +15,6 @@ export interface TreeNode {
   state?: string;
   values?: Record<string, unknown>;
   slots?: Record<string, TreeNode[]>;
-  /** The sizes Matter set on it itself. */
-  sized?: OwnSizes;
   /** True when a click on it goes to a frame, so it can say so under the pointer. */
   link?: true;
   /** True for the only thing straight in a screen. It is the screen's own layout, so with nothing in it it is not marked as empty: an empty screen is just the screen. */
@@ -112,32 +109,7 @@ function nodeOf(within: ReadonlyMap<string, HeldItem[]>, item: ComponentItem, se
   if (seen.has(item.id)) return undefined;
   seen.add(item.id);
   const slots = slotsIn(within, item.id, seen);
-  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.sized ? { sized: item.sized } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
-}
-
-/**
- * A page's items without what is hidden in it: each hidden component it
- * holds, and all that one holds. The page itself stays, hidden or not.
- */
-export function shownIn(items: readonly Item[], page: string): Item[] {
-  if (!items.some((item) => item.hidden && isHeld(item))) return items as Item[];
-  const byId = new Map(items.map((item) => [item.id, item]));
-  const gone = (item: Item): boolean => {
-    const seen = new Set<string>();
-    for (let at: Item | undefined = item; at && at.id !== page && !seen.has(at.id); at = isHeld(at) ? byId.get(at.parent) : undefined) {
-      if (at.hidden && isHeld(at)) return true;
-      seen.add(at.id);
-    }
-    return false;
-  };
-  return items.filter((item) => !gone(item));
-}
-
-/** What a page holds, top to bottom, each with everything in it. */
-export function pageNodes(items: readonly Item[], page: string): TreeNode[] {
-  const within = byParent(items);
-  const seen = new Set([page]);
-  return (within.get(page) ?? []).flatMap((child) => nodeOf(within, child, seen) ?? []);
+  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
 }
 
 /** What a component holds in each of its slots, for the project's React to draw inside it. Nothing, when it holds nothing. */
@@ -243,88 +215,6 @@ export function takeOut(items: Item[], places: ReadonlyMap<string, { x: number; 
 }
 
 /**
- * Put components into a new one, `container`, which takes their place. The
- * ones chosen must all be in the same place: held by the same thing in the
- * same slot, where the container goes in at the first of them and they keep
- * their order, or all on the board itself, where the container goes where it
- * says and they go in in the order given. Hands back the list it was given
- * when they are not, or when something chosen is not a component.
- */
-export function wrapIn(items: Item[], ids: readonly string[], container: ComponentItem): Item[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  if (byId.has(container.id)) return items;
-  const chosen = topmost(items, ids).map((id) => byId.get(id));
-  const first = chosen[0];
-  if (first?.type !== "component") return items;
-  const same = (item: Item | undefined): item is ComponentItem => item?.type === "component" && item.parent === first.parent && (item.slot ?? FIRST_SLOT) === (first.slot ?? FIRST_SLOT);
-  if (!chosen.every(same)) return items;
-  const picked = new Set(chosen.map((item) => item.id));
-  if (first.parent === undefined) {
-    const { parent: _parent, slot: _slot, ...loose } = container;
-    return putInto(
-      [...items, loose],
-      chosen.map((item) => item.id),
-      { parent: container.id },
-    );
-  }
-  const { parent: _parent, slot: _slot, w: _w, h: _h, ...own } = container;
-  const made: ComponentItem = { ...own, x: 0, y: 0, parent: first.parent, ...(first.slot ? { slot: first.slot } : {}) };
-  const at = items.findIndex((item) => picked.has(item.id));
-  return putInto(
-    [...items.slice(0, at), made, ...items.slice(at)],
-    items.filter((item) => picked.has(item.id)).map((item) => item.id),
-    { parent: made.id },
-  );
-}
-
-/**
- * Take a component away and leave what it held: where it was, in order,
- * when something holds it, or on the board itself, each at the point given
- * for it, when nothing does. Hands back the list it was given when `id` is
- * not a component.
- */
-export function unwrap(items: Item[], id: string, places: ReadonlyMap<string, { x: number; y: number }>): Item[] {
-  const container = items.find((item) => item.id === id);
-  if (container?.type !== "component") return items;
-  const inside = childrenOf(items, id);
-  const emptied =
-    container.parent === undefined
-      ? takeOut(items, new Map(inside.map((child) => [child.id, places.get(child.id) ?? { x: container.x, y: container.y }])))
-      : putInto(
-          items,
-          inside.map((child) => child.id),
-          { parent: container.parent, ...(container.slot ? { slot: container.slot } : {}), before: id },
-        );
-  return emptied.filter((item) => item.id !== id);
-}
-
-/**
- * Whether boxes sit side by side or one under the other. Side by side, when
- * each one starts where the one before it ends, going across, and they do
- * not going down; and the other way about. When that does not settle it, as
- * for boxes that step down a diagonal, it is the way their middles are
- * spread further. Nothing, for fewer than two, or for boxes all in one spot.
- */
-export function directionOf(boxes: readonly Box[]): "row" | "column" | undefined {
-  if (boxes.length < 2) return undefined;
-  const apart = (start: "x" | "y", length: "w" | "h") => {
-    const along = boxes.toSorted((a, b) => a[start] - b[start]);
-    return along.every((box, index) => index === 0 || box[start] >= (along[index - 1] as Box)[start] + (along[index - 1] as Box)[length] - 1);
-  };
-  const across = apart("x", "w");
-  const down = apart("y", "h");
-  if (across !== down) return across ? "row" : "column";
-  const spread = (start: "x" | "y", length: "w" | "h") => {
-    const middles = boxes.map((box) => box[start] + box[length] / 2);
-    return Math.max(...middles) - Math.min(...middles);
-  };
-  const wide = spread("x", "w");
-  const tall = spread("y", "h");
-  if (wide === 0 && tall === 0) return undefined;
-  return wide > tall ? "row" : "column";
-}
-
-/**
  * Back to front, for finding what is under a point: each thing on the board
  * itself, and after it everything it holds, the deepest last.
  */
@@ -340,148 +230,4 @@ export function deepOrder(items: readonly Item[], top: readonly BoxItem[]): BoxI
   };
   for (const item of top) visit(item);
   return out;
-}
-
-/** A box on the board, for working out where a drop goes. */
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/**
- * Where something let go at `point` goes among `boxes`, the children already
- * there, in order. `row` says they run side by side; otherwise one under the
- * other. It goes before the first child whose middle is past the point, so
- * a point over the first half of a child goes before it and over the second
- * half after it.
- */
-export function indexAmong(boxes: readonly Box[], point: { x: number; y: number }, row: boolean): number {
-  const index = boxes.findIndex((box) => (row ? point.x < box.x + box.w / 2 : point.y < box.y + box.h / 2));
-  return index === -1 ? boxes.length : index;
-}
-
-/**
- * The order boxes read in: row by row down the board, and left to right
- * along each row. A box is on the row of the one before it when most of it
- * is level with that row. Gives back the places of `boxes`, in that order.
- */
-export function readingOrder(boxes: readonly Box[]): number[] {
-  const down = boxes.map((_, index) => index).toSorted((a, b) => (boxes[a] as Box).y - (boxes[b] as Box).y);
-  const rows: number[][] = [];
-  let bottom = -Infinity;
-  for (const index of down) {
-    const box = boxes[index] as Box;
-    const row = rows.at(-1);
-    if (row && box.y + box.h / 2 < bottom) row.push(index);
-    else rows.push([index]);
-    bottom = row && box.y + box.h / 2 < bottom ? Math.max(bottom, box.y + box.h) : box.y + box.h;
-  }
-  return rows.flatMap((row) => row.toSorted((a, b) => (boxes[a] as Box).x - (boxes[b] as Box).x));
-}
-
-/** What finding a place for a drop needs to know of the board, which the list of items does not say. */
-export interface DropWorld {
-  /** Everything on the board back to front, what is held after what holds it. */
-  order: readonly BoxItem[];
-  /** Where an item is, when it has a place. */
-  boxOf(item: BoxItem): Box | undefined;
-  /** The slots of something components can be put in. A page has one, with no name. Nothing, for what holds none. */
-  slotsOf(item: BoxItem): readonly string[] | undefined;
-  /** True when this child sits beside its neighbors and not under them. */
-  inRow(id: string): boolean;
-  /**
-   * How near the edge of a component that takes others a point is still
-   * beside it, and not in it. Without this there would be no way to drop
-   * something next to a container that sits tight against its neighbors.
-   * Left out, a point over such a component is always in it.
-   */
-  edge?: number;
-}
-
-/** Where something let go would end up. */
-export interface Drop {
-  place: Place;
-  /** The line it would go at, between its neighbors: a box with no width, or with no height. Left out when it would be the only thing there. */
-  line?: Box;
-}
-
-function holds(box: Box | undefined, point: { x: number; y: number }): box is Box {
-  return box !== undefined && point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h;
-}
-
-/** True when a point is within `edge` of either end of a box, along the way it and its neighbors run. Never more than a quarter of the box at each end. */
-function nearEnd(box: Box | undefined, point: { x: number; y: number }, row: boolean, edge: number): boolean {
-  if (!box) return false;
-  const length = row ? box.w : box.h;
-  const from = row ? point.x - box.x : point.y - box.y;
-  const zone = Math.min(edge, length / 4);
-  return from < zone || from > length - zone;
-}
-
-function far(box: Box, point: { x: number; y: number }): number {
-  return Math.hypot(Math.max(box.x - point.x, 0, point.x - box.x - box.w), Math.max(box.y - point.y, 0, point.y - box.y - box.h));
-}
-
-/**
- * Where `moving` would go if it were let go at `point`: into the front-most
- * thing under the point that takes components, among what is there already.
- * Over something that takes none it goes beside that, into what holds it.
- * Nothing, when the point is over the board itself or over something on it
- * that holds nothing.
- */
-export function dropAt(items: readonly Item[], point: { x: number; y: number }, moving: ReadonlySet<string>, world: DropWorld): Drop | undefined {
-  const carried = withHeld(items, moving);
-  const under = world.order.findLast((item) => !carried.has(item.id) && holds(world.boxOf(item), point));
-  if (!under) return undefined;
-  let holder: BoxItem | undefined = under;
-  let beside: HeldItem | undefined;
-  const above = isHeld(under) ? items.find((item): item is BoxItem => item.id === under.parent && isBox(item)) : undefined;
-  if (!world.slotsOf(under)) {
-    if (!isHeld(under)) return undefined;
-    beside = under;
-    holder = above;
-  } else if (isHeld(under) && above?.type === "component" && world.edge !== undefined && nearEnd(world.boxOf(under), point, world.inRow(under.id), world.edge)) {
-    // A page is left out of this: what fills a page has its edges on the page's own, and a drop there is meant for it.
-    beside = under;
-    holder = above;
-  }
-  const slots = holder && world.slotsOf(holder);
-  if (!holder || !slots) return undefined;
-  const first = slots[0] ?? FIRST_SLOT;
-  const seen = childrenOf(items, holder.id).flatMap((child) => {
-    const box = carried.has(child.id) ? undefined : world.boxOf(child);
-    return box ? [{ child, box }] : [];
-  });
-  // With several slots it goes where the nearest thing already is.
-  const nearest = beside ?? seen.toSorted((a, b) => far(a.box, point) - far(b.box, point))[0]?.child;
-  const slot = nearest ? slotOf(nearest, slots) : first;
-  const there = seen.filter((entry) => slotOf(entry.child, slots) === slot);
-  const place: Place = { parent: holder.id, ...(slot === first ? {} : { slot }) };
-  const lead = there[0];
-  if (!lead) return { place };
-  const row = world.inRow(lead.child.id);
-  const index = indexAmong(there.map((entry) => entry.box), point, row);
-  const next = there[index];
-  const before = there[index - 1];
-  const left = Math.min(...there.map((entry) => entry.box.x));
-  const top = Math.min(...there.map((entry) => entry.box.y));
-  const right = Math.max(...there.map((entry) => entry.box.x + entry.box.w));
-  const bottom = Math.max(...there.map((entry) => entry.box.y + entry.box.h));
-  // Everything in that place, what is moving included, to read the gap they keep between them.
-  const kept = childrenOf(items, holder.id).flatMap((child) => {
-    const box = slotOf(child, slots) === slot ? world.boxOf(child) : undefined;
-    return box ? [box] : [];
-  });
-  // Half the gap the others keep: how far past the first or the last a line sits, so it is in the gap and not on the thing. A little, when nothing shows a gap.
-  const spare = (start: "x" | "y", length: "w" | "h") => {
-    const gaps = kept.slice(1).map((box, i) => box[start] - ((kept[i] as Box)[start] + (kept[i] as Box)[length]));
-    const gap = Math.min(...gaps.filter((between) => between > 0));
-    return (Number.isFinite(gap) ? gap : 8) / 2;
-  };
-  // Halfway between its neighbors, or half a gap out from the one it goes first or last beside.
-  const at = (start: "x" | "y", length: "w" | "h") => (before && next ? (before.box[start] + before.box[length] + next.box[start]) / 2 : next ? next.box[start] - spare(start, length) : before ? before.box[start] + before.box[length] + spare(start, length) : 0);
-  const line = row ? { x: at("x", "w"), y: top, w: 0, h: bottom - top } : { x: left, y: at("y", "h"), w: right - left, h: 0 };
-  return { place: next ? { ...place, before: next.child.id } : place, line };
 }

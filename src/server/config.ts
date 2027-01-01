@@ -6,7 +6,6 @@ import { readThemes, type MatterConfig, type Theme } from "../shared/config.ts";
 import { COMPONENTS_GROUP, isScreenFile, type FileKind, type FoundPart } from "../shared/screens.ts";
 import { words } from "../shared/words.ts";
 import { readComponents } from "./props.ts";
-import { layoutConfig, type LayoutConfig } from "../shared/layout.ts";
 
 type Vite = typeof import("vite");
 
@@ -23,8 +22,6 @@ export interface LoadedConfig {
   wrapper?: string;
   exportName?: string;
   themes: Theme[];
-  /** What the config says of the project's layout component, when it names one. */
-  layout?: LayoutConfig;
   /** The token stylesheets: where each one is, and what Matter calls it, which is its path from the project. */
   tokens: TokenSource[];
   /** The folders screens are read from: the app's own, which the config names, and the drafts beside the boards. The folders of components are here too. */
@@ -218,8 +215,6 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
   }
   if (typeof config.wrapper === "string" && config.wrapper) loaded.wrapper = address(config.wrapper);
   if (typeof config.export === "string" && config.export) loaded.exportName = config.export;
-  const layout = layoutConfig(config.layout);
-  if (layout) loaded.layout = layout;
   return loaded;
 }
 

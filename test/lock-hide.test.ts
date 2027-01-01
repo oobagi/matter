@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { drawnItems, everyBox, lockedIn, toggled, unlocked, unseenIn } from "../src/client/app/items.ts";
 import { layerRows, layersToFold, layerTree, rangeOf } from "../src/client/app/layers.ts";
 import { parseBoard, serializeBoard, type Item } from "../src/shared/board.ts";
-import { pageNodes, shownIn } from "../src/shared/tree.ts";
 
 const none = () => undefined;
 const note = (id: string, x: number, y: number, more: Partial<Item> = {}): Item => ({ id, type: "note", x, y, w: 100, h: 100, color: "yellow", text: "", ...more }) as Item;
@@ -92,15 +91,6 @@ describe("what is hidden", () => {
     expect(everyBox(board, none).map((item) => item.id)).toContain("a");
   });
 
-  it("takes no room in a page, and is not in its code", () => {
-    const hidden = set(board, "b1", { hidden: true });
-    const ids = (nodes: ReturnType<typeof pageNodes>): unknown[] => nodes.map((node) => [node.id, ...Object.values(node.slots ?? {}).flatMap(ids)]);
-    expect(ids(pageNodes(shownIn(hidden, "p"), "p"))).toEqual([["row", ["b2"]]]);
-    expect(ids(pageNodes(shownIn(set(board, "row", { hidden: true }), "p"), "p"))).toEqual([]);
-    // A hidden page is still written when it is asked for, without what is hidden in it.
-    expect(ids(pageNodes(shownIn(set(hidden, "p", { hidden: true }), "p"), "p"))).toEqual([["row", ["b2"]]]);
-    expect(shownIn(board, "p")).toBe(board);
-  });
 });
 
 describe("the list", () => {

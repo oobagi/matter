@@ -12,7 +12,6 @@
 import { endItem, isBox, isJoined, itemsById, type ArrowItem, type Item, type ShapeKind } from "../../shared/board.ts";
 import { controlValues, definitionsById, type DefinitionInfo } from "../../shared/definitions.ts";
 import type { Point } from "../../shared/geometry.ts";
-import { layoutValues, type Layout } from "../../shared/layout.ts";
 import { isHeld, putInto, takeOut, type Place } from "../../shared/tree.ts";
 import { boundsOf, holdersOf, isHolder, putIn, type Measure } from "./items.ts";
 import type { State } from "./store.ts";
@@ -101,21 +100,6 @@ export function layerTree(items: readonly Item[], measure: Measure, takes: Takes
   return roots;
 }
 
-/**
- * The tree as the list shows it. The one row or column that fills a screen
- * is the screen's own layout and never a thing to pick, so it has no row:
- * what it holds is listed as the screen's, a level further out. `body` says
- * which of a screen's layers that is, if any.
- */
-export function shownTree(tree: readonly Layer[], body: (screen: Item) => string | undefined): Layer[] {
-  const raise = (node: Layer, parent: string | null, depth: number): Layer => {
-    const hidden = node.item.type === "frame" ? body(node.item) : undefined;
-    const children = node.children.flatMap((child) => (child.item.id === hidden ? child.children.map((inner) => raise(inner, node.item.id, depth + 1)) : [raise(child, node.item.id, depth + 1)]));
-    return { ...node, parent, depth, children };
-  };
-  return tree.map((node) => raise(node, null, 0));
-}
-
 /** Every layer of a tree, read top to bottom. What a folded one holds is left out. */
 export function layerRows(tree: readonly Layer[], folded: (id: string) => boolean = () => false): Layer[] {
   return tree.flatMap((node) => [node, ...(folded(node.item.id) ? [] : layerRows(node.children, folded))]);
@@ -173,10 +157,8 @@ function fileName(src: string): string {
  * What a layer is called: the name it was given, or else what it is. A
  * section or a frame goes by its title, a note or a text by its first line,
  * a picture by its file, and a component by its name and the state it is in.
- * With the project's layout component given, a live one of those goes by the
- * way it lays out: "Row" or "Column".
  */
-export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo, "id" | "name"> & Partial<Pick<DefinitionInfo, "controls">>)[] = [], items: readonly Item[] = [], layout?: Layout): string {
+export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo, "id" | "name"> & Partial<Pick<DefinitionInfo, "controls">>)[] = [], items: readonly Item[] = []): string {
   if (isHolder(item)) return item.title;
   if (item.name) return item.name;
   switch (item.type) {
@@ -190,7 +172,6 @@ export function layerName(item: Item, definitions: readonly (Pick<DefinitionInfo
       return (item.src && fileName(item.src)) || "Image";
     case "component": {
       const definition = definitionsById(definitions).get(item.component);
-      if (layout && item.component === layout.component && item.state === undefined) return layoutValues(layout, controlValues(definition?.controls ?? {}, item.values)).direction === "row" ? "Row" : "Column";
       const name = definition?.name ?? item.component;
       return item.state ? `${name} · ${item.state}` : name;
     }
