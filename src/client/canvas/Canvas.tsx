@@ -207,9 +207,6 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
   const placing = useStore((state) => state.placing !== null);
-  // Components dragged on the board, while something would take them: they step out of the way of the line that shows where.
-  const taken = useStore((state) => state.dragging && state.overlay.taking);
-  const taking = useStore((state) => state.overlay.taking);
   const details = useStore((state) => state.details !== null);
   const themes = useStore((state) => state.info?.themes) ?? NO_THEMES;
   const themeName = useStore((state) => state.theme);
@@ -294,11 +291,11 @@ export function Canvas({ host }: { host: HTMLElement }) {
   // While a component is being placed it takes every press, so nothing under the pointer lights up as if it would be picked.
   // Under a component's details the board is only looked at: a drag moves the view, and nothing on it takes a press.
   const capture = spaceHeld || tool === "hand" ? (panning ? "grabbing" : "grab") : placing ? "place" : details ? (panning ? "grabbing" : "look") : tool === "interact" ? (panning ? "grabbing" : undefined) : tool === "text" ? "text" : tool !== "select" ? "crosshair" : undefined;
-  // The names of what is selected give way to what is being placed, and to the marks that show where a dragged component would go.
-  const hushed = capture === "place" || (taking && tool !== "interact");
+  // The names of what is selected give way to what is being placed.
+  const hushed = capture === "place";
 
   return (
-    <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-taken={taken || undefined}>
+    <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"}>
       <Grid />
       <div ref={board} className="m-world" data-zooming={zooming || undefined}>
         {inPage.map((item) =>

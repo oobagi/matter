@@ -1,24 +1,19 @@
-import { Ungroup } from "lucide-react";
 import { linkedFrame, type BoxItem, type ComponentItem, type FrameItem, type GroupItem, type Item, type SectionItem } from "../../shared/board.ts";
 import type { Part } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type Control, type DefinitionInfo } from "../../shared/definitions.ts";
 import { DEVICE_PRESETS, matchPreset, presetSize } from "../../shared/devices.ts";
-import { ACROSS, ALONG, layoutControls, type Layout as LayoutComponent } from "../../shared/layout.ts";
 import { partAt, valueName, valueWords } from "../../shared/parts.ts";
-import { bodyOf } from "../../shared/pick.ts";
-import { childrenOf, isHeld, rootOf, slotOf, type HeldItem } from "../../shared/tree.ts";
+import { isHeld, rootOf } from "../../shared/tree.ts";
 import { words } from "../../shared/words.ts";
 import { memo, type ReactNode } from "react";
 import { chooseImage, patchItems, renameItem, setNumber as setItemNumber } from "../app/actions.ts";
-import { addLayout, containerValues, isContainer, layoutFor, setControl, setLayout, sizingOf, unwrapSelection } from "../app/layout.ts";
-import { slotsFor, takesComponents } from "../app/nesting.ts";
 import { openPartDetails, partWhere, selectedPart, shapeOf } from "../app/parts.ts";
 import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf, boundsOfAll } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, PanelSection, Property, SegmentedControl, Select, Switch, TextField } from "../ui/index.ts";
+import { Button, EmptyState, NumberField, PanelSection, Property, Select, Switch, TextField } from "../ui/index.ts";
 
 /** The value the state picker uses for a component that follows its controls. */
 const LIVE = "\u0000live";
@@ -116,47 +111,6 @@ function GroupProperties({ item }: { item: GroupItem }) {
   );
 }
 
-const DIRECTIONS = [
-  { value: "row", label: "Row" },
-  { value: "column", label: "Column" },
-] as const;
-
-/**
- * How a row or a column lays out what it holds, as the project's own layout
- * component can be told: every row sets one of its props, and offers what
- * that prop allows. For a screen these are the settings of the one row or
- * column that fills it, which is the screen's own layout.
- */
-function ContainerLayout({ item, definition, layout, screen = false }: { item: ComponentItem; definition: DefinitionInfo; layout: LayoutComponent; screen?: boolean }) {
-  const folded = useStore((state) => state.folded);
-  const holds = useStore((state) => childrenOf(state.items, item.id).length > 0);
-  const now = containerValues(item, layout);
-  const values = controlValues(definition.controls, item.values);
-  const direction = now.direction ?? "column";
-  const own = (name: string | undefined) => {
-    const control = name === undefined ? undefined : definition.controls[name];
-    return name !== undefined && control ? <ControlField name={name} control={control} value={values[name]} onChange={(value) => setControl(item.id, name, value)} /> : null;
-  };
-  const along = ALONG.filter((place) => layout.justify?.values[place] !== undefined);
-  const across = ACROSS.filter((place) => layout.align?.values[place] !== undefined);
-  return (
-    <PanelSection title="Layout" fold={foldOf(folded, "layout")} actions={holds && !screen ? <IconButton icon={Ungroup} label="Unwrap" shortcut="alt+shift+a" keysAt="before" onClick={unwrapSelection} /> : undefined}>
-      {layout.direction && (
-        <Property label="Direction">
-          <SegmentedControl label="Direction" value={now.direction} options={DIRECTIONS} onChange={(next) => setLayout([item.id], { direction: next })} />
-        </Property>
-      )}
-      {along.length + across.length > 0 && (
-        <Property label="Align">
-          <AlignmentGrid label="Align" direction={direction} justify={along} align={across} value={{ ...(now.justify ? { justify: now.justify } : {}), ...(now.align ? { align: now.align } : {}) }} onChange={(next) => setLayout([item.id], next)} />
-        </Property>
-      )}
-      {layout.gap !== undefined && <Property label="Gap">{own(layout.gap)}</Property>}
-      {layout.padding !== undefined && <Property label="Padding">{own(layout.padding)}</Property>}
-    </PanelSection>
-  );
-}
-
 /** One of a live component's controls, as the control its type asks for. Its name and its choices are the project's, shown as words. */
 export function ControlField({ name, control, value, onChange }: { name: string; control: Control; value: unknown; onChange: (value: unknown) => void }) {
   const label = words(name);
@@ -181,29 +135,6 @@ function ControlRows({ item, controls, values }: { item: ComponentItem; controls
   ));
 }
 
-/** What a slot is called: the project's name as words, and "Main" for what goes between a component's tags. */
-const slotWords = (slot: string): string => (slot === "children" ? "Main" : words(slot));
-
-/** Which of its holder's places a held component is in, when the holder has more than one. */
-function SlotProperty({ item, slots }: { item: HeldItem; slots: readonly string[] }) {
-  return (
-    <Property label="Slot">
-      <Select
-        label="Slot"
-        value={slotOf(item, slots)}
-        options={slots.map((slot) => ({ value: slot, label: slotWords(slot) }))}
-        onChange={(next) =>
-          patch<ComponentItem>([item.id], (other) => {
-            const { slot: _slot, ...rest } = other;
-            // The first slot is where one goes when the file names none.
-            return next === slots[0] ? rest : { ...rest, slot: next };
-          })
-        }
-      />
-    </Property>
-  );
-}
-
 /** The screen a click on a component goes to in Preview. */
 function LinkProperty({ item, screens }: { item: ComponentItem; screens: readonly FrameItem[] }) {
   const items = useStore((state) => state.items);
@@ -225,33 +156,22 @@ function LinkProperty({ item, screens }: { item: ComponentItem; screens: readonl
 }
 
 /**
- * A component, in one order whatever it is: what it says, how it lays out
- * what it holds, how large it is, how it looks, and last where it is.
- * A part with nothing in it is not there.
+ * A component, in one order whatever it is: what it says, how large it is,
+ * and last where it is. A part with nothing in it is not there.
  */
 function ComponentProperties({ item, definition }: { item: ComponentItem; definition: DefinitionInfo | undefined }) {
-  const folded = useStore((state) => state.folded);
-  const layout = useStore(layoutFor);
   const items = useStore((state) => state.items);
   // What holds it may turn the other way, and it may be drawn at another size: both change which sides can be set.
   useStore((state) => state.measured);
   const loading = useStore((state) => state.runtime.status === "loading");
   if (!definition) return loading ? null : <EmptyState>No component has the id "{item.component}".</EmptyState>;
   const values = controlValues(definition.controls, item.values);
-  const container = isContainer(item, layout) ? layout : undefined;
-  const sizing = sizingOf(item, layout);
-  // What Layout and Size set is not listed again. A row or column's own controls for its size are for the Size rows where it is held, and are never Style.
-  const sizes = container ? [container.grow, container.fill, container.width?.control, container.height?.control].filter((name): name is string => name !== undefined) : [];
-  const shown = new Set([...(container ? layoutControls(container, definition.controls) : []), ...sizes, ...(sizing?.controls ?? [])]);
-  const rest = item.state === undefined ? Object.entries(definition.controls).filter(([name]) => !shown.has(name)) : [];
+  const rest = item.state === undefined ? Object.entries(definition.controls) : [];
   // The words come first: they are what is changed most.
   const own = [...rest.filter(([, control]) => control.type === "text"), ...rest.filter(([, control]) => control.type !== "text")];
   const states = [...(definition.live ? [{ value: LIVE, label: "Live" }] : []), ...definition.states.map((state) => ({ value: state.label, label: words(state.label) }))];
-  const holder = item.parent === undefined ? undefined : items.find((other) => other.id === item.parent);
-  const slots = isHeld(item) ? (slotsFor(holder) ?? []) : [];
   const home = rootOf(items, item.id);
   const screens = items.filter((other): other is FrameItem => other.type === "frame" && other.id !== home);
-  const says = container ? [] : own;
 
   const setState = (next: string) =>
     patch<ComponentItem>([item.id], (other) => {
@@ -267,25 +187,18 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
 
   return (
     <>
-      {(says.length > 0 || states.length > 1 || slots.length > 1 || screens.length > 0) && (
+      {(own.length > 0 || states.length > 1 || screens.length > 0) && (
         <PanelSection>
-          <ControlRows item={item} controls={says} values={values} />
+          <ControlRows item={item} controls={own} values={values} />
           {states.length > 1 && (
             <Property label="State">
               <Select label="State" value={item.state ?? LIVE} options={states} onChange={setState} />
             </Property>
           )}
-          {isHeld(item) && slots.length > 1 && <SlotProperty item={item} slots={slots} />}
           {screens.length > 0 && <LinkProperty item={item} screens={screens} />}
         </PanelSection>
       )}
-      {container && <ContainerLayout item={item} definition={definition} layout={container} />}
       {!isHeld(item) && <LooseSize item={item} />}
-      {container && own.length > 0 && (
-        <PanelSection title="Style" fold={foldOf(folded, "style")}>
-          <ControlRows item={item} controls={own} values={values} />
-        </PanelSection>
-      )}
       {!isHeld(item) && <Position item={item} />}
     </>
   );
@@ -321,41 +234,18 @@ function NameProperty({ item }: { item: SectionItem }) {
   );
 }
 
-/**
- * A screen. Its layout is that of the one row or column that fills it, which is never a thing of its own to pick.
- * A screen from before that, with no such row or column, has one way to get it. Its name is typed over the screen
- * itself, and its code is had from the bar.
- */
+/** A screen: its theme, its device and its size. Its name is typed over the screen itself. */
 function ScreenProperties({ item }: { item: FrameItem }) {
-  const layout = useStore(layoutFor);
-  const folded = useStore((state) => state.folded);
-  const body = useStore((state) => {
-    const id = bodyOf(state.items, item.id, takesComponents);
-    const found = id === undefined ? undefined : state.items.find((other) => other.id === id);
-    return found?.type === "component" ? found : undefined;
-  });
-  const definition = useStore((state) => (body ? state.runtime.definitions.find((candidate) => candidate.id === body.component) : undefined));
-  const laidOut = body !== undefined && definition !== undefined && isContainer(body, layout) && layout !== undefined;
   const preset = matchPreset(item);
   const options = [...DEVICE_PRESETS.map((device) => ({ value: device.id, label: device.name })), ...(preset ? [] : [{ value: "custom", label: "Custom" }])];
-  // What the screen's row or column has besides its layout and its size, such as the color behind everything.
-  const set = laidOut ? new Set([...layoutControls(layout, definition.controls), ...(sizingOf(body, layout)?.controls ?? [])]) : undefined;
-  const style = laidOut && set ? Object.entries(definition.controls).filter(([name]) => !set.has(name)) : [];
   const themed = useStore((state) => (state.info?.themes.length ?? 0) > 1);
-  const bare = layout !== undefined && !laidOut;
   return (
     <>
-      {(themed || bare) && (
+      {themed && (
         <PanelSection>
           <ThemeProperty item={item} />
-          {bare && (
-            <Property label="Layout">
-              <Button onClick={() => addLayout(item.id)}>Add</Button>
-            </Property>
-          )}
         </PanelSection>
       )}
-      {laidOut && <ContainerLayout item={body} definition={definition} layout={layout} screen />}
       <LooseSize
         item={item}
         device={
@@ -373,11 +263,6 @@ function ScreenProperties({ item }: { item: FrameItem }) {
           </Property>
         }
       />
-      {laidOut && style.length > 0 && (
-        <PanelSection title="Style" fold={foldOf(folded, "style")}>
-          <ControlRows item={body} controls={style} values={controlValues(definition.controls, body.values)} />
-        </PanelSection>
-      )}
       <Position item={item} />
     </>
   );

@@ -12,7 +12,6 @@ import { partAt, partBeside, partIn, partsAt, pathOf, pickPart, sameTrail, settl
 import { rootOf } from "../../shared/tree.ts";
 import { placeOf } from "../canvas/words.ts";
 import { openDetails } from "./details.ts";
-import { currentLayout } from "./layout.ts";
 import { getRuntime } from "./runtime.ts";
 import { get, noteFellBack, set, toast, type State } from "./store.ts";
 
@@ -265,24 +264,9 @@ export function pointAtPart(item: string | null, path?: PartPath): void {
   set({ overPart: { item, path: [...path] } });
 }
 
-/** What a part is called: its definition's name, and for the layout component, Row or Column by the way it lays out. */
-export function partName(part: Pick<Part, "component" | "values">): string {
-  const { runtime } = get();
-  const definition = definitionsById(runtime.definitions).get(part.component);
-  const layout = currentLayout();
-  if (layout && part.component === layout.component) {
-    const control = layout.direction?.control;
-    const given = control === undefined ? undefined : (part.values.find((value) => value.name === control)?.value ?? definition?.controls[control]?.value);
-    return layout.direction !== undefined && given === layout.direction.row ? "Row" : "Column";
-  }
-  return definition?.name ?? part.component;
-}
-
-/** The way a part lays out what is in it, when it is the project's layout component. */
-export function partDirection(part: Pick<Part, "component" | "values">): "row" | "column" | undefined {
-  const layout = currentLayout();
-  if (!layout || part.component !== layout.component) return undefined;
-  return partName(part) === "Row" ? "row" : "column";
+/** What a part is called: its definition's name. */
+export function partName(part: Pick<Part, "component">): string {
+  return definitionsById(get().runtime.definitions).get(part.component)?.name ?? part.component;
 }
 
 /** What a part is in: the component on the board, and for a part of a part, the nearest one first. "Card in Job List". */

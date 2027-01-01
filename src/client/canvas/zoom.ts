@@ -32,7 +32,7 @@ export const AT_REST: readonly string[] = [".m-arrow-hit"];
  * behind a connector. These are the things that read it themselves, and what reads it straight inside one.
  * A thing is told when the pointer goes onto it and when it is selected.
  */
-export const ON_THING: readonly string[] = [".m-note", ".m-text", ".m-image", ".m-shape", ".m-component"];
+export const ON_THING: readonly string[] = [".m-note", ".m-text", ".m-image", ".m-shape"];
 export const IN_THING: readonly string[] = [".m-component-label", ".m-live", ".m-arrow-band", ".m-arrow-hit"];
 
 /** The same in the page, where the runtime marks a component that is empty. What it draws inside one takes the number from it. */

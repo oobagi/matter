@@ -1,19 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { Columns2, Component, Diamond, Eye, EyeOff, Image, Lock, LockOpen, Monitor, Rows2, SquareDashed, StickyNote, Type } from "lucide-react";
-import { itemsById, type Item } from "../../shared/board.ts";
+import { Component, Diamond, Eye, EyeOff, Image, Lock, LockOpen, Monitor, SquareDashed, StickyNote, Type } from "lucide-react";
+import type { Item } from "../../shared/board.ts";
 import type { Part } from "../../shared/bridge.ts";
 import type { DefinitionInfo } from "../../shared/definitions.ts";
-import type { Layout } from "../../shared/layout.ts";
 import { partRows, RUN_MORE } from "../../shared/parts.ts";
 import { isMenuPress } from "../../shared/platform.ts";
-import { isHeld } from "../../shared/tree.ts";
 import { dropLayersAt, renameItem, selectLayer, selectLayers, toggleHidden, toggleLocked, zoomToItems } from "../app/actions.ts";
 import { unseenIn } from "../app/items.ts";
-import { containerValues, isContainer, layoutFor, screenBody } from "../app/layout.ts";
-import { canDropLayers, dropTargetAt, holdersAbove, looseTargetAt, layerName, layerRows, layerTree, layerWords, rangeOf, shownTree, stillView, type DropTarget, type Layer, type LayerDrop } from "../app/layers.ts";
+import { canDropLayers, dropTargetAt, holdersAbove, looseTargetAt, layerName, layerRows, layerTree, layerWords, rangeOf, stillView, type DropTarget, type Layer } from "../app/layers.ts";
 import { openMenu } from "../app/menu.ts";
-import { takesComponents } from "../app/nesting.ts";
-import { partDirection, partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
+import { partName, partsKey, pointAtPart, runKey, selectedPart, selectPart, shapeOf, showMoreParts, showPart, toggleParts } from "../app/parts.ts";
 import { layerFoldKey, toggleFold } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
 import { IconButton, ListRow, TextField, type IconType } from "../ui/index.ts";
@@ -22,17 +18,15 @@ import { LINE_ICONS, SHAPE_ICONS } from "./kinds.ts";
 
 const ICONS: Readonly<Record<Exclude<Item["type"], "shape" | "arrow">, IconType>> = { note: StickyNote, text: Type, image: Image, section: SquareDashed, frame: Monitor, component: Component, group: GroupGlyph };
 
-/** A shape and a connector show which kind they are, and a container which way it lays out: two things one under the other, or side by side. */
-function iconOf(item: Item, layout: Layout | undefined): IconType {
-  if (isContainer(item, layout)) return containerValues(item, layout as Layout).direction === "row" ? Columns2 : Rows2;
+/** A shape and a connector show which kind they are. */
+function iconOf(item: Item): IconType {
   if (item.type === "shape") return SHAPE_ICONS[item.shape];
   if (item.type === "arrow") return LINE_ICONS[item.line ?? "straight"];
   return ICONS[item.type];
 }
-/** What a part's row says after its name: its first words, and for a Row or a Column, the names of what is in it. */
+/** What a part's row says after its name: its first words. */
 function partWords(part: Part): string | undefined {
-  if (partDirection(part) === undefined) return part.says || undefined;
-  return [...new Set(part.parts.map(partName))].join(", ") || undefined;
+  return part.says || undefined;
 }
 
 /** How far the pointer travels before a press on a row counts as a drag. */
@@ -76,16 +70,16 @@ interface Said {
 }
 
 /** Says what each layer's row says, for the board as it stands, and works each out the first time it is asked. */
-function sayer(items: readonly Item[], definitions: readonly DefinitionInfo[], layout: Layout | undefined): (layer: Layer) => Said {
+function sayer(items: readonly Item[], definitions: readonly DefinitionInfo[]): (layer: Layer) => Said {
   const said = new Map<string, Said>();
   return (layer) => {
     const { item, children } = layer;
     const before = said.get(item.id);
     if (before) return before;
-    // A row or a column says what is in it, each kind once, and so does a group, which leaves out its connectors. One that was given a name goes by that alone.
-    const lists = isContainer(item, layout) || item.type === "group";
-    const inside = () => children.filter((child) => (item.type === "group" ? child.item.type !== "arrow" : isHeld(child.item))).map((child) => layerName(child.item, definitions, items, layout));
-    const says = { name: layerName(item, definitions, items, layout), icon: iconOf(item, layout), note: lists ? (item.name ? undefined : [...new Set(inside())].join(", ") || undefined) : layerWords(item, definitions) };
+    // A group says what is in it, each kind once, and leaves out its connectors. One that was given a name goes by that alone.
+    const lists = item.type === "group";
+    const inside = () => children.filter((child) => child.item.type !== "arrow").map((child) => layerName(child.item, definitions, items));
+    const says = { name: layerName(item, definitions, items), icon: iconOf(item), note: lists ? (item.name ? undefined : [...new Set(inside())].join(", ") || undefined) : layerWords(item, definitions) };
     said.set(item.id, says);
     return says;
   };
@@ -239,31 +233,17 @@ export function Layers() {
   const { boardId, items, selection, part: trail, measured } = useStore(viewOf);
   const definitions = useStore((state) => state.runtime.definitions);
   const folded = useStore((state) => state.folded);
-  const layout = useStore(layoutFor);
   const partsOpen = useStore((state) => state.partsOpen);
   const looking = selectedPart({ selection, part: trail });
   const { tree, sayOf } = useMemo(
-    () => ({ tree: shownTree(layerTree(items, measure, takesComponents), (screen) => screenBody(items, screen, layout)), sayOf: sayer(items, definitions, layout) }),
+    () => ({ tree: layerTree(items, measure), sayOf: sayer(items, definitions) }),
     // oxlint-disable-next-line react/memo-dependencies, react/exhaustive-deps -- what a section or a frame holds goes by sizes read from the screen, so the list is read again when one changes.
-    [items, layout, measured, definitions],
+    [items, measured, definitions],
   );
   // oxlint-disable-next-line react/memo-dependencies, react/exhaustive-deps -- how a layer is folded is kept by the board it is on.
   const rows = useMemo(() => layerRows(tree, (id) => folded[layerFoldKey(id)] === true), [tree, folded, boardId]);
   /** Where in the list each layer's row is. */
   const rowOf = useMemo(() => new Map(rows.map((row, index) => [row.item.id, index])), [rows]);
-  const allComponents = (ids: readonly string[]) => {
-    const now = itemsById(get().items);
-    return ids.every((id) => now.get(id)?.type === "component");
-  };
-  /** A drop as the board has it: components let go on a screen, or among what its layout holds, go into the row or column that fills it. Let go among what floats over the screen, they float over it too. */
-  const onBoard = (drop: LayerDrop, ids: readonly string[]): LayerDrop => {
-    const now = get().items;
-    const byId = itemsById(now);
-    const holder = drop.parent === null ? undefined : byId.get(drop.parent);
-    const body = holder ? screenBody(now, holder, layout) : undefined;
-    const before = drop.before === null ? undefined : byId.get(drop.before);
-    return body !== undefined && (before === undefined || isHeld(before)) && allComponents(ids) ? { ...drop, parent: body } : drop;
-  };
   const renaming = useStore((state) => state.naming);
   const setRenaming = (naming: string | null) => set({ naming });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -375,9 +355,9 @@ export function Layers() {
     const part = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height));
     const depth = Math.max(0, Math.floor((event.clientX - box.left - LEAD) / INDENT));
     const at = dropTargetAt(rows, index, part, depth);
-    // Anything but a component stays loose, and loose things have no place among what a layout holds.
-    const target = at && !allComponents(ids) ? looseTargetAt(rows, at) : at;
-    return target && canDropLayers(get().items, new Set(ids), onBoard(target.drop, ids), measure, takesComponents) ? target : undefined;
+    // Everything stays loose, and loose things have no place among what a screen's file draws.
+    const target = at && looseTargetAt(rows, at);
+    return target && canDropLayers(get().items, new Set(ids), target.drop, measure) ? target : undefined;
   };
 
   // A dragged row held near the top or the bottom of what scrolls the list scrolls it, faster the nearer the edge, and the mark follows.
@@ -448,7 +428,7 @@ export function Layers() {
     if (!start?.ids || start.givenUp) return;
     const target = targetAt(event, start.ids);
     setDrag(null);
-    if (target) dropLayersAt(start.ids, onBoard(target.drop, start.ids));
+    if (target) dropLayersAt(start.ids, target.drop);
   };
   const onPointerCancel = () => {
     press.current = undefined;
@@ -562,7 +542,6 @@ export function Layers() {
       const path = [...base, entry.index];
       const key = partsKey(item, path);
       const open = partsOpen[key] !== undefined;
-      const direction = partDirection(entry.part);
       return [
         <PartRow
           key={key}
@@ -570,7 +549,7 @@ export function Layers() {
           at={path.join(".")}
           name={partName(entry.part)}
           note={partWords(entry.part)}
-          icon={direction === undefined ? Diamond : direction === "row" ? Columns2 : Rows2}
+          icon={Diamond}
           depth={depth}
           selected={chosen !== undefined && chosen.length === path.length && path.every((index, level) => index === chosen[level])}
           within={picked.has(item) || within.has(item)}

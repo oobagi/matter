@@ -1,4 +1,4 @@
-import { PATHS, type BoardInfo, type PageSources, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
+import { PATHS, type BoardInfo, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
 import { here } from "./base.ts";
 import { listenWhileShown } from "./stream.ts";
 
@@ -37,7 +37,6 @@ export const api = {
     return ((await response.json()) as { src: string }).src;
   },
   /** The project's modules a page's components may come from, for the export. */
-  sources: async (): Promise<PageSources> => (await request("sources")).json() as Promise<PageSources>,
   /** Hear about board files as they change on disk. `onOpen` is called each time the stream opens: again after a phone slept, when what it would have said meanwhile was lost. */
   listen(onEvent: (event: ServerEvent) => void, onOpen: () => void): () => void {
     return listenWhileShown(`${here(PATHS.api)}events`, (data) => onEvent(JSON.parse(data) as ServerEvent), onOpen);

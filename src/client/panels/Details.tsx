@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Columns2, Diamond, Rows2, TriangleAlert, X } from "lucide-react";
+import { Diamond, TriangleAlert, X } from "lucide-react";
 import type { InstanceHandle, InstanceStatus } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { controlValues, startSize, type DefinitionInfo } from "../../shared/definitions.ts";
@@ -9,7 +9,7 @@ import { closeDetails, exampleSpan, openDetails } from "../app/details.ts";
 import { openMenu, typesWords } from "../app/menu.ts";
 import { pageStyle, type PageStyle } from "../app/page-style.ts";
 import { NO_THEME, usePaint } from "../app/page-theme.ts";
-import { partDirection, partName } from "../app/parts.ts";
+import { partName } from "../app/parts.ts";
 import { startPlacing, type Look } from "../app/place.ts";
 import { phrases, readProps, type Prop, type Token } from "../app/props.ts";
 import { getRuntime, whenRuntime } from "../app/runtime.ts";
@@ -324,9 +324,8 @@ function MadeOf({ definition, host }: { definition: DefinitionInfo; host: HTMLEl
       <div role="list">
         {kinds.map((kind) => {
           const first = parts.find((part) => part.component === kind.component);
-          const direction = first && partDirection(first);
           return (
-            <ListRow key={kind.component} locked icon={direction === undefined ? Diamond : direction === "row" ? Columns2 : Rows2} note={kind.says.join(", ") || undefined} onClick={() => openDetails(kind.component)}>
+            <ListRow key={kind.component} locked icon={Diamond} note={kind.says.join(", ") || undefined} onClick={() => openDetails(kind.component)}>
               {first ? partName(first) : kind.component}
             </ListRow>
           );

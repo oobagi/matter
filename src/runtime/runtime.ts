@@ -9,10 +9,8 @@ import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUT
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, missingReason, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { Rect } from "../shared/geometry.ts";
-import { ownSizeStyle, type Flow, type OwnSizes } from "../shared/own-size.ts";
 import { screenDefinitions, type ScreenModule } from "../shared/screens.ts";
 import type { TreeNode } from "../shared/tree.ts";
-import { capture } from "./capture.ts";
 import { drawnNodes, learn, noKinds, oneLine, partsUnder, type Fiber, type Kinds, type PartsHost } from "./parts.ts";
 
 interface Loaded {
@@ -111,14 +109,11 @@ interface LiveProps {
   set: (patch: Record<string, unknown>) => void;
   slots: Record<string, ReactNode>;
   where: Where;
-  /** Told what `render` returned each time, for a component that can be exported. */
-  onDrawn?: (node: ReactNode) => void;
 }
 
 /** `render` is called as a component, so a definition may use hooks in it. */
-function Live({ definition, values, set, slots, where, onDrawn }: LiveProps): ReactNode {
+function Live({ definition, values, set, slots, where }: LiveProps): ReactNode {
   const node = definition.render ? definition.render(values as Record<string, never>, set, slots, where) : null;
-  onDrawn?.(node);
   const id = idOf.get(definition);
   if (id !== undefined) learn(kinds, id, node);
   return node;
@@ -173,14 +168,6 @@ function learnKinds(entries: Loaded[]): void {
   }
 }
 
-/**
- * What each held live component returned from `render` last: the project's
- * own components, with their props. An export is written from these. `by`
- * is the instance that drew it, so one going away does not take with it what
- * its replacement has already drawn.
- */
-const drawn = new Map<string, { by: object; node: ReactNode }>();
-
 /** An element that takes no room of its own: what is in it is laid out by what holds it. */
 const CONTENTS: CSSProperties = { display: "contents" };
 
@@ -222,11 +209,7 @@ function heldBy(fiber: Fiber): string[] {
 const Place = createContext<HTMLElement | undefined>(undefined);
 
 /** What each held component is, for its marks. `by` is the instance that said so, as for `drawn`. */
-const flags = new Map<string, { by: object; link: boolean; empty: boolean; sized: OwnSizes | undefined }>();
-/** The style properties Matter put on an element for its size, so it only ever takes away its own. */
-const styled = new WeakMap<Element, string[]>();
-/** The size style each held component was last given, for the code of a page. */
-const ownStyles = new Map<string, Record<string, string>>();
+const flags = new Map<string, { by: object; link: boolean; empty: boolean }>();
 /** The places that hold components, each watched for anything drawn or taken away in it. */
 const watched = new Map<HTMLElement, { held: number; changes: MutationObserver }>();
 /** The places whose marks may be out of date. */
@@ -250,38 +233,6 @@ function setMark(element: Element, name: string, value: string | undefined): voi
   else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
-/** How what an element is in lays it out, as the browser has it. Nothing, where that is not a flex box. */
-function flowOf(element: Element): Flow | undefined {
-  let holder = element.parentElement;
-  while (holder && getComputedStyle(holder).display === "contents") holder = holder.parentElement;
-  if (!holder) return undefined;
-  const style = getComputedStyle(holder);
-  if (!style.display.includes("flex")) return undefined;
-  return { direction: style.flexDirection.startsWith("row") ? "row" : "column", stretches: style.alignItems === "stretch" || style.alignItems === "normal" };
-}
-
-/**
- * Give what a held component drew the sizes Matter set on it, as a style of
- * its own that wins over the component's, and take away what it was given
- * before and has no more. React leaves alone a style it did not write.
- */
-function size(element: Element, ids: readonly string[]): void {
-  const owner = ids.find((id) => flags.get(id)?.sized !== undefined);
-  const sized = owner === undefined ? undefined : flags.get(owner)?.sized;
-  for (const id of ids) if (id !== owner) ownStyles.delete(id);
-  const before = styled.get(element);
-  if (!sized && !before) return;
-  const { style } = element as unknown as ElementCSSInlineStyle;
-  if (!style) return;
-  const next = sized ? ownSizeStyle(sized, flowOf(element)) : {};
-  for (const name of before ?? []) if (!(name in next)) style.removeProperty(name);
-  for (const [name, value] of Object.entries(next)) if (style.getPropertyValue(name) !== value || style.getPropertyPriority(name) !== "important") style.setProperty(name, value, "important");
-  if (sized && owner !== undefined) {
-    styled.set(element, Object.keys(next));
-    ownStyles.set(owner, next);
-  } else styled.delete(element);
-}
-
 function mark(): void {
   marking = false;
   let drew = false;
@@ -301,7 +252,6 @@ function mark(): void {
       setMark(element, ITEM_ATTRIBUTE, ids.length > 0 ? ids.map(heldMark).join(" ") : undefined);
       setMark(element, LINK_ATTRIBUTE, ids.some((id) => flags.get(id)?.link) ? "" : undefined);
       setMark(element, EMPTY_ATTRIBUTE, ids.some((id) => flags.get(id)?.empty) ? "" : undefined);
-      size(element, ids);
     }
   }
   stale.clear();
@@ -344,13 +294,6 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   useEffect(() => {
     held.onStatus(node.id, problem ? { kind: "missing", message: problem } : { kind: "ok" });
   }, [held, node.id, problem]);
-  const [self] = useState(() => ({}));
-  useEffect(
-    () => () => {
-      if (drawn.get(node.id)?.by === self) drawn.delete(node.id);
-    },
-    [node.id, self],
-  );
   const place = useContext(Place);
   const link = node.link === true;
   // The one thing that fills a screen is the screen's own layout: empty, it is an empty screen, and says nothing.
@@ -374,16 +317,16 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
       markSoon(place);
     };
   }, [place]);
+  const [self] = useState(() => ({}));
   // Every time it is drawn: what it draws may be other elements now, and whether it is linked or empty may have changed.
   useLayoutEffect(() => {
-    flags.set(node.id, { by: self, link, empty, sized: node.sized });
+    flags.set(node.id, { by: self, link, empty });
     if (place) markSoon(place);
   });
   useLayoutEffect(
     () => () => {
       if (flags.get(node.id)?.by !== self) return;
       flags.delete(node.id);
-      ownStyles.delete(node.id);
     },
     [node.id, self],
   );
@@ -391,7 +334,7 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   const { definition, info } = entry;
   let inner: ReactNode;
   if (state) inner = state.show ? createElement("div", { className: `show-${state.show}`, style: CONTENTS }, state.node) : state.node;
-  else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board", onDrawn: (drew) => drawn.set(node.id, { by: self, node: drew }) });
+  else if (definition.render) inner = createElement(Live, { definition, values: controlValues(info.controls, node.values), set: (patch) => held.onChange(node.id, patch), slots: slotContent(info, node.slots, held), where: "board" });
   else inner = definition.states?.[0]?.node ?? null;
   const onError = (error: unknown) => held.onStatus(node.id, { kind: "error", message: error instanceof Error ? error.message : String(error) });
   const safe = createElement(Boundary, { key: generation, onError }, inner);
@@ -538,19 +481,6 @@ function mountTree(element: HTMLElement, first: TreeProps, callbacks: TreeCallba
       root.unmount();
     },
   };
-}
-
-/** What a held component drew, for the export: its state as the definition wrote it, or what `render` returned last. */
-function drawnBy(node: TreeNode): { node: ReactNode } | { problem: string } {
-  const entry = loaded.get(node.component);
-  if (!entry) return { problem: `Left out: no component has the id "${node.component}".` };
-  if (node.state !== undefined) {
-    const state = entry.definition.states?.find((candidate) => candidate.label === node.state);
-    return state ? { node: state.node } : { problem: `Left out: ${entry.info.name} has no state named "${node.state}".` };
-  }
-  if (!entry.definition.render) return { node: entry.definition.states?.[0]?.node ?? null };
-  const last = drawn.get(node.id);
-  return last ? { node: last.node } : { problem: `Left out: ${entry.info.name} could not be drawn.` };
 }
 
 /** The component `mount` drew in each place, by its definition's id. */
@@ -735,7 +665,6 @@ export const runtime: MatterRuntime = {
   },
   mount,
   mountTree,
-  capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy, sized: (node) => ownStyles.get(node.id) }),
   parts: (place, held, bare) => readParts(place, held, bare),
   showPart,
 };

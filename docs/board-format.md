@@ -73,7 +73,7 @@ Every item but a connector, a [group](#groups), or a component [held by another]
 | `image` | `x`, `y`, and `src`, `w`, `h` | Without a size it is 360 wide and keeps its shape. Without `src` it is an empty picture, waiting for one. See below. |
 | `section` | `x`, `y`, `w`, `h`, `color`, `title`, and `theme` | A labeled area. Default 640 x 420, gray. |
 | `frame` | `x`, `y`, `w`, `h`, `title`, and `theme`, `page` | A screen. Default 1440 x 900. With `"page": true` it is a page. See below. |
-| `component` | `x`, `y`, `component`, and `state`, `values`, `link`, `w`, `h`, or `parent` and `slot` in place of a position | One of the project's components. See below. |
+| `component` | `x`, `y`, `component`, and `state`, `values`, `link`, `w`, `h`, or a `parent` | One of the project's components. See below. |
 | `arrow` | `from`, `to`, and `line`, `bend`, `fromHead`, `toHead`, `color`, `thickness`, `dashed`, `label`, `labelAt` | A connector. Each end is attached to an item or left at a point `{ "x", "y" }` on the board. See below. |
 | `group` | none of its own | Things kept together. Each thing in it names it with `group`. See [Groups](#groups). |
 
@@ -151,27 +151,24 @@ Text in a note, a text item, a shape or a label is plain. A line break is `\n`.
 
 If no definition has that id, the board shows a small placeholder in its place and keeps the item as it is.
 
-### Pages and components inside others
+### Screens that are files
 
 ```json
 { "id": "inbox", "type": "frame", "x": 0, "y": 0, "w": 1440, "h": 900, "title": "Inbox", "page": true },
-{ "id": "shell", "type": "component", "parent": "inbox", "component": "stack", "values": { "direction": "row", "fill": true } },
-{ "id": "list", "type": "component", "parent": "shell", "component": "card" },
-{ "id": "open", "type": "component", "parent": "list", "slot": "footer", "component": "button", "values": { "label": "Open" } }
+{ "id": "inbox-screen", "type": "component", "parent": "inbox", "x": 0, "y": 0, "component": "src/screens/Inbox.tsx#Inbox" }
 ```
+
+A screen is a file of the project, and a board only says where it is shown: a frame that is a page, holding one component whose `component` is the file. The id of a screen is its path from the folder Matter runs on, with `#Name` for an export that is not the default. The Components tab lists them, and dragging one onto a board writes these two lines.
 
 | Field | |
 |---|---|
-| `sized` on a component inside another | A size Matter sets itself, for a component that has no prop for it: `{ "w": 240, "h": "fill" }`. Each side is a number of pixels, `"fill"` for all the room there is, or `"hug"` for only what it needs. A side left out is as the component and what holds it make it. |
-| `page` on a frame | `true` makes the frame a page: it holds components one after the other from its top, as the app's own root element would. Left out, it is a plain frame. |
-| `parent` on a component | The id of what holds it: a page, or a component whose definition has [`slots`](components.md#components-that-hold-others). |
+| `page` on a frame | `true` makes the frame a page: what it holds is drawn inside it from its top, as the app's own root element would draw it. Left out, it is a plain frame. |
+| `parent` on a component | The id of what holds it: a page, or a component whose definition has `slots`. |
 | `slot` on a component | Which of its parent's slots it is in. Leave it out for the first. A page has no slots. |
 
-A component with a `parent` is laid out by what holds it, so it has no `x`, `y`, `w` or `h`, and Matter writes none. Where it comes among the others in the same place is its order in the file: the earlier, the nearer the start. Matter keeps everything a component holds right after it in the file, but any order reads the same.
+A component with a `parent` is laid out by what holds it, so its `x`, `y`, `w` and `h` mean nothing. Matter does not build screens out of components on a board: it writes a `parent` only for the file a screen shows. A board written by hand with components inside components is still drawn, in the order of the file.
 
-When the one thing a page holds is the project's [layout component](components.md#naming-your-layout-component), live and not in one of its states, the app treats it as the screen's own layout: it is never picked or listed by itself, and its settings are in the screen's panel. The file is the same either way.
-
-Only components can be held this way. A `parent` that is not on the board, is not a page or a component, or leads back around to the item itself is dropped, and the component is put on the board on its own. One named for a slot its parent does not have goes into the first.
+A `parent` that is not on the board, is not a page or a component, or leads back around to the item itself is dropped, and the component is put on the board on its own. One named for a slot its parent does not have goes into the first.
 
 ## What contains what
 
@@ -238,7 +235,7 @@ The Layers list shows the same order from the front to the back. Dragging a row 
 
 In a file from version 1 the order meant less: sections were painted first, then frames, then everything else, then connectors, each kind in the order of the file. Matter sorts such a file into that order when it reads it, so the board looks as it did, and writes `"version": 2` the next time the board is saved. Opening a board never changes its file.
 
-What a page or a component holds is drawn inside it, in layout order, and the Layers list shows those first to last under whatever lies over the page.
+What a page or a component holds is drawn inside it, in the order of the file, and the Layers list shows those first to last under whatever lies over the page.
 
 ## Matter is forgiving
 

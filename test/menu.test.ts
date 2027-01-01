@@ -4,8 +4,6 @@ import { placeFloating, pointBox } from "../src/client/ui/floating.ts";
 import type { Item } from "../src/shared/board.ts";
 import { isMenuPress } from "../src/shared/platform.ts";
 
-const layout = { component: "stack", direction: { control: "direction", row: "row", column: "column" } };
-const holds = (item: Item) => item.type === "component" && item.component === "stack";
 const note = (id: string): Item => ({ id, type: "note", x: 0, y: 0, w: 200, h: 200, color: "yellow", text: "" });
 const part = (id: string, parent: string | undefined, component = "button"): Item => ({ id, type: "component", ...(parent ? { parent } : {}), x: 0, y: 0, component });
 const board: Item[] = [
@@ -24,11 +22,11 @@ const board: Item[] = [
   part("loose2", undefined),
   { id: "a1", type: "arrow", from: "n1", to: "n2" },
 ];
-const listed = (selection: string[], inLayers = false, named = true) => listedFor(board, selection, named ? layout : undefined, inLayers, holds);
+const listed = (selection: string[], inLayers = false) => listedFor(board, selection, inLayers);
 /** The names of what is listed, in the order the menu has them. */
-const names = (selection: string[], inLayers = false, named = true) => {
-  const all = listed(selection, inLayers, named);
-  return [all.preview && "preview", all.order && "order", all.wrap && "wrap", all.unwrap && "unwrap", all.addLayout && !all.wrap && "add layout", all.code && "code", all.rename && "rename", all.details && "details"].filter(Boolean).join(" ");
+const names = (selection: string[], inLayers = false) => {
+  const all = listed(selection, inLayers);
+  return [all.preview && "preview", all.order && "order", all.rename && "rename", all.details && "details"].filter(Boolean).join(" ");
 };
 
 describe("what a menu lists for the selection", () => {
@@ -42,47 +40,28 @@ describe("what a menu lists for the selection", () => {
     expect(names(["sec"])).toBe("order rename");
   });
 
-  it("a screen: Preview, its code, and its name", () => {
-    expect(names(["scr"])).toBe("preview order code rename");
+  it("a screen: Preview and its name", () => {
+    expect(names(["scr"])).toBe("preview order rename");
     expect(listed(["scr"]).preview).toBe("scr");
-    expect(listed(["scr"]).code).toBe("scr");
   });
 
-  it("an older frame: Add layout, and no code until it has one", () => {
-    expect(names(["old"])).toBe("preview order add layout rename");
-    expect(listed(["old"]).addLayout).toBe("old");
-    // With no layout component named there is nothing to add.
-    expect(names(["old"], false, false)).toBe("preview order rename");
+
+  it("a component in a screen has no front or back", () => {
+    expect(names(["b1"])).toBe("details");
+    expect(names(["b2", "b3"])).toBe("");
   });
 
-  it("a component in a screen has no front or back, and can be wrapped", () => {
-    expect(names(["b1"])).toBe("wrap details");
-    expect(names(["b2", "b3"])).toBe("wrap");
-  });
 
-  it("components in different places cannot be wrapped together", () => {
-    expect(names(["b1", "b2"])).toBe("");
-    expect(names(["b1", "loose"])).toBe("");
-  });
-
-  it("a row that holds things can be unwrapped, and an empty one cannot", () => {
-    expect(names(["row"])).toBe("wrap unwrap details");
-    expect(names(["empty"])).toBe("wrap details");
-  });
 
   it("loose components have an order too", () => {
-    expect(names(["loose"])).toBe("order wrap details");
-    expect(names(["loose", "loose2"])).toBe("order wrap");
+    expect(names(["loose"])).toBe("order details");
+    expect(names(["loose", "loose2"])).toBe("order");
   });
 
   it("components and anything else together: only their order", () => {
     expect(names(["loose", "n1"])).toBe("order");
   });
 
-  it("with no layout component named, nothing is wrapped", () => {
-    expect(names(["b1"], false, false)).toBe("details");
-    expect(names(["row"], false, false)).toBe("details");
-  });
 
   it("on a row in Layers any one thing can be named", () => {
     expect(listed(["n1"]).rename).toBeUndefined();
@@ -94,11 +73,10 @@ describe("what a menu lists for the selection", () => {
   it("loose things at one level can be grouped, and a group can be taken apart and named", () => {
     expect(listed(["n1", "n2", "a1"]).group).toBe(true);
     expect(listed(["n1"]).group).toBe(false);
-    // Two loose components list both ways to keep them together, and two that a row holds only Wrap.
-    expect(listed(["loose", "loose2"])).toMatchObject({ group: true, wrap: true });
-    expect(listed(["b2", "b3"])).toMatchObject({ group: false, wrap: true });
+    expect(listed(["loose", "loose2"]).group).toBe(true);
+    expect(listed(["b2", "b3"]).group).toBe(false);
     const grouped: Item[] = [{ id: "g", type: "group" }, { ...note("n1"), group: "g" }, { ...note("n2"), group: "g" }, note("n3")];
-    const on = (selection: string[]) => listedFor(grouped, selection, layout, false, holds);
+    const on = (selection: string[]) => listedFor(grouped, selection);
     expect(on(["g"])).toMatchObject({ order: true, group: false, ungroup: true, rename: "g" });
     expect(on(["g", "n3"])).toMatchObject({ group: true, ungroup: true, rename: undefined });
     expect(on(["n1", "n2"])).toMatchObject({ group: true, ungroup: false });

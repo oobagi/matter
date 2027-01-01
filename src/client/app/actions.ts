@@ -1,19 +1,18 @@
 /** Everything a person can do to the board, as plain functions the canvas, the panels and the keyboard all share. */
-import { DEFAULTS, isBox, LINES, linkedFrame, newId, sameEnd, SHAPES, type ArrowEnd, type ArrowItem, type BoxItem, type ComponentItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
+import { DEFAULTS, isBox, LINES, linkedFrame, newId, sameEnd, SHAPES, type ArrowEnd, type ArrowItem, type BoxItem, type FrameItem, type ImageItem, type Item, type Line, type ShapeKind, type Side } from "../../shared/board.ts";
 import { firstState, type DefinitionInfo } from "../../shared/definitions.ts";
 import { clampZoom, contains, fitScale, toWorld, zoomAt, type Point, type Rect, type Size } from "../../shared/geometry.ts";
-import { resolveLayout } from "../../shared/layout.ts";
 import { groupAround } from "../../shared/groups.ts";
 import { placeNew } from "../../shared/placement.ts";
-import { layoutBodyOf, stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
-import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, slotOf, topmost, withHeld, type Place } from "../../shared/tree.ts";
+import { stepBeside, stepIn, stepOut } from "../../shared/pick.ts";
+import { ancestorsOf, childrenOf, inSlot, isHeld, putInto, slotOf, topmost, withHeld } from "../../shared/tree.ts";
 import { api } from "./api.ts";
 import { change, freeArea, rememberCamera, sealHistory, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { addIn, afterMove, alignItems, ARROW_GAP, arrowRoute, boundsOf, boundsOfAll, boxFinder, cloneWithIds, copyable, dissolve, distributeItems, footprint, hasPlace, holdersOf, isHolder, isUnit, kidsOf, landAt, lockedIn, landingFor, moveBy, removeItems, reorder, rootsOf, settled, takenIn, toggled, unlocked, unseenIn, withCarried, type AlignTo, type Clones, type Landing, type PutType } from "./items.ts";
 import { pointerAt } from "./pointer.ts";
 import { dropLayers, layerName, renameLayer, stepLayers, type LayerDrop } from "./layers.ts";
-import { dropUnder, slotsFor, takesComponents } from "./nesting.ts";
+import { slotsFor } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { hasProperties, setPanel, setProperties } from "./sidebar.ts";
 import { get, measure, set, sitsInRow, toast, type Tool } from "./store.ts";
@@ -95,23 +94,16 @@ export function stepOutSelection(toHolder = false): void {
   if (around !== undefined) return select([around]);
   const holder = out === undefined && toHolder ? selectionParent() : undefined;
   if (holder !== undefined) return select([holder]);
-  const above = out === undefined ? undefined : stepOut(items, out);
-  select(out === undefined ? [] : [above !== undefined && screenLayout(items, above) === out ? above : out]);
+  select(out === undefined ? [] : [out]);
 }
 
-/** The row or column that fills a screen is the screen's own layout and never a thing to pick, so going in passes over it, and so does going out. */
-function screenLayout(items: readonly Item[], screen: string): string | undefined {
-  const { info, runtime } = get();
-  return layoutBodyOf(items, screen, takesComponents, resolveLayout(info?.layout, runtime.definitions)?.component);
-}
-
-/** Enter on something that holds others goes in, to the first of them: of a group, a section, or a screen with no layout, the one in front. Says whether it did. */
+/** Enter on something that holds others goes in, to the first of them: of a group, a section or a screen, the one in front. Says whether it did. */
 export function stepInSelection(): boolean {
   const { items, selection } = get();
   const only = selection.length === 1 ? (selection[0] as string) : undefined;
   const inside = only === undefined ? undefined : items.find((item) => item.id === only);
   const front = inside && (inside.type === "group" || isHolder(inside)) ? kidsOf(items, measure).get(inside.id)?.at(-1)?.id : undefined;
-  const first = only === undefined ? undefined : inside?.type === "group" ? front : (stepIn(items, screenLayout(items, only) ?? only) ?? front);
+  const first = only === undefined ? undefined : inside?.type === "group" ? front : (stepIn(items, only) ?? front);
   if (first === undefined) return false;
   select([first]);
   return true;
@@ -323,16 +315,6 @@ export function addComponent(definition: DefinitionInfo, point: Point, look?: { 
   addItems([{ id: newId("component", ids()), type: "component", x, y, component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}), ...(w ? { w } : {}), ...(h ? { h } : {}) }], { box: { x, y, w: w ?? 0, h: h ?? 0 }, byPoint });
 }
 
-/** Put a component into a page, or into another component, at a place among what is there. */
-export function addComponentInto(definition: DefinitionInfo, place: Place, look?: { state: string | undefined; values?: Record<string, unknown> | undefined }): void {
-  const state = look ? look.state : firstState(definition);
-  const values = state === undefined && look?.values && Object.keys(look.values).length > 0 ? look.values : undefined;
-  const id = newId("component", ids());
-  const item: ComponentItem = { id, type: "component", parent: place.parent, x: 0, y: 0, component: definition.id, ...(state ? { state } : {}), ...(values ? { values } : {}) };
-  change((list) => putInto([...list, item], [id], place));
-  set({ selection: [id], editing: null, tool: "select" });
-}
-
 export function patchItems(targets: readonly string[], patch: (item: Item) => Item, merge?: string): void {
   const wanted = new Set(targets);
   change((list) => list.map((item) => (wanted.has(item.id) ? patch(item) : item)), merge ? { merge } : {});
@@ -362,7 +344,7 @@ export function deleteSelection(keep = false): void {
   // A lot went at one press: say what, with the way straight back.
   const only = picked.length === 1 ? picked[0] : undefined;
   const { definitions } = get().runtime;
-  if (only && gone.size > 1) toast(`Deleted ${layerName(only, definitions, items, resolveLayout(get().info?.layout, definitions))}`, { undo: true });
+  if (only && gone.size > 1) toast(`Deleted ${layerName(only, definitions, items)}`, { undo: true });
   else if (picked.length >= 5) toast(`Deleted ${picked.length} things`, { undo: true });
 }
 
@@ -517,7 +499,7 @@ export function stepOrder(to: "forward" | "backward"): void {
   change((list) => {
     const later = to === "forward";
     const along = stepHeld(stepHeld(list, selection, later, true), selection, later, false);
-    return stepLayers(along, new Set(selection), to, measure, takesComponents);
+    return stepLayers(along, new Set(selection), to, measure);
   });
 }
 
@@ -532,12 +514,8 @@ export function copyText(): string | undefined {
   return copied.length > 0 ? JSON.stringify({ [CLIPBOARD_KEY]: copied }) : undefined;
 }
 
-/**
- * Paste clipboard text: items copied from a board land as items, anything else as a text item.
- * With `at` they land there, and with `drop` too they go where a drop there would put them:
- * over a screen, components go into its layout.
- */
-export function pasteText(text: string, at?: Point, drop = false): void {
+/** Paste clipboard text: items copied from a board land as items, anything else as a text item. With `at` they land there. */
+export function pasteText(text: string, at?: Point): void {
   let copied: Item[] | undefined;
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
@@ -587,12 +565,9 @@ export function pasteText(text: string, at?: Point, drop = false): void {
   }
   const clones = cloneWithIds(loose, ids(), dx, dy);
   const picked = outermost(clones.copies);
-  const allLoose = clones.copies.filter((copy) => picked.includes(copy.id)).every((copy) => copy.type === "component" && copy.parent === undefined);
-  const slot = at && drop && allLoose ? dropUnder(at, new Set())?.place : undefined;
   const landed = bounds ? { ...bounds, x: bounds.x + dx, y: bounds.y + dy } : undefined;
   change((list) => {
     const next = withCopies(list, clones);
-    if (slot) return putInto(next, picked, slot);
     const roots = rootsOf(clones.copies);
     // With nothing selected to go by, what was copied out of a group that is still here goes back into it.
     if (!into && !at && selection.length === 0) for (const copy of clones.copies) if (copy.group !== undefined && next.some((item) => item.id === copy.group && item.type === "group")) roots.delete(copy.id);
@@ -777,7 +752,7 @@ export function renameItem(id: string, name: string): void {
 
 /** Let dragged layers go at a place in the list. They stay selected. */
 export function dropLayersAt(targets: readonly string[], drop: LayerDrop): void {
-  change((list) => dropLayers(list, new Set(targets), drop, measure, takesComponents));
+  change((list) => dropLayers(list, new Set(targets), drop, measure));
   set({ selection: [...targets], editing: null });
 }
 

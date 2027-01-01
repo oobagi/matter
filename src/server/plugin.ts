@@ -9,7 +9,6 @@ import { applyTokenChanges } from "../shared/tokens.ts";
 import { entrySource, loadConfig, partsChanged, screenFiles, screenFolderOf, withProps, type LoadedConfig } from "./config.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
-import { pageSources } from "./sources.ts";
 import { BoardStore, imageType } from "./store.ts";
 import { rebuildStylesOnAdd } from "./styles.ts";
 
@@ -112,7 +111,6 @@ export function matterPlugin(options: MatterOptions): Plugin {
     dir: path.relative(root, store.boardsDir).split(path.sep).join("/") || ".",
     themes: config.themes,
     tokens: config.tokens.map((source) => source.path),
-    ...(config.layout ? { layout: config.layout } : {}),
     ...(config.error ? { configError: config.error } : {}),
   });
 
@@ -167,7 +165,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
     );
   };
 
-  const api = async (server: ViteDevServer, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
+  const api = async (request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> => {
     const route = url.pathname.slice(PATHS.api.length);
     const method = request.method ?? "GET";
     if (method !== "GET" && !isSameOrigin(request)) return send(response, 403, "Matter only takes changes from its own page.");
@@ -227,7 +225,6 @@ export function matterPlugin(options: MatterOptions): Plugin {
       }
     }
 
-    if (route === "sources" && method === "GET") return send(response, 200, await pageSources(server, config, root, base));
 
     if (route === "tokens" && method === "GET") return send(response, 200, await Promise.all(config.tokens.map(readTokens)));
     if (route === "tokens" && method === "PUT") {
@@ -292,7 +289,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
     }
 
     if (pathname.startsWith(PATHS.api)) {
-      api(server, request, response, url).catch((error: unknown) => send(response, 500, error instanceof Error ? error.message : String(error)));
+      api(request, response, url).catch((error: unknown) => send(response, 500, error instanceof Error ? error.message : String(error)));
       return;
     }
 

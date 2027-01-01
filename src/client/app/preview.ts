@@ -7,7 +7,7 @@
  * whole board is run where it is.
  */
 import type { FrameItem, Item } from "../../shared/board.ts";
-import { clampZoom, intersects, rectToScreen, toWorld, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
+import { clampZoom, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
 import { aboveOf, boundsOf, insideOf, unseenIn } from "./items.ts";
@@ -61,19 +61,6 @@ export function screenToPreview(state: Pick<State, "items" | "selection" | "came
   const { items, selection, camera, viewport } = state;
   const all = drawn(items);
   return (selectedScreen(items, selection, all) ?? nearest(all, (viewport.w / 2 - camera.x) / camera.z, (viewport.h / 2 - camera.y) / camera.z))?.id;
-}
-
-/**
- * The screen a component that was tapped goes into: of those in view, the
- * one that is selected or holds what is, or else the one nearest the
- * middle. `area` is the part of the window the board is seen in. Nothing,
- * with no screen in view.
- */
-export function screenInView(area: Rect, state: Pick<State, "items" | "selection" | "camera"> = get()): FrameItem | undefined {
-  const { items, selection, camera } = state;
-  const inView = drawn(items).filter((screen) => intersects(rectToScreen(camera, screen), area));
-  const middle = toWorld(camera, { x: area.x + area.w / 2, y: area.y + area.h / 2 });
-  return selectedScreen(items, selection, inView) ?? nearest(inView, middle.x, middle.y);
 }
 
 /** Where the view is for a screen to be whole in the window: in the middle of the room above the bars, and never larger than it is. */

@@ -199,16 +199,10 @@ export interface Overlay {
   draft: Rect | null;
   /** An arrow being drawn. */
   arrow: { from: ArrowEnd; to: ArrowEnd; line: Line } | null;
-  /** The items an arrow end would attach to if it were let go now, or the one thing that would take dragged components. */
+  /** The items an arrow end would attach to if it were let go now. */
   targets: readonly string[];
   /** The item an arrow end is over, whose sides are shown to attach to, and the side it would attach to if it were let go now. */
   sides: { id: string; side: Side | null } | null;
-  /** True when `targets` is what would take dragged components. */
-  taking: boolean;
-  /** The slot of it they would go in, when that is not its first. */
-  slot: string | null;
-  /** The line a dragged component would go at among what a page or another component holds, in the world. */
-  drop: Rect | null;
   /** What the dragged box is lined up with, and the equal gaps beside it. */
   guides: readonly Guide[];
   gaps: readonly GapGuide[];
@@ -216,7 +210,7 @@ export interface Overlay {
 }
 
 const NO_LIST: readonly never[] = [];
-export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, taking: false, slot: null, drop: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
+export const NO_OVERLAY: Overlay = { marquee: null, draft: null, arrow: null, targets: NO_LIST, sides: null, guides: NO_LIST, gaps: NO_LIST, panning: false };
 
 /** Nothing played, and nothing run: one empty record, so nothing is drawn again for it. */
 export const NO_PLAYED: Readonly<Record<string, never>> = {};
@@ -387,11 +381,6 @@ export function measure(id: string): (Size & Partial<Point>) | undefined {
 /** True when something held sits beside its neighbors, and not under them. */
 export function sitsInRow(id: string): boolean {
   return places.get(id)?.row ?? false;
-}
-
-/** The sides on which something held takes all the room there is, as it was last drawn. */
-export function fillsNow(id: string): { w: boolean; h: boolean } | undefined {
-  return places.get(id)?.fills;
 }
 
 function measuredSoon(): void {

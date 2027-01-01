@@ -2,9 +2,6 @@ import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock } from "lucide-react";
 import { DASHES, fitDashes, headPath } from "../../shared/arrow-look.ts";
 import { DEFAULTS, endItem, isBox, itemsById, SIDES, type ArrowItem, type BoxItem, type Item, type Side } from "../../shared/board.ts";
-import { definitionsById, type DefinitionInfo } from "../../shared/definitions.ts";
-import type { Layout } from "../../shared/layout.ts";
-import { words as plainWords } from "../../shared/words.ts";
 import { pointAlong, type Route, type Run } from "../../shared/connector.ts";
 import { rectToScreen, toScreen, union, type Camera, type Handle, type Rect, type Size } from "../../shared/geometry.ts";
 import { groupIn, membersOf } from "../../shared/groups.ts";
@@ -12,16 +9,12 @@ import { sideMiddle } from "../../shared/shapes.ts";
 import type { Part } from "../../shared/bridge.ts";
 import { partAt } from "../../shared/parts.ts";
 import type { GapGuide, Guide } from "../../shared/snapping.ts";
-import { childrenOf, isHeld } from "../../shared/tree.ts";
+import { isHeld } from "../../shared/tree.ts";
 import { patchItems } from "../app/actions.ts";
-import { isContainer, layoutFor, screenBody } from "../app/layout.ts";
-import { layerName } from "../app/layers.ts";
 import { partName, partsOf, selectedPart } from "../app/parts.ts";
 import { ARROW_GAP, arrowRoute, ATTACHES, boundsOf, boundsOfLine, boxFinder, endsKeeper, handlesFor, hasPlace, lockedIn, routeBetween, unseenIn, type Drawn, type FindBox } from "../app/items.ts";
-import { useSizeDrag } from "../app/size.ts";
 import { measure, reportSize, useStore } from "../app/store.ts";
 import { Words } from "./items.tsx";
-import { Sizers } from "./Sizers.tsx";
 
 function boxStyle(rect: Rect) {
   return { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
@@ -50,21 +43,6 @@ function groupRect(items: readonly Item[], id: string, camera: Camera, find: Fin
     }),
   );
   return around && { x: around.x - GROUP_CLEAR, y: around.y - GROUP_CLEAR, w: around.w + GROUP_CLEAR * 2, h: around.h + GROUP_CLEAR * 2 };
-}
-
-/** The part of a stretch that is a little inside another, so a line there does not run into the outline around it. */
-function within(start: number, length: number, from: number, size: number) {
-  const inset = Math.min(5, size / 4);
-  const first = Math.min(Math.max(start, from + inset), from + size - inset);
-  const last = Math.max(Math.min(start + length, from + size - inset), first);
-  return { start: first, length: last - first };
-}
-
-/** Where a line with no thickness of its own is drawn, inside what would take the drop. How thick it is belongs to the style sheet. */
-function lineStyle(rect: Rect, holder: Rect) {
-  const across = within(rect.x, rect.w, holder.x, holder.w);
-  const down = within(rect.y, rect.h, holder.y, holder.h);
-  return { left: across.start, top: down.start, ...(rect.w === 0 ? { height: down.length } : { width: across.length }) };
 }
 
 /** Where a grip sits on the selection box, and whether it is a dot or an unseen strip along an edge. */
@@ -277,24 +255,6 @@ function PartMark({ look, part, camera }: { look: "part" | "over"; part: Part; c
   );
 }
 
-/**
- * What the thing that would take a dragged component goes by. A screen by
- * its name, also where it is the row or column filling it that takes the
- * component. A row or column by that word. Any other component by its name,
- * with the slot where it has more than one: "Card, Footer".
- */
-function takerName(items: readonly Item[], id: string, slot: string | null, definitions: readonly DefinitionInfo[], layout: Layout | undefined): string | undefined {
-  const byId = itemsById(items);
-  const item = byId.get(id);
-  if (!item) return undefined;
-  const holder = isHeld(item) ? byId.get(item.parent) : undefined;
-  if (holder?.type === "frame" && screenBody(items, holder, layout) === id) return holder.title;
-  const name = layerName(item, definitions, items, layout);
-  const slots = item.type === "component" ? (definitionsById(definitions).get(item.component)?.slots ?? []) : [];
-  const into = slot ?? slots[0];
-  return slots.length > 1 && into !== undefined ? `${name}, ${into === "children" ? "Main" : plainWords(into)}` : name;
-}
-
 /** Everything drawn over the canvas in screen space: the selection, its grips, and whatever a drag is drawing. */
 export function Overlay() {
   const items = useStore((state) => state.items);
@@ -307,10 +267,6 @@ export function Overlay() {
   const hovered = useStore((state) => state.hovered);
   const dragging = useStore((state) => state.dragging);
   const offering = useStore((state) => state.offer !== null);
-  const layout = useStore(layoutFor);
-  const definitions = useStore((state) => state.runtime.definitions);
-  // While an edge between two things is dragged, the line is around the one being sized, and what is selected shows nothing of its own.
-  const sizing = useSizeDrag() !== null;
   const part = useStore((state) => state.part);
   const overPart = useStore((state) => state.overPart);
   useStore((state) => state.measured);
@@ -324,11 +280,11 @@ export function Overlay() {
   // What is hidden is not on the board, so it has no line there either, though it is selected in the list.
   const unseen = unseenIn(items, measure);
   const picked = useMemo(() => new Set(selection), [selection]);
-  const chosen = placing || sizing ? [] : items.filter((item): item is BoxItem => isBox(item) && picked.has(item.id) && !unseen.has(item.id) && hasPlace(item, measure));
+  const chosen = placing ? [] : items.filter((item): item is BoxItem => isBox(item) && picked.has(item.id) && !unseen.has(item.id) && hasPlace(item, measure));
   const rects = chosen.map(screenBox);
   // A selected group has one line around it all, and what is in it has none of its own.
   const groups =
-    placing || sizing
+    placing
       ? []
       : items.flatMap((item) => {
           const rect = item.type === "group" && picked.has(item.id) && !unseen.has(item.id) ? groupRect(items, item.id, camera, find) : undefined;
@@ -337,22 +293,20 @@ export function Overlay() {
   const several = chosen.length + groups.length > 1;
   const group = union([...rects, ...groups.map((entry) => entry.rect)]);
   // The group the person is in shows its edge, around whatever in it is selected.
-  const inside = placing || sizing ? undefined : groupIn(items, selection);
+  const inside = placing ? undefined : groupIn(items, selection);
   const edge = inside === undefined ? undefined : groupRect(items, inside, camera, find);
-  // While something would take what is dragged, the grips, the size and the name tag give way to the marks that show where it goes.
-  const taking = overlay.taking;
   // A part of a component is looked at and never changed: the component around it has a dashed purple line, and nothing to drag.
-  const looking = placing || sizing ? undefined : selectedPart({ selection, part });
+  const looking = placing ? undefined : selectedPart({ selection, part });
   const looked = looking ? partAt(partsOf(looking.item), looking.path) : undefined;
   const pointedPart = overPart && !placing && !dragging && !(looking?.item === overPart.item && looking.path.length === overPart.path.length && looking.path.every((index, level) => index === overPart.path[level])) ? partAt(partsOf(overPart.item), overPart.path) : undefined;
   // What is locked is not moved or sized on the board: selected in the list, it has its line and nothing to drag.
   const locked = lockedIn(items, measure);
   const fixed = selection.some((id) => locked.has(id));
   const quiet = editing !== null || tool !== "select" || looking !== undefined || fixed;
-  const handles = quiet || taking ? [] : groups.length > 0 ? (chosen.some(isHeld) ? [] : CORNERS) : handlesFor(chosen);
+  const handles = quiet ? [] : groups.length > 0 ? (chosen.some(isHeld) ? [] : CORNERS) : handlesFor(chosen);
   const withCorners = handles.some((handle) => handle.length === 2);
   // A size is worth reading on things that are sized by hand: not on a note, a shape or a line of text.
-  const sized = !quiet && !taking && groups.length === 0 && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && item.type !== "shape" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
+  const sized = !quiet && groups.length === 0 && chosen.length > 0 && chosen.every((item) => item.type !== "note" && item.type !== "text" && item.type !== "shape" && !isHeld(item)) ? union(chosen.map((item) => boundsOf(item, measure))) : undefined;
 
   // One arrow chosen on its own shows its two ends, to be dragged somewhere else, and the stretches of it that can be moved.
   const only = selection.length === 1 && !placing ? items.find((item): item is ArrowItem => item.type === "arrow" && item.id === selection[0]) : undefined;
@@ -361,7 +315,7 @@ export function Overlay() {
   // One thing chosen on its own that an arrow can attach to shows a dot outside each side, to draw one from. The one an arrow is being drawn out of stays, pressed.
   // Not what something else holds: around it are its neighbors in the page, and a dot there would lie on one of them and take its presses.
   const drawing = overlay.arrow && typeof overlay.arrow.from === "object" && "side" in overlay.arrow.from ? overlay.arrow.from : undefined;
-  const source = chosen.length === 1 && selection.length === 1 && !quiet && !taking && !dragging && !offering && ATTACHES.has((chosen[0] as BoxItem).type) && !isHeld(chosen[0] as BoxItem) ? (chosen[0] as BoxItem) : undefined;
+  const source = chosen.length === 1 && selection.length === 1 && !quiet && !dragging && !offering && ATTACHES.has((chosen[0] as BoxItem).type) && !isHeld(chosen[0] as BoxItem) ? (chosen[0] as BoxItem) : undefined;
   // The item an arrow end is over, with the middle of each side marked to attach to.
   const aimed = overlay.sides ? find(overlay.sides.id) : undefined;
   const aimedBox = aimed && hasPlace(aimed, measure) ? boundsOf(aimed, measure) : undefined;
@@ -369,16 +323,6 @@ export function Overlay() {
     const item = find(id);
     return item && hasPlace(item, measure) ? [{ id, rect: screenBox(item) }] : [];
   });
-  // What would take a dragged component has its name on its corner.
-  const taken = taking ? targets[0] : undefined;
-  const taker = taken ? takerName(items, taken.id, overlay.slot, definitions, layout) : undefined;
-  // Where a dragged component would go among what is there: a line across, or down, between its neighbors.
-  const line = overlay.drop ? rectToScreen(camera, overlay.drop) : undefined;
-  // One container chosen on its own shows what it lays out: a dashed line around each thing straight in it, which shows its gap and its padding too.
-  // A screen's layout is its own, so a screen shows what the row or column that fills it lays out.
-  const only1 = chosen.length === 1 && selection.length === 1 && !dragging && !taking && !looking ? chosen[0] : undefined;
-  const lays = only1 === undefined ? undefined : isContainer(only1, layout) ? only1.id : screenBody(items, only1, layout);
-  const laid = lays === undefined ? [] : childrenOf(items, lays).filter((item) => hasPlace(item, measure));
   // The thing the pointer is over in the Layers list, unless it is already marked as selected.
   const over = hovered !== null && !selection.includes(hovered) ? find(hovered) : undefined;
   const pointed = over && hasPlace(over, measure) ? over : undefined;
@@ -389,10 +333,7 @@ export function Overlay() {
   if (tool === "interact") return null;
 
   return (
-    <div className="m-ui m-overlay" data-taking={taking || undefined}>
-      {laid.map((item) => (
-        <span key={item.id} className="m-outline" data-part="held" style={boxStyle(screenBox(item))} />
-      ))}
+    <div className="m-ui m-overlay">
       {rects.map((rect, index) => (
         <span key={chosen[index]?.id} className="m-outline" data-quiet={several} data-look={looking ? "around" : undefined} data-lifts={chosen[index]?.type === "component" || undefined} style={boxStyle(rect)} />
       ))}
@@ -406,21 +347,14 @@ export function Overlay() {
       {pointed && <span className="m-outline" data-pointed="true" data-kind={pointed.type} style={boxStyle(screenBox(pointed))} />}
       {pointedGroup && <span className="m-outline" data-part="group" data-pointed="true" style={boxStyle(pointedGroup)} />}
       {targets.map((target) => (
-        <span key={target.id} className="m-outline" data-target={taking ? "drop" : "true"} style={boxStyle(target.rect)} />
+        <span key={target.id} className="m-outline" data-target="true" style={boxStyle(target.rect)} />
       ))}
-      {taker && taken && (
-        <span className="m-drop-name" data-inside={taken.rect.y < TAG_ROOM || undefined} style={{ left: taken.rect.x, top: taken.rect.y }}>
-          {taker}
-        </span>
-      )}
-      {line && <span className="m-drop-line" data-axis={line.w === 0 ? "x" : "y"} style={lineStyle(line, targets[0]?.rect ?? line)} />}
       {overlay.guides.map((guide) => (
         <span key={`${guide.axis}:${guide.position}`} className="m-guide" data-axis={guide.axis} style={guideStyle(camera, guide)} />
       ))}
       {overlay.gaps.map((gap) => (
         <span key={`${gap.axis}:${gap.start}:${gap.end}`} className="m-gap" data-axis={gap.axis} style={gapStyle(camera, gap)} />
       ))}
-      <Sizers />
       {group &&
         handles.map((handle) => {
           const { shape, style } = handleStyle(handle, group, withCorners);
