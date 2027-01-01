@@ -135,9 +135,6 @@
     z-index: 1;
     pointer-events: none;
   }
-  .m-chrome[data-dock="stacked"] {
-    --m-dock-room: 132px;
-  }
   .m-chrome > * {
     pointer-events: auto;
   }
@@ -814,7 +811,7 @@
     width: 300px;
   }
   /* In a window too narrow for it to reach down beside the tools, it ends above them. */
-  .m-chrome:is([data-dock="lifted"], [data-dock="stacked"]) > .m-panel[data-side="left"] {
+  .m-chrome:is([data-dock="lifted"], [data-dock="tight"]) > .m-panel[data-side="left"] {
     bottom: var(--m-dock-room);
   }
   /* The selection's panel is beside what is selected (app/selection-place.ts), and has no header: the bar it opens from is next to it. It appears where it is, so it only fades in. */
@@ -1160,7 +1157,7 @@
     scrollbar-width: thin;
     scrollbar-color: var(--m-line-strong) transparent;
   }
-  /* The box a component is drawn in: the size it would start at on a board, and never wider than the room there is. */
+  /* The box a component is drawn in: the size it would start at on a board, and never wider than the room there is. One that asks for more width than that is shrunk to fit (`Example` in panels/Details.tsx). */
   .m-example-box {
     position: relative;
     display: block;
@@ -1728,7 +1725,7 @@
     right: 12px;
     bottom: 16px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     align-items: end;
     gap: 8px;
     pointer-events: none;
@@ -1747,6 +1744,10 @@
     grid-column: 3;
     justify-self: end;
   }
+  /* The tools give way before the view bar would leave the window: in Preview the screen's name is cut short. */
+  .m-toolbar[data-bar="tools"] {
+    min-width: 0;
+  }
   /* A name on a bar: of the screen that is shown in Preview, beside the way back, and on a phone of the board. */
   .m-toolbar-name {
     display: block;
@@ -1757,21 +1758,17 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Too narrow for the two side by side, the view bar goes over the tools. Narrower than the tools themselves, they scroll, since nothing else would keep them on screen. */
-  .m-chrome[data-dock="stacked"] > .m-dock {
-    grid-template-columns: minmax(0, 1fr);
+  /* Too narrow for every tool beside the view bar, some are behind Add, and the two bars are at the two ends of the row. Narrower than that, the tools scroll, since nothing else would keep them on screen. */
+  .m-chrome[data-dock="tight"] > .m-dock {
+    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr);
   }
-  .m-chrome[data-dock="stacked"] .m-toolbar {
+  .m-chrome[data-dock="tight"] .m-toolbar[data-bar="tools"] {
     grid-column: 1;
-    grid-row: 2;
-    justify-self: center;
-    max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .m-chrome[data-dock="stacked"] .m-toolbar[data-bar="view"] {
-    grid-row: 1;
-    justify-self: end;
+  .m-chrome[data-dock="tight"] .m-toolbar[data-bar="view"] {
+    grid-column: 2;
   }
   .m-zoom-value {
     min-width: 52px;

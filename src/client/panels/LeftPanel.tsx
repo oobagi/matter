@@ -221,10 +221,11 @@ function UnsavedTokens({ count }: { count: number }) {
 }
 
 /**
- * Down the left side, on three tabs. Components has the project's components,
- * which is where a screen is built from, so it comes first. Layers has the
- * project's boards and what is on the one that is open. Tokens has its design
- * tokens, in a project whose config names a stylesheet of them.
+ * Down the left side, on three tabs. Layers has the project's boards and what
+ * is on the one that is open, which is where a board opens, so it comes first.
+ * Components has the project's components, which is where a screen is built
+ * from. Tokens has its design tokens, in a project whose config names a
+ * stylesheet of them.
  */
 export function LeftPanel({ host }: { host: HTMLElement }) {
   const open = useStore((state) => state.panelOpen);
@@ -238,9 +239,9 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const hasTokens = (info?.tokens.length ?? 0) > 0;
   const tab = wanted === "tokens" && !hasTokens ? "components" : wanted;
   const tabs: readonly { value: LeftTab; label: string; marked?: boolean; note?: string; shortcut?: string }[] = [
-    { value: "components", label: "Components", shortcut: "alt+c" },
     // Once Layers is in sight its key folds the layers, and is drawn on the button that does.
     { value: "layers", label: "Layers", ...(open && tab === "layers" ? {} : { shortcut: "alt+l" }) },
+    { value: "components", label: "Components", shortcut: "alt+c" },
     ...(hasTokens ? [{ value: "tokens" as const, label: "Tokens", marked: unsaved > 0, note: "with unsaved changes", shortcut: "alt+k" }] : []),
   ];
 
