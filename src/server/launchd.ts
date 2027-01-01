@@ -78,7 +78,10 @@ function stableNode(): string {
       return false;
     }
   };
-  return ["/opt/homebrew/bin/node", "/usr/local/bin/node"].find(same) ?? process.execPath;
+  // Homebrew keeps a versioned Node, such as node@24, out of `bin`, under `opt`.
+  const major = process.versions.node.split(".")[0];
+  const places = ["/opt/homebrew", "/usr/local"].flatMap((prefix) => [`${prefix}/bin/node`, `${prefix}/opt/node@${major}/bin/node`]);
+  return places.find(same) ?? process.execPath;
 }
 
 const target = () => `gui/${process.getuid?.() ?? 0}`;
