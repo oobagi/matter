@@ -162,6 +162,7 @@ If no definition has that id, the board shows a small placeholder in its place a
 
 | Field | |
 |---|---|
+| `sized` on a component inside another | A size Matter sets itself, for a component that has no prop for it: `{ "w": 240, "h": "fill" }`. Each side is a number of pixels, `"fill"` for all the room there is, or `"hug"` for only what it needs. A side left out is as the component and what holds it make it. |
 | `page` on a frame | `true` makes the frame a page: it holds components one after the other from its top, as the app's own root element would. Left out, it is a plain frame. |
 | `parent` on a component | The id of what holds it: a page, or a component whose definition has [`slots`](components.md#components-that-hold-others). |
 | `slot` on a component | Which of its parent's slots it is in. Leave it out for the first. A page has no slots. |

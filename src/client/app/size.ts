@@ -10,13 +10,14 @@ import { controlValues } from "../../shared/definitions.ts";
 import type { Point, Rect } from "../../shared/geometry.ts";
 import { sizeControl, type Layout, type SizedSide } from "../../shared/layout.ts";
 import { bodyOf, clickPick, floorOf, pathOf, pathsOf } from "../../shared/pick.ts";
-import { canDrag, edgeRule, SIZED_SIDES, sizeNow, sizePatch, type SizeNow, type Sizing } from "../../shared/size.ts";
+import type { OwnSize } from "../../shared/own-size.ts";
+import { canDrag, edgeRule, SIZED_SIDES, sizeNow, sizePatch, stepped, type SizeNow, type Sizing } from "../../shared/size.ts";
 import { childrenOf, rootOf, type HeldItem } from "../../shared/tree.ts";
 import { patchItems } from "./actions.ts";
 import { hasPlace } from "./items.ts";
 import { containerValues, currentLayout, definitionOf, fillToggles, isContainer, layoutFor, withValues } from "./layout.ts";
 import { takesComponents } from "./nesting.ts";
-import { get, measure, sitsInRow, type State } from "./store.ts";
+import { fillsNow, get, measure, sitsInRow, type State } from "./store.ts";
 
 /** What one side of something held can be told about its size, and what it is told now. */
 export interface SideSize extends Sizing {
@@ -63,6 +64,71 @@ export function setSize(id: string, side: SizedSide, next: SizeNow, merge?: stri
   const patch = sizing && sizePatch(sizing, next);
   if (!patch) return;
   patchItems([id], (item) => (item.type === "component" ? withValues(item, patch) : item), merge);
+}
+
+/** One side of something held, as the Size rows show it and set it. */
+export interface HeldSide {
+  side: SizedSide;
+  now: SizeNow;
+  /** What its own component can be told about this side, when it has a control for it. */
+  sizing?: SideSize;
+}
+
+const OWN_KEY = { width: "w", height: "h" } as const;
+
+/**
+ * How wide and how tall something held is, for every component alike. A size
+ * Matter set on it itself comes first, then what its own controls say. With
+ * neither it is what it was drawn as: filling when it takes all the room
+ * there is, and hugging when it does not. Nothing, for what is loose.
+ */
+export function heldSides(item: Item | undefined, layout: Layout | undefined = currentLayout()): Record<SizedSide, HeldSide> | undefined {
+  if (item?.type !== "component" || item.parent === undefined) return undefined;
+  const controls = sizesOf(item, layout);
+  const fills = fillsNow(item.id);
+  const side = (name: SizedSide): HeldSide => {
+    const sizing = controls[name];
+    const own = item.sized?.[OWN_KEY[name]];
+    const drawn: SizeNow = { kind: fills?.[OWN_KEY[name]] ? "fill" : "hug" };
+    // Its controls saying it hugs is not the last word: what holds it may stretch it all the same.
+    const now: SizeNow = typeof own === "number" ? { kind: "fixed", value: own } : own !== undefined ? { kind: own } : sizing && sizing.now.kind !== "hug" ? sizing.now : drawn;
+    return { side: name, now, ...(sizing ? { sizing } : {}) };
+  };
+  return { width: side("width"), height: side("height") };
+}
+
+/**
+ * Tell one side of something held how large to be. What its own controls can
+ * say, they say, so the code of the page stays the project's own. Anything
+ * else is a size of Matter's own on the thing, and then its controls are put
+ * back to hugging, so two things never say two sizes.
+ */
+export function setHeldSize(id: string, side: SizedSide, next: SizeNow, merge?: string): void {
+  const item = get().items.find((other) => other.id === id);
+  if (item?.type !== "component" || item.parent === undefined) return;
+  const sizing = sizesOf(item)[side];
+  const along = (sitsInRow(id) ? "width" : "height") === side;
+  // Hugging across the way things run is never the component's to say: what holds it decides whether it is stretched.
+  const spec = sizing?.size?.spec;
+  const hug = sizing?.size?.hug;
+  // A number of its own control's is on that control's steps.
+  const told: SizeNow = next.kind === "fixed" && spec?.type === "number" ? { kind: "fixed", value: stepped(spec, next.value, typeof hug === "number" ? hug : undefined) } : next;
+  const said = sizing && (told.kind !== "hug" || along) ? sizePatch(sizing, told) : undefined;
+  if (!said && next.kind === "named") return;
+  const own: OwnSize | undefined = said || next.kind === "named" ? undefined : next.kind === "fixed" ? next.value : next.kind;
+  const quiet = said ?? (sizing ? sizePatch(sizing, { kind: "hug" }) : undefined);
+  const key = OWN_KEY[side];
+  patchItems(
+    [id],
+    (other) => {
+      if (other.type !== "component") return other;
+      const { sized, ...rest } = quiet ? withValues(other, quiet) : other;
+      const kept = { ...sized, [key]: own };
+      if (own === undefined) delete kept[key];
+      return Object.keys(kept).length > 0 ? { ...rest, sized: kept } : rest;
+    },
+    merge,
+  );
 }
 
 /** What a thing is called where there is room for a word or two: the name it was given, Row or Column for a container, or its component's name. */

@@ -370,6 +370,8 @@ let pending = false;
  */
 export interface HeldPlace extends Rect {
   row: boolean;
+  /** The sides on which it takes all the room what holds it has. */
+  fills: { w: boolean; h: boolean };
 }
 
 const places = new Map<string, HeldPlace & { root: string }>();
@@ -385,6 +387,11 @@ export function measure(id: string): (Size & Partial<Point>) | undefined {
 /** True when something held sits beside its neighbors, and not under them. */
 export function sitsInRow(id: string): boolean {
   return places.get(id)?.row ?? false;
+}
+
+/** The sides on which something held takes all the room there is, as it was last drawn. */
+export function fillsNow(id: string): { w: boolean; h: boolean } | undefined {
+  return places.get(id)?.fills;
 }
 
 function measuredSoon(): void {
@@ -420,7 +427,7 @@ export function reportPlaces(root: string, seen: ReadonlyMap<string, HeldPlace> 
   }
   for (const [id, place] of seen ?? []) {
     const before = places.get(id);
-    const same = before && before.root === root && before.row === place.row && Math.abs(before.x - place.x) < 0.5 && Math.abs(before.y - place.y) < 0.5 && Math.abs(before.w - place.w) < 0.5 && Math.abs(before.h - place.h) < 0.5;
+    const same = before && before.root === root && before.row === place.row && before.fills.w === place.fills.w && before.fills.h === place.fills.h && Math.abs(before.x - place.x) < 0.5 && Math.abs(before.y - place.y) < 0.5 && Math.abs(before.w - place.w) < 0.5 && Math.abs(before.h - place.h) < 0.5;
     if (same) continue;
     places.set(id, { ...place, root });
     changed = true;

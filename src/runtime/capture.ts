@@ -15,6 +15,24 @@ export interface CaptureHost {
   held(element: ReactElement): TreeNode | undefined;
   /** What that component drew last, or why it drew nothing. */
   drawn(node: TreeNode): { node: ReactNode } | { problem: string };
+  /** The style Matter gave it for its size, as CSS declarations, when it set one. */
+  sized?(node: TreeNode): Record<string, string> | undefined;
+}
+
+/**
+ * A size Matter set is a style, and a component cannot be handed one it has
+ * no prop for. So in the code it is on an element around the component,
+ * which the component fills.
+ */
+function sizeStyle(declarations: Record<string, string>): PageValue {
+  const entries: [string, PageValue][] = [["display", { kind: "literal", value: "grid" }]];
+  for (const [name, value] of Object.entries(declarations)) {
+    // An element of its own has no size to be put back to.
+    if (value === "auto" && name !== "flex-basis") continue;
+    const pixels = /^(\d+(?:\.\d+)?)px$/.exec(value);
+    entries.push([name.replaceAll(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()), { kind: "literal", value: pixels ? Number(pixels[1]) : /^\d+$/.test(value) ? Number(value) : value }]);
+  }
+  return { kind: "object", entries };
 }
 
 /** Parts of React that draw their children and nothing else. */
@@ -126,8 +144,13 @@ export function capture(nodes: readonly TreeNode[], modules: readonly Record<str
     if (open.has(node.id)) return;
     open.add(node.id);
     const drawn = host.drawn(node);
+    const style = host.sized?.(node);
     if ("problem" in drawn) problems.push(drawn.problem);
-    else read(drawn.node, out, false);
+    else if (style && Object.keys(style).length > 0) {
+      const inner: PageNode[] = [];
+      read(drawn.node, inner, false);
+      out.push({ kind: "element", tag: "div", props: [["style", sizeStyle(style)]], children: inner });
+    } else read(drawn.node, out, false);
     open.delete(node.id);
   };
 

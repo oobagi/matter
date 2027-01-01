@@ -17,8 +17,6 @@ export const EDGE = 12;
 const BESIDE_BAR = 8;
 /** How wide the panel is. On a phone it is as wide as the window. */
 export const PANEL_WIDTH = 264;
-/** How far a screen is from the bar beside it. */
-const BESIDE_SCREEN = 12;
 /** The least height that is worth giving the panel on one side of the bar when there is more room on the other. */
 const SMALLEST = 120;
 /** How much of a tall thing stays in sight over or under its panel on a phone. */
@@ -31,10 +29,8 @@ export interface Gap {
 }
 
 export interface BarPlace extends Point {
-  /** Over the thing, or under it. `inside` is at the top of what is free, over the thing itself, when there is no room on either side. `beside` is outside the corner of its screen. */
-  at: "over" | "under" | "inside" | "beside";
-  /** Which side of the screen it is on, when it is beside one. */
-  side?: "left" | "right";
+  /** Over the thing, or under it. `inside` is at the top of what is free, over the thing itself, when there is no room on either side. */
+  at: "over" | "under" | "inside";
 }
 
 export interface PanelPlace extends Point {
@@ -64,23 +60,11 @@ function inside(area: Rect): { left: number; top: number; right: number; bottom:
 }
 
 /**
- * Where the bar goes. Given `screen`, the box of the screen a thing is in, or
- * that is the thing itself, it is outside the screen's top right corner, or
- * its top left one, so nothing of the screen is covered. It goes where the
- * panel would fit too, so opening the panel never moves the bar. Where
- * neither side has the room, and for anything else, it is over the thing, or
+ * Where the bar goes: over the thing that is selected, wherever that is, or
  * under it when there is no room over it.
  */
-export function placeBar({ thing, screen, bar, gap, area }: { thing: Rect; screen?: Rect | undefined; bar: Size; gap: Gap; area: Rect }): BarPlace {
+export function placeBar({ thing, bar, gap, area }: { thing: Rect; bar: Size; gap: Gap; area: Rect }): BarPlace {
   const room = inside(area);
-  if (screen) {
-    const wide = Math.max(bar.w, PANEL_WIDTH);
-    const y = clamp(screen.y, room.top, Math.max(room.top, room.bottom - bar.h));
-    const right = screen.x + screen.w + BESIDE_SCREEN;
-    if (right + wide <= room.right) return { at: "beside", side: "right", x: Math.max(room.left, right), y };
-    const left = screen.x - BESIDE_SCREEN;
-    if (left - wide >= room.left) return { at: "beside", side: "left", x: Math.min(left, room.right) - bar.w, y };
-  }
   const x = Math.max(room.left, Math.min(thing.x + thing.w / 2 - bar.w / 2, room.right - bar.w));
   const above = thing.y - gap.over - bar.h;
   if (above >= room.top) return { at: "over", x, y: above };
@@ -100,13 +84,12 @@ function againstBar(x: number, bar: Rect, height: number, room: { top: number; b
 /**
  * Where the panel goes in a window with room beside things: to the right of
  * the thing, level with its top and `clear` of it, or to its left when there
- * is no room on the right. Beside a screen it is under the bar. `height` is
- * how tall the panel is with nothing cut off.
+ * is no room on the right. `height` is how tall the panel is with nothing
+ * cut off.
  */
 export function placePanel({ thing, at, bar, clear, area, height }: { thing: Rect; at: BarPlace; bar: Size; clear: number; area: Rect; height: number }): PanelPlace {
   const room = inside(area);
   const box: Rect = { x: at.x, y: at.y, w: bar.w, h: bar.h };
-  if (at.at === "beside") return againstBar(at.side === "left" ? box.x + box.w - PANEL_WIDTH : box.x, box, height, room);
   const tall = Math.min(height, room.bottom - room.top);
   const y = clamp(thing.y, room.top, room.bottom - tall);
   // Near the bottom of the window it moves up, and could come to the level of a bar that is wider than the thing. Then it is past the end of the bar too.

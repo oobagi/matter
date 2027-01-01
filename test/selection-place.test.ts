@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gapFor, panToShow, placeBar, placePanel, placePanelNarrow, type BarPlace, type Gap } from "../src/client/app/selection-place.ts";
+import { gapFor, panToShow, placeBar, placePanel, placePanelNarrow, type Gap } from "../src/client/app/selection-place.ts";
 import type { Item } from "../src/shared/board.ts";
 import type { Rect, Size } from "../src/shared/geometry.ts";
 import { narrowFreeArea } from "../src/shared/narrow.ts";
@@ -43,17 +43,10 @@ describe("the bar of what is selected", () => {
     expect(placeBar({ thing: { ...thing, x: 1400 }, bar, gap: dotted, area: wide }).x).toBe(1440 - 12 - 220);
   });
 
-  it("is outside the top right corner of a screen, or its left one with no room there", () => {
-    const screen: Rect = { x: 700, y: 140, w: 300, h: 650 };
+  it("is at the thing itself when the thing is in a screen", () => {
     const small: Size = { w: 80, h: 40 };
-    expect(placeBar({ thing, screen, bar: small, gap: plain, area: wide })).toEqual({ at: "beside", side: "right", x: 1012, y: 140 });
-    expect(placeBar({ thing, screen: { ...screen, x: 1000 }, bar: small, gap: plain, area: wide })).toEqual({ at: "beside", side: "left", x: 908, y: 140 });
-    // Its corner is out of sight, so the bar is as high as it can be.
-    expect(placeBar({ thing, screen: { ...screen, y: -200 }, bar: small, gap: plain, area: wide }).y).toBe(12);
-  });
-
-  it("is over the thing when its screen leaves no room on either side", () => {
-    expect(placeBar({ thing, screen: { x: 400, y: 100, w: 1000, h: 700 }, bar, gap: plain, area: wide }).at).toBe("over");
+    const held: Rect = { x: 760, y: 400, w: 120, h: 40 };
+    expect(placeBar({ thing: held, bar: small, gap: plain, area: wide })).toEqual({ at: "over", x: 780, y: 400 - 12 - 40 });
   });
 });
 
@@ -90,15 +83,6 @@ describe("the panel with the properties", () => {
     expect(placePanel({ thing: whole, at: over, bar, clear: 36, area: wide, height: 300 })).toMatchObject({ x: 1440 - 12 - 264, y: over.y + 48 });
   });
 
-  it("is under the bar beside a screen, against the screen on either side of it", () => {
-    const right: BarPlace = { at: "beside", side: "right", x: 1012, y: 140 };
-    expect(placePanel({ thing, at: right, bar, clear: 12, area: wide, height: 300 })).toEqual({ x: 1012, y: 188, height: 828 - 12 - 188 });
-    const left: BarPlace = { at: "beside", side: "left", x: 768, y: 140 };
-    expect(placePanel({ thing, at: left, bar, clear: 12, area: wide, height: 300 }).x).toBe(988 - 264);
-    // Low in the window there is more room over the bar.
-    const low: BarPlace = { at: "beside", side: "right", x: 1012, y: 700 };
-    expect(placePanel({ thing, at: low, bar, clear: 12, area: wide, height: 300 }).y).toBe(700 - 8 - 300);
-  });
 });
 
 describe("on a phone", () => {

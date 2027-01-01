@@ -6,6 +6,7 @@
  * How those are laid out is the project's own doing: a stack is one of its
  * components, not something of Matter's.
  */
+import type { OwnSizes } from "./own-size.ts";
 import { isBox, itemsById, parentOf, type BoxItem, type ComponentItem, type Item } from "./board.ts";
 
 /** One component in a tree the project's React draws, with what it holds in each of its slots. */
@@ -15,6 +16,8 @@ export interface TreeNode {
   state?: string;
   values?: Record<string, unknown>;
   slots?: Record<string, TreeNode[]>;
+  /** The sizes Matter set on it itself. */
+  sized?: OwnSizes;
   /** True when a click on it goes to a frame, so it can say so under the pointer. */
   link?: true;
   /** True for the only thing straight in a screen. It is the screen's own layout, so with nothing in it it is not marked as empty: an empty screen is just the screen. */
@@ -109,7 +112,7 @@ function nodeOf(within: ReadonlyMap<string, HeldItem[]>, item: ComponentItem, se
   if (seen.has(item.id)) return undefined;
   seen.add(item.id);
   const slots = slotsIn(within, item.id, seen);
-  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
+  return { id: item.id, component: item.component, ...(item.state === undefined ? {} : { state: item.state }), ...(item.values ? { values: item.values } : {}), ...(slots ? { slots } : {}), ...(item.sized ? { sized: item.sized } : {}), ...(item.link === undefined ? {} : { link: true as const }) };
 }
 
 /**

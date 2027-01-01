@@ -42,6 +42,26 @@ function sitsInRow(marker: Element, first: Element | undefined): boolean {
 }
 
 /**
+ * Which sides of a held thing take all the room what holds it has: it grows
+ * along the way that runs, or it is as large as its holder across it. This
+ * is read from what the browser drew, so it is true whoever said so: a prop
+ * of the component, its holder stretching it, or a size of Matter's own.
+ */
+function fillsOf(first: Element | undefined, row: boolean): { w: boolean; h: boolean } {
+  const none = { w: false, h: false };
+  if (!(first instanceof HTMLElement)) return none;
+  let holder = first.parentElement;
+  while (holder && isContents(holder)) holder = holder.parentElement;
+  if (!holder) return none;
+  const style = getComputedStyle(holder);
+  const room = { w: holder.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), h: holder.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
+  const whole = { w: Math.abs(first.offsetWidth - room.w) < 1, h: Math.abs(first.offsetHeight - room.h) < 1 };
+  if (!style.display.includes("flex")) return { w: whole.w, h: false };
+  const grows = parseFloat(getComputedStyle(first).flexGrow) > 0;
+  return row ? { w: grows, h: whole.h } : { w: whole.w, h: grows };
+}
+
+/**
  * Keep the store told where everything `root` holds is. `frame` is the
  * item's own element on the canvas, whose corner the places are measured
  * from, and `instance` the element in the page the project draws into.
@@ -82,7 +102,7 @@ export function useHeldPlaces(root: string, active: boolean, frame: RefObject<HT
         const top = Math.min(...drawn.map((box) => box.top));
         const right = Math.max(...drawn.map((box) => box.right));
         const bottom = Math.max(...drawn.map((box) => box.bottom));
-        seen.set(id, { x: (left - origin.left) / zoom, y: (top - origin.top) / zoom, w: (right - left) / zoom, h: (bottom - top) / zoom, row: sitsInRow(marker, elements[0]) });
+        seen.set(id, { x: (left - origin.left) / zoom, y: (top - origin.top) / zoom, w: (right - left) / zoom, h: (bottom - top) / zoom, row: sitsInRow(marker, elements[0]), fills: fillsOf(elements[0], sitsInRow(marker, elements[0])) });
       }
       for (const element of now) if (!watched.has(element)) sizes.observe(element);
       for (const element of watched) if (!now.has(element)) sizes.unobserve(element);

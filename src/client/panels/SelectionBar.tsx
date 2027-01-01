@@ -1,14 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Code, Info, SlidersHorizontal, Ungroup } from "lucide-react";
 import type { ArrowItem, Item } from "../../shared/board.ts";
-import { rectToScreen, type Rect, type Size } from "../../shared/geometry.ts";
+import { rectToScreen, type Size } from "../../shared/geometry.ts";
 import { withMembers } from "../../shared/groups.ts";
 import { align, toggleProperties } from "../app/actions.ts";
 import { freeArea, rememberCamera } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
 import { canGroup, groupSelection, ungroupSelection } from "../app/groups.ts";
-import { boundsOf, boundsOfAll, houseOf, isUnit, type AlignTo } from "../app/items.ts";
+import { boundsOfAll, isUnit, type AlignTo } from "../app/items.ts";
 import { selectedPart } from "../app/parts.ts";
 import { gapFor, panToShow, placeBar, placePanel, placePanelNarrow } from "../app/selection-place.ts";
 import { isNarrow, propertiesShown } from "../app/sidebar.ts";
@@ -30,20 +30,6 @@ const ALIGNS: readonly { to: AlignTo; label: string; icon: IconType; shortcut: s
   { to: "middle", label: "Align middles", icon: AlignCenterHorizontal, shortcut: "alt+v" },
   { to: "bottom", label: "Align bottom", icon: AlignEndHorizontal, shortcut: "alt+s" },
 ];
-
-/** The screen a thing is in, however far up, or the thing itself when it is one. */
-function screenOf(items: readonly Item[], id: string): string | undefined {
-  let at = items.find((item) => item.id === id);
-  for (let steps = 0; at && at.type !== "frame" && steps < items.length; steps += 1) at = houseOf(items, at.id, measure);
-  return at?.type === "frame" ? at.id : undefined;
-}
-
-/** The one screen that all of these are in. Nothing when they are not all in one. */
-function sharedScreen(items: readonly Item[], picked: readonly Item[]): Item | undefined {
-  const first = picked[0] && screenOf(items, picked[0].id);
-  if (first === undefined || !picked.every((item) => screenOf(items, item.id) === first)) return undefined;
-  return items.find((item) => item.id === first);
-}
 
 /** How tall a panel is with nothing in it cut off. */
 const wholeHeight = (panel: Element | null): number => panel?.querySelector<HTMLElement>(".m-scroll-content")?.offsetHeight ?? 0;
@@ -125,9 +111,7 @@ function Selected({ picked }: { picked: readonly Item[] }) {
   const definition = only?.type === "component" && !part ? definitions.find((candidate) => candidate.id === only.component) : undefined;
   const area = freeArea();
   const thing = rectToScreen(camera, bounds);
-  const around = narrow ? undefined : sharedScreen(items, picked);
-  const screen: Rect | undefined = around && around.type === "frame" ? rectToScreen(camera, boundsOf(around, measure)) : undefined;
-  const at = placeBar({ thing, screen, bar: size, gap, area });
+  const at = placeBar({ thing, bar: size, gap, area });
   const below = at.at === "under";
   const side = below ? "bottom" : "top";
   const choices: Row = { open: row.key === key ? row.name : null, setOpen: (name) => setRow({ key, name }), below, at: `${Math.round(at.x)} ${Math.round(at.y)}` };
@@ -176,8 +160,8 @@ function Selected({ picked }: { picked: readonly Item[] }) {
 
 /**
  * What can be done with the selection, in a small bar over it: how it looks, and the few things that are quick. Its
- * last button opens the panel with the rest of it, beside the thing. For what is in a screen, and for a screen, both
- * are outside the screen, so nothing of it is covered. `app/selection-place.ts` says where they go.
+ * last button opens the panel with the rest of it, beside the thing. Both are at the thing itself, wherever it is,
+ * in a screen or out of one. `app/selection-place.ts` says where they go.
  *
  * The bar gives way while the selection is dragged or sized, and while the board is moved, unless the panel is open:
  * then both go along with the thing. It stays while words are typed.

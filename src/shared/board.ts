@@ -3,6 +3,8 @@
  * so a person or an agent can read and edit it by hand. See docs/board-format.md.
  */
 
+import { ownSizes, type OwnSizes } from "./own-size.ts";
+
 /**
  * 2: the order of `items` is the order they are painted in, between things
  * in one place. Before that, sections were painted first, then frames, then
@@ -106,6 +108,8 @@ export interface ComponentItem extends Placed, Held {
   /** The box the component lives in. A side left out follows the component's own size. */
   w?: number;
   h?: number;
+  /** For one that something holds: the sizes Matter set on it itself, where its own controls cannot say them. */
+  sized?: OwnSizes;
 }
 
 export const SHAPES = ["rectangle", "rounded", "ellipse", "diamond", "parallelogram", "cylinder"] as const;
@@ -441,7 +445,8 @@ function readItem(raw: Record<string, unknown>, id: string): Item | string {
       const state = str(raw.state);
       const values = raw.values && typeof raw.values === "object" && !Array.isArray(raw.values) ? (raw.values as Record<string, unknown>) : undefined;
       // What is held by something else is as large as it is there, so a size in the file means nothing and is dropped.
-      const box = parent ? {} : { ...(w ? { w } : {}), ...(h ? { h } : {}) };
+      const own = parent ? ownSizes(raw.sized) : undefined;
+      const box = parent ? (own ? { sized: own } : {}) : { ...(w ? { w } : {}), ...(h ? { h } : {}) };
       const link = str(raw.link)?.trim();
       return { id, type: "component", ...held, x, y, ...box, component, ...(state ? { state } : {}), ...(values && Object.keys(values).length > 0 ? { values } : {}), ...(link ? { link } : {}) };
     }
@@ -732,7 +737,7 @@ function isPlace(items: Item[], end: ArrowEnd): boolean {
   return id === undefined || items.some((item) => item.id === id && isBox(item));
 }
 
-const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "in", "locked", "hidden", "shape", "x", "y", "w", "h", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
+const KEY_ORDER = ["id", "type", "name", "parent", "slot", "group", "in", "locked", "hidden", "shape", "x", "y", "w", "h", "sized", "from", "to", "line", "bend", "fromHead", "toHead", "color", "fill", "border", "thickness", "dashed", "size", "align", "title", "theme", "page", "src", "component", "state", "values", "link", "label", "labelAt", "text"];
 
 /** JSON on one line, spaced the way a person would write it. */
 function inline(value: unknown): string {

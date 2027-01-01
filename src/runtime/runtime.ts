@@ -9,6 +9,7 @@ import { BOX_ATTRIBUTE, EMPTY_ATTRIBUTE, FILL_ATTRIBUTE, heldMark, ITEM_ATTRIBUT
 import type { Theme } from "../shared/config.ts";
 import { controlValues, describe, filledSides, findDefinitions, missingReason, type Definition, type DefinitionInfo } from "../shared/definitions.ts";
 import type { Rect } from "../shared/geometry.ts";
+import { ownSizeStyle, type Flow, type OwnSizes } from "../shared/own-size.ts";
 import type { TreeNode } from "../shared/tree.ts";
 import { capture } from "./capture.ts";
 import { drawnNodes, learn, noKinds, oneLine, partsUnder, type Fiber, type Kinds, type PartsHost } from "./parts.ts";
@@ -213,7 +214,11 @@ function heldBy(fiber: Fiber): string[] {
 const Place = createContext<HTMLElement | undefined>(undefined);
 
 /** What each held component is, for its marks. `by` is the instance that said so, as for `drawn`. */
-const flags = new Map<string, { by: object; link: boolean; empty: boolean }>();
+const flags = new Map<string, { by: object; link: boolean; empty: boolean; sized: OwnSizes | undefined }>();
+/** The style properties Matter put on an element for its size, so it only ever takes away its own. */
+const styled = new WeakMap<Element, string[]>();
+/** The size style each held component was last given, for the code of a page. */
+const ownStyles = new Map<string, Record<string, string>>();
 /** The places that hold components, each watched for anything drawn or taken away in it. */
 const watched = new Map<HTMLElement, { held: number; changes: MutationObserver }>();
 /** The places whose marks may be out of date. */
@@ -237,6 +242,38 @@ function setMark(element: Element, name: string, value: string | undefined): voi
   else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
+/** How what an element is in lays it out, as the browser has it. Nothing, where that is not a flex box. */
+function flowOf(element: Element): Flow | undefined {
+  let holder = element.parentElement;
+  while (holder && getComputedStyle(holder).display === "contents") holder = holder.parentElement;
+  if (!holder) return undefined;
+  const style = getComputedStyle(holder);
+  if (!style.display.includes("flex")) return undefined;
+  return { direction: style.flexDirection.startsWith("row") ? "row" : "column", stretches: style.alignItems === "stretch" || style.alignItems === "normal" };
+}
+
+/**
+ * Give what a held component drew the sizes Matter set on it, as a style of
+ * its own that wins over the component's, and take away what it was given
+ * before and has no more. React leaves alone a style it did not write.
+ */
+function size(element: Element, ids: readonly string[]): void {
+  const owner = ids.find((id) => flags.get(id)?.sized !== undefined);
+  const sized = owner === undefined ? undefined : flags.get(owner)?.sized;
+  for (const id of ids) if (id !== owner) ownStyles.delete(id);
+  const before = styled.get(element);
+  if (!sized && !before) return;
+  const { style } = element as unknown as ElementCSSInlineStyle;
+  if (!style) return;
+  const next = sized ? ownSizeStyle(sized, flowOf(element)) : {};
+  for (const name of before ?? []) if (!(name in next)) style.removeProperty(name);
+  for (const [name, value] of Object.entries(next)) if (style.getPropertyValue(name) !== value || style.getPropertyPriority(name) !== "important") style.setProperty(name, value, "important");
+  if (sized && owner !== undefined) {
+    styled.set(element, Object.keys(next));
+    ownStyles.set(owner, next);
+  } else styled.delete(element);
+}
+
 function mark(): void {
   marking = false;
   let drew = false;
@@ -256,6 +293,7 @@ function mark(): void {
       setMark(element, ITEM_ATTRIBUTE, ids.length > 0 ? ids.map(heldMark).join(" ") : undefined);
       setMark(element, LINK_ATTRIBUTE, ids.some((id) => flags.get(id)?.link) ? "" : undefined);
       setMark(element, EMPTY_ATTRIBUTE, ids.some((id) => flags.get(id)?.empty) ? "" : undefined);
+      size(element, ids);
     }
   }
   stale.clear();
@@ -330,12 +368,14 @@ function Held({ node, held }: { node: TreeNode; held: TreeCallbacks }): ReactNod
   }, [place]);
   // Every time it is drawn: what it draws may be other elements now, and whether it is linked or empty may have changed.
   useLayoutEffect(() => {
-    flags.set(node.id, { by: self, link, empty });
+    flags.set(node.id, { by: self, link, empty, sized: node.sized });
     if (place) markSoon(place);
   });
   useLayoutEffect(
     () => () => {
-      if (flags.get(node.id)?.by === self) flags.delete(node.id);
+      if (flags.get(node.id)?.by !== self) return;
+      flags.delete(node.id);
+      ownStyles.delete(node.id);
     },
     [node.id, self],
   );
@@ -687,7 +727,7 @@ export const runtime: MatterRuntime = {
   },
   mount,
   mountTree,
-  capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy }),
+  capture: (nodes, modules) => capture(nodes, modules, { held: (element) => (element.type === Held ? (element.props as { node: TreeNode }).node : undefined), drawn: drawnBy, sized: (node) => ownStyles.get(node.id) }),
   parts: (place, held, bare) => readParts(place, held, bare),
   showPart,
 };

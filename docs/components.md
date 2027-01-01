@@ -273,7 +273,7 @@ The value that means "no size of its own" is Hug. For a select that is `auto`, `
 
 The edge sizes the thing before it. When that one is set to Fill it takes the room that is left, so the edge sizes the thing after it instead. When neither has a size to set, the edge does not move, and inside a selected stack it says why.
 
-The same control is in its properties as a **Width** or **Height** row: Hug, Fill, the named sizes, or Fixed with a number. Along the way the stack runs, a toggle from the table above is enough for a row of Hug and Fill. Across it, the row is there only when the component has a control for that side. A side the component can be told nothing about has no row. The size controls count on the layout component and on any other component, by the same exact names.
+Everything inside a stack has a **Width** and a **Height** row in its properties: the size it is drawn at, which you can type over, and Fixed, Hug or Fill. Named sizes of the component's own follow those. Where your component has a control that can say the choice, that control is set, and the page's code is only your props. Where it has none, Matter sets the size itself, as a style on what the component draws, and the board file keeps it under `sized`. The size controls count on the layout component and on any other component, by the same exact names.
 
 The second example app, [`examples/plain-app`](../examples/plain-app), names everything its own way.
 
@@ -332,6 +332,8 @@ A component that no module exports, such as one written inside the definitions f
 - Handlers. A function prop is written `() => {}`, so a required one is still there to fill in. A component handed over as a prop, such as `icon={Mail}`, is kept.
 - Changing values. A switch that was on is written `checked`. There is no state in the file.
 - Links between frames, the theme, and the frame's size.
+
+**A size Matter set.** A component sized by a prop of its own is written with that prop. One given a size it has no prop for is written inside a `div` with that size as its `style`, which the component fills. Give the component a prop for its size and the `div` is gone.
 - A value code cannot say, such as a `Map`. It is written `undefined` and named at the top.
 
 ## The box: size and resizing

@@ -275,7 +275,8 @@ export function MenuItem({ onSelect, icon: Icon, shortcut, danger = false, check
 interface SelectProps<T extends string> {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  /** `apart` puts a line before an option, where another kind of choice starts. */
+  options: readonly { value: T; label: string; apart?: boolean }[];
   onChange: (value: T) => void;
 }
 
@@ -293,9 +294,12 @@ export function Select<T extends string>({ label, value, options, onChange }: Se
       )}
     >
       {options.map((option) => (
-        <MenuItem key={option.value} checked={option.value === value} onSelect={() => onChange(option.value)}>
-          {option.label}
-        </MenuItem>
+        <Fragment key={option.value}>
+          {option.apart && <Separator />}
+          <MenuItem checked={option.value === value} onSelect={() => onChange(option.value)}>
+            {option.label}
+          </MenuItem>
+        </Fragment>
       ))}
     </Menu>
   );
