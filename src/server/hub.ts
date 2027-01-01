@@ -11,7 +11,7 @@ import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { PATHS, type BoardInfo } from "../shared/bridge.ts";
 import { DEFAULT_PORT, HUB_API, HUB_PREFIX, type HubState, type KnownProject, type ProjectState } from "../shared/hub.ts";
-import { usualDir } from "./store.ts";
+import { boardsDirOf } from "./store.ts";
 import { boardsIn, boardText } from "./boards.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { memoryOf } from "./memory.ts";
@@ -145,7 +145,7 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
     const memory = await memoryOf([...[...processes.values()].map((running) => running.pid), ...others.map((record) => record.pid)].filter((pid) => pid !== undefined));
     const projects = await Promise.all(
       known.map(async ({ dir, ...project }): Promise<ProjectState> => {
-        const boards = await boardsIn(dir ?? usualDir(project.root));
+        const boards = await boardsIn(boardsDirOf(project.root, dir));
         const running = processes.get(project.id);
         const status = running?.status ?? "asleep";
         const common = { ...project, exists: realFolder(project.root) !== undefined, boards, state: status };
@@ -250,7 +250,7 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
     if (!project) return send(response, 404, `The hub knows no project called ${id}.`);
     if (which !== undefined) {
       // One board, as it is in its file: what the home page draws its picture from.
-      const text = what === "boards" && method === "GET" ? await boardText(project.dir ?? usualDir(project.root), decodeURIComponent(which)) : undefined;
+      const text = what === "boards" && method === "GET" ? await boardText(boardsDirOf(project.root, project.dir), decodeURIComponent(which)) : undefined;
       if (text === undefined) return send(response, 404, "The hub has nothing at that address.");
       response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
       response.end(text);

@@ -14,6 +14,11 @@ export function usualDir(base: string): string {
   const before = path.join(base, EARLIER_DIR);
   return !existsSync(now) && existsSync(path.join(before, "boards")) ? before : now;
 }
+
+/** Where a project's boards are, going by the folder it last said (`said`) for as long as that folder is there. One that was renamed since is looked for again. */
+export function boardsDirOf(root: string, said?: string): string {
+  return said && existsSync(said) ? said : usualDir(root);
+}
 import { BOARD_VERSION, isBoardId, parseBoard, serializeBoard, slugify } from "../shared/board.ts";
 import type { BoardInfo } from "../shared/bridge.ts";
 
