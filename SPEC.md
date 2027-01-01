@@ -4,7 +4,7 @@ This is the design of Matter and the reasons behind it. For how to use it, read 
 
 ## What it is
 
-A canvas that runs on your machine against one project. Boards hold notes, text, shapes, pictures, sections, screens and connectors, and the project's own UI components, live. A screen can be a page, built by putting those components inside one another the way the code would. Boards are plain JSON files inside the project.
+A canvas that runs on your machine against one project. Boards hold notes, text, shapes, pictures, sections, screens and connectors, and the project's own UI components, live. A screen of the project is a file of its code, shown live. Boards are plain JSON files inside the project.
 
 ## What it is not
 
@@ -13,7 +13,7 @@ An earlier, much larger Matter tried to be a design tool that edits code, with m
 - It never writes to your source code, with one exception: Save for the design tokens writes changed values into the token stylesheets the config names.
 - One person, one machine. No accounts, no server to host, no multiplayer.
 - No desktop app. A local server and a browser tab.
-- No layout or styling of its own on a page. A page is the project's components and their props and nothing else: no pixel gaps, paddings or sizes that only Matter knows. What cannot be written with the project's components cannot be on a page.
+- Not a builder. A screen or a component is written as code, in the project, and a board shows it. There is no format to learn for one and nothing about it is kept in a board.
 - No design-tool features: no vector drawing, no export. The Layers list is there to find, name and arrange what is on a board, to lock it and to hide it, and nothing more.
 
 When a feature would break one of these, the answer is no.
@@ -225,6 +225,8 @@ The module that loads the project takes each file's hot update, so a save redraw
 A project does not have to describe its components. `components` in the config can name a folder, and with nothing named the usual ones are looked in (`usualComponents` in `server/config.ts`). Its files are listed with the files of screens and loaded the same way. What each component can be told is read from its file on the server (`server/props.ts`): Matter's own Vite parses the file with its types kept, whichever Vite the project has, and the props of each exported component become controls, from the pattern it takes them by (the names, and the values they start at) and from their type (a type written in place, or an interface or alias of the same file, through `extends`, `&`, `Partial` and the like). A union of names, `keyof typeof` an object and `(typeof LIST)[number]` are a choice. A boolean is a switch, a number a number, a string words. `children` that are something to draw are words to type, and a handler or another thing to draw has no control. A type from another file is not followed: the value the prop starts at says what it is, or it has no control. The controls travel to the page in the module that loads the project, so a prop added to a file reads that module again (`partsChanged`), and any other change is the file's own hot update. In the page each is a definition (`screenDefinitions`) whose `render` is the component with the controls as its props, words that are empty left out. One the project wrote a definition for, by the same name, is listed once, as that definition (`load` in `runtime/runtime.ts`).
 
 ### Pages, and components inside components
+
+**Retired.** Building a screen on a board is no longer offered. Nothing can be dropped into a screen or a component, and the Row and Column tiles, the Layout and Size controls and wrapping are gone: a screen is a file (see Screens that are files). What follows, and A page as code below, say how a screen built on an earlier board is still drawn and still turned into a file, until that code is removed.
 
 A screen in code is components inside components, laid out by the project's own layout components. A board builds one the same way, so that everything on a page can be said in the project's code.
 

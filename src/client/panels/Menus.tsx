@@ -4,7 +4,7 @@ import { deleteBoard, duplicateBoard, zoomToFit } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
 import { groupSelection, ungroupSelection } from "../app/groups.ts";
 import { copyPage, downloadPage } from "../app/export.ts";
-import { addLayout, currentLayout, unwrapSelection, wrapSelection } from "../app/layout.ts";
+import { currentLayout } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { addToBoard, canPaste, closeMenu, copySelection, listedFor, pasteFromMenu, renameSelected } from "../app/menu.ts";
 import { openSelectedDetails } from "../app/parts.ts";
@@ -18,8 +18,6 @@ function ThingItems({ at }: { at?: Point }) {
   const inLayers = at === undefined;
   const listed = listedFor(items, selection, currentLayout(), inLayers);
   const { preview, code, rename } = listed;
-  // Add layout is what Wrap does to an older frame, so the two are never listed together.
-  const layOut = listed.wrap ? undefined : listed.addLayout;
   // Each says what it would do: with all of what is selected locked already, or hidden, it takes that off.
   const picked = items.filter((item) => selection.includes(item.id));
   const locked = picked.length > 0 && picked.every((item) => item.locked === true);
@@ -71,21 +69,6 @@ function ThingItems({ at }: { at?: Point }) {
         {listed.ungroup && (
           <MenuItem shortcut="mod+shift+g" onSelect={ungroupSelection}>
             Ungroup
-          </MenuItem>
-        )}
-        {listed.wrap && (
-          <MenuItem shortcut="shift+a" onSelect={wrapSelection}>
-            Wrap
-          </MenuItem>
-        )}
-        {listed.unwrap && (
-          <MenuItem shortcut="alt+shift+a" onSelect={unwrapSelection}>
-            Unwrap
-          </MenuItem>
-        )}
-        {layOut !== undefined && (
-          <MenuItem shortcut="shift+a" onSelect={() => addLayout(layOut)}>
-            Add layout
           </MenuItem>
         )}
       </MenuGroup>

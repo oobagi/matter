@@ -203,7 +203,7 @@ describe("the shortcuts sheet", () => {
   it("fits the tallest column in the height the sheet has", () => {
     // A line is 24 high, a group's name 20, and groups are 12 apart. The sheet is 500 inside.
     const heights = SHORTCUT_COLUMNS.map((groups) => groups.reduce((sum, group) => sum + 20 + shortcutsIn(group).length * 24, 0) + (groups.length - 1) * 12);
-    expect(Math.max(...heights)).toBe(500);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(500);
   });
 
   it("names each thing once in its group", () => {

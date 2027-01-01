@@ -73,6 +73,17 @@ describe("the props of a component, read from its file", () => {
 });
 
 describe("the components of a file", () => {
+  it("gives a list that must be there something to go through, and leaves the rest alone", async () => {
+    const menu = await only(`
+      type Row = { id: string };
+      type Names = readonly string[];
+      export function Menu({ items, rows, names, more, tags = [] }: { items: string[]; rows: Array<Row>; names: Names; more?: string[]; tags?: string[] }) { return null; }
+    `);
+    expect(menu?.controls).toEqual({});
+    expect(menu?.given).toEqual({ items: ["One", "Two", "Three"], rows: [], names: ["One", "Two", "Three"] });
+    expect((await only(`export function Plain({ label }: { label: string }) { return null; }`))?.given).toBeUndefined();
+  });
+
   it("are found however they are written and exported", async () => {
     const found = await read(`
       import { forwardRef, memo, type FC } from "react";

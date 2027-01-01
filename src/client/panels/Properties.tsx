@@ -18,7 +18,6 @@ import { foldOf } from "../app/sidebar.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf, boundsOfAll } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { SizeRows } from "./SizeRows.tsx";
 import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, PanelSection, Property, SegmentedControl, Select, Switch, TextField } from "../ui/index.ts";
 
 /** The value the state picker uses for a component that follows its controls. */
@@ -281,13 +280,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
         </PanelSection>
       )}
       {container && <ContainerLayout item={item} definition={definition} layout={container} />}
-      {isHeld(item) ? (
-        <PanelSection title="Size" fold={foldOf(folded, "size")}>
-          <SizeRows item={item} />
-        </PanelSection>
-      ) : (
-        <LooseSize item={item} />
-      )}
+      {!isHeld(item) && <LooseSize item={item} />}
       {container && own.length > 0 && (
         <PanelSection title="Style" fold={foldOf(folded, "style")}>
           <ControlRows item={item} controls={own} values={values} />

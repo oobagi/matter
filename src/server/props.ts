@@ -22,7 +22,12 @@ export interface FoundComponent {
   /** What it is called in the file, when it has a name there. */
   name?: string;
   controls: Record<string, Control>;
+  /** What a prop that has no control starts at, when it must be given something: a list. */
+  given?: Record<string, unknown>;
 }
+
+/** What a list of words starts as, so a menu or a select has something in it. */
+const SAMPLE_WORDS: readonly string[] = ["One", "Two", "Three"];
 
 /** What a prop's type comes to, as far as a control goes. */
 type Kind = { kind: "text" | "number" | "toggle" | "node" | "handler" | "unknown" } | { kind: "select"; options: string[] };
@@ -211,6 +216,19 @@ export function readComponents(program: unknown): FoundComponent[] {
     }
   };
 
+  /** What a prop that is a list starts as: a few words for a list of words, and an empty list for any other. Nothing for what is no list. */
+  const listOf = (type: Node | undefined, depth = 0): unknown[] | undefined => {
+    if (!type || depth > DEEPEST) return undefined;
+    const inner = (of: unknown): unknown[] => (isNode(of) && of.type === "TSStringKeyword" ? [...SAMPLE_WORDS] : []);
+    if (type.type === "TSArrayType") return inner(type.elementType);
+    if (type.type === "TSParenthesizedType" || (type.type === "TSTypeOperator" && type.operator === "readonly")) return listOf(isNode(type.typeAnnotation) ? type.typeAnnotation : undefined, depth + 1);
+    if (type.type !== "TSTypeReference") return undefined;
+    const name = typeName(type.typeName);
+    if (name === "Array" || name === "ReadonlyArray") return inner(typeArguments(type)[0]);
+    const found = name ? types.get(name) : undefined;
+    return found?.type === "TSTypeAliasDeclaration" ? listOf(isNode(found.typeAnnotation) ? found.typeAnnotation : undefined, depth + 1) : undefined;
+  };
+
   /** The function that is the component, past `memo` and `forwardRef`, with the type of its props when that is said beside it. */
   const functionOf = (node: Node | undefined, depth = 0): { fn: Node; props?: Node } | undefined => {
     const at = plain(node);
@@ -245,21 +263,27 @@ export function readComponents(program: unknown): FoundComponent[] {
     const param = list(component.fn.params)[0];
     const said = membersOf(annotated(param) ?? component.props);
     const starts = new Map<string, string | number | boolean | undefined>();
+    const defaulted = new Set<string>();
     if (param?.type === "ObjectPattern") {
       for (const property of list(param.properties)) {
         const key = property.type === "Property" ? (nameOf(property.key) ?? literal(property.key)) : undefined;
         if (typeof key !== "string") continue;
         const value = isNode(property.value) ? property.value : undefined;
         starts.set(key, value?.type === "AssignmentPattern" ? literal(value.right) : undefined);
+        if (value?.type === "AssignmentPattern") defaulted.add(key);
       }
     }
     const controls: Record<string, Control> = {};
+    const given: Record<string, unknown> = {};
     for (const prop of new Set([...starts.keys(), ...said.keys()])) {
       const member = said.get(prop);
       const control = controlFor(prop, kindOf(member?.type), starts.get(prop), member ? member.optional : true, name ?? exported);
       if (control) controls[prop] = control;
+      // A list that must be given is given one, so the component has something to go through.
+      const items = control || !member || member.optional || defaulted.has(prop) ? undefined : listOf(member.type);
+      if (items) given[prop] = items;
     }
-    found.push({ exported, ...(name ? { name } : {}), controls });
+    found.push({ exported, ...(name ? { name } : {}), controls, ...(Object.keys(given).length > 0 ? { given } : {}) });
   }
   return found;
 }

@@ -22,6 +22,8 @@ export interface FoundPart {
   /** What it is called in the file. */
   name?: string;
   controls: Record<string, Control>;
+  /** What a prop with no control starts at, when it must be given something. */
+  given?: Record<string, unknown>;
 }
 
 /** One file of screens or of components, as the page loaded it. */
@@ -104,7 +106,7 @@ export function screenDefinitions(screens: readonly ScreenModule[], draw: (compo
           group: screen.group ?? COMPONENTS_GROUP,
           file: screen.path,
           controls: part?.controls ?? {},
-          render: (values) => draw(component, given(values)),
+          render: (values) => draw(component, { ...part?.given, ...given(values) }),
         });
       }
       continue;

@@ -21,8 +21,13 @@ import { get, measure, set, toast, type State } from "./store.ts";
 
 let kept: { config: unknown; definitions: unknown; layout: Layout | undefined } | undefined;
 
+/** Building a screen on a board, from rows and columns, is no longer offered. What reads the layout component is on its way out with it. */
+const RETIRED = true as boolean;
+
 /** The project's layout component, as its config names it and its definitions have it. Nothing, when the config names none. The same object until one of those changes, so it can be read from the store. */
 export function layoutFor(state: Pick<State, "info" | "runtime">): Layout | undefined {
+  // Screens are files now, and nothing is built from rows and columns on a board. Nothing names a layout component, so what was built with one before is still drawn, by its own components, and nothing offers to build more.
+  if (RETIRED) return undefined;
   const config = state.info?.layout;
   const { definitions } = state.runtime;
   const last = kept;

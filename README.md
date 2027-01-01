@@ -81,7 +81,7 @@ A board open on two devices shows on each what was saved on the other. Change it
 | **Text** | A line or a paragraph, in four sizes. |
 | **Picture** | Paste one or drop one. Or put down an empty picture with the Image tool and choose a file for it when you have one. It is saved into the project. |
 | **Section** | A labeled area. Move it and everything in it comes along. Click anywhere in it to select it. |
-| **Screen** | A screen of your app, in the size of a desktop, a tablet or a phone. It carries what is inside, like a section, and holds your components the way a real screen does. |
+| **Screen** | A frame in the size of a desktop, a tablet or a phone. It carries what is inside, like a section. One of [your screens](#your-screens) dropped on a board is a frame with the file running in it. |
 | **Shape** | A rectangle, a rounded rectangle, an ellipse, a diamond, a parallelogram or a cylinder, with words inside. Enough for a flow chart. |
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
@@ -90,9 +90,9 @@ A project can have as many boards as you like. Changes save by themselves. Board
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
-The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item: `Shift` click selects every row from the last one picked to that one, and `Cmd` click adds one row or takes it away. A click never moves the view. Double click a row's icon to zoom to the item, and its name to rename it. Selecting something on the board opens the list down to its row. Drag a row to change the order or to put the item into or out of a section, a screen or a group, and hold it near the top or bottom of the list to scroll. A drag in the list never moves anything on the board: only the order inside a screen's row or column is the layout itself. With something selected, the rows of what it holds are lightly tinted. The button at the top right of the list, Collapse layers, folds everything shut but the way down to what is selected.
+The left panel has a tab for each thing a project brings. **Components** holds your project's components, and is where a board opens. **Layers** lists the boards, and under them everything on the open board, front to back, with what is inside a section, a screen or a group nested under it. Click a row to select the item: `Shift` click selects every row from the last one picked to that one, and `Cmd` click adds one row or takes it away. A click never moves the view. Double click a row's icon to zoom to the item, and its name to rename it. Selecting something on the board opens the list down to its row. Drag a row to change the order or to put the item into or out of a section, a screen or a group, and hold it near the top or bottom of the list to scroll. A drag in the list never moves anything on the board. With something selected, the rows of what it holds are lightly tinted. The button at the top right of the list, Collapse layers, folds everything shut but the way down to what is selected.
 
-Each row has a padlock and an eye at its end, shown on the row under the pointer, on a selected row, and for as long as either is on. **Lock** something and it cannot be picked or moved on the board, and neither can what it holds: a press goes through it to whatever is behind. It can still be picked in the list. **Hide** something and it is not drawn, its row is gray, and in a layout it takes no room. Hidden things are left out of Preview and out of a screen's code. Both are in the right-click menu too, and both are kept in the board file. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
+Each row has a padlock and an eye at its end, shown on the row under the pointer, on a selected row, and for as long as either is on. **Lock** something and it cannot be picked or moved on the board, and neither can what it holds: a press goes through it to whatever is behind. It can still be picked in the list. **Hide** something and it is not drawn, and its row is gray. Hidden things are left out of Preview. Both are in the right-click menu too, and both are kept in the board file. The list is the order things are painted in: a row is in front of every row under it, whatever kind of thing it is, and what a section or a screen holds is always in front of it. **Tokens** holds its design tokens, once your config names them. Any section heading in a panel folds when you click it, and the button at the top right of a panel rolls it up out of the way. Drag the inner edge of either side panel to make it wider, and double click the edge to put it back. The width is kept in this browser.
 
 On the board a component is an object: a press on any part of it picks it up, and nothing inside it reacts. A double click goes in to [look at what it is built from](#looking-inside-a-component), or types its words when they come from one of its text controls: `Enter` is done and `Escape` puts them back.
 
@@ -106,9 +106,9 @@ A click on the empty part of a section or a screen selects it. A drag from there
 
 What is in a section or a screen is kept, as in Figma, and does not change because a thing was nudged over an edge. Let go of a drag and the thing is in the section or screen under the pointer, if it fits there, on top of what that holds. Hold `Space` as you let go to keep it in what it was in. The arrow keys take a thing out only once it is wholly outside, and into a section once it is wholly inside one. A section that you draw, move or resize takes in what it comes to cover. `Delete` on a section deletes what is in it, and `Cmd Delete` takes the section away and leaves what was in it where it is. `Shift Enter` goes from a thing to the section it is in, and `Enter` on a section goes in.
 
-**Group** two or more things with `Cmd G`. A click on any of them then picks the whole group, which moves, copies, deletes and sizes from its corners as one. Double click, or press `Enter`, to go in and work on one thing, and `Escape` to come back out. `Cmd` click picks the thing itself. `Shift Cmd G` takes the group apart. In Layers a group is one row with its things under it, and dragging a row into or out of it moves nothing on the board. Things in a screen's layout are kept together with Wrap instead.
+**Group** two or more things with `Cmd G`. A click on any of them then picks the whole group, which moves, copies, deletes and sizes from its corners as one. Double click, or press `Enter`, to go in and work on one thing, and `Escape` to come back out. `Cmd` click picks the thing itself. `Shift Cmd G` takes the group apart. In Layers a group is one row with its things under it, and dragging a row into or out of it moves nothing on the board.
 
-**Right-click** anything for a menu of what can be done with it: a thing on the board, a row in Layers, a board, a component's tile or a picture in its details. It selects what a click there would, and what is already selected stays selected with everything beside it. On the bare board the menu has Paste here, Select all and the zooms. Only what can be done is listed, with its key beside it. Paste here puts things where the pointer was, and a component pasted over a screen goes into the screen's layout. `Shift` with a right-click opens the browser's own menu instead, and so does a right-click where words are typed, on the Tokens tab and all through Preview.
+**Right-click** anything for a menu of what can be done with it: a thing on the board, a row in Layers, a board, a component's tile or a picture in its details. It selects what a click there would, and what is already selected stays selected with everything beside it. On the bare board the menu has Paste here, Select all and the zooms. Only what can be done is listed, with its key beside it. Paste here puts things where the pointer was. `Shift` with a right-click opens the browser's own menu instead, and so does a right-click where words are typed, on the Tokens tab and all through Preview.
 
 Along the bottom, the tools are in the middle and the zoom, the theme and the shortcuts are in the right corner. `Cmd \` hides everything but the board, and brings it back as it was.
 
@@ -150,7 +150,7 @@ The controls of each component are read from its props, as the file writes them:
 export function Button({ kind = "primary", disabled = false, children }: { kind?: "primary" | "secondary"; disabled?: boolean; children: ReactNode }) { ... }
 ```
 
-Only what the file itself says is read. A prop whose type is imported from another file gets a control when the value it starts at says what it is.
+Only what the file itself says is read. A prop whose type is imported from another file gets a control when the value it starts at says what it is. A list the component must be given starts as a few words, or empty, so the component has something to draw.
 
 **When you want more than that**, such as named states or sample content, name a file of definitions as well (`components: ["./src/ui", "./src/components.tsx"]`) and export a list of plain objects from it. A component with a definition is listed once, as its definition:
 
@@ -176,56 +176,6 @@ Each one shows up in the Components tab of the left panel as a tile with the com
 Components are drawn by your project's own Vite, with your CSS, fonts, Tailwind, path aliases and plugins, so they look the way they do in your app. Edit a component's source and it updates on the board without a reload.
 
 A component on the board sits in a box you can resize from its edges and corners. A component that fills its container follows the box, and one with its own size keeps it. Resizing reflows it and never scales it.
-
-### Building a screen
-
-A screen in your app is components inside components, and a board builds one the same way. A definition lists the places that take other components:
-
-```tsx
-{
-  name: "Stack",
-  controls: { direction: { type: "select", options: ["column", "row"], value: "column" } },
-  slots: ["children"],
-  render: ({ direction }, set, slots) => <Stack direction={direction}>{slots.children}</Stack>,
-}
-```
-
-Name that component in `matter.config.ts` and Matter builds screens with it:
-
-```ts
-export default {
-  components: "./src/components.tsx",
-  layout: "Stack",
-};
-```
-
-- **The Screen button makes a screen** (`F`): one press puts down a desktop-sized screen beside the last one, with a column already filling it. Drop a component on the screen and it lands in that column. The screen's own layout is never a thing to pick: it has no row in Layers, and its direction, gap and padding are in the screen's panel.
-- **Row and Column are the first two tiles in the Components tab.** They are your layout component, set to run across or down. Drag one in to build with.
-- **Select a row or column and Layout is first in its properties**: across or down, a grid of nine places to put what it holds, space between, stretch, gap and padding. Every one sets a prop of your component, and offers only the values your component allows. Under it, **Size** has its width and its height: a number you can type, and Fixed, Hug or Fill. Everything inside one has the same two rows, whatever props it has.
-- **`Shift A` wraps the selection in a row or column**, running the way the pieces sit. `Alt Shift A` unwraps it, and so does the Unwrap button beside Layout. A screen from an older board that has no layout yet shows **Layout: Add** in its panel, which does the same for the whole screen.
-- **Click picks the outer layer, double click goes in.** A click on a screen picks the row or column under the pointer, not the button deep inside it. Double click to go one layer in, and once you are inside, a click picks the things beside it. `Escape` goes back out a layer at a time, and `Cmd` click picks the deepest thing straight away. Pointing at the screen outlines exactly what a click would pick.
-- **Drag to place.** A line shows where a thing would go among its neighbors, with the name of what would take it, and the thing you are dragging steps aside so the line is in the clear. Arrow keys step it along its row or column. The Layers list names each one Row or Column, and a drag there reorders and moves between them too.
-
-With no `layout` in the config, a screen is a plain frame: components sit on it where you put them, and there are no Row and Column tiles. Layout is your own components all the way down: the gaps, the padding and the type styles on a screen are the ones your code has, and nothing on it is a number only Matter knows. More in [docs/components.md](docs/components.md#layout-comes-from-your-components).
-
-A screen is also a file of your own code. Select the screen, and under **Code** on its bar choose **Copy code** or **Download code**:
-
-```tsx
-import { Button } from "@/ui/Button";
-import { Stack } from "@/ui/Stack";
-import { Text } from "@/ui/Text";
-
-export function Inbox() {
-  return (
-    <Stack padding="medium">
-      <Text variant="title">Open quotes</Text>
-      <Button kind="secondary">Follow up</Button>
-    </Stack>
-  );
-}
-```
-
-It is the same components with the same props, children and words, each imported from the module your definitions import it from. Matter never puts the file in your project: you do. What it leaves out is listed at the top of the file. More in [docs/components.md](docs/components.md#a-page-as-code).
 
 ### Component details
 
@@ -312,7 +262,6 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | Note, Text, Shape, Connector, Section, Image | `N`, `T`, `R`, `A`, `S`, `I` |
 | The next shape, the next kind of connector | `R` again, `A` again |
 | Preview, and back to editing | `P`, `Escape` |
-| Copy a screen's code, download it | `Option X`, `Option Shift X` |
 | Pan | Scroll, or hold `Space` and drag |
 | Zoom | Pinch, or `Cmd` and scroll. `Cmd +`, `Cmd -` |
 | Zoom to fit, zoom to selection | `Shift 1`, `Shift 2` |
@@ -332,12 +281,10 @@ Everything a button does has a key. Hold `Option` and the keys that go with it s
 | Rename what is selected, on its row in Layers | `Option Enter` |
 | Go to the selection's bar, go to its properties | `Option Y`, `Option E`. `Tab` goes on, `Escape` comes back |
 | Open the details of the selected component, or of the selected part's component | `Option O` |
-| Nudge, or move a component along its row or column | Arrow keys, with `Shift` for 10 |
-| Wrap the selection in a row or column, unwrap one | `Shift A`, `Option Shift A` |
+| Nudge | Arrow keys, with `Shift` for 10 |
 | Group the selection, ungroup | `Cmd G`, `Shift Cmd G` |
 | Lock the selection, hide it, and the same key to undo either | `Shift Cmd L`, `Shift Cmd H` |
 | Drag straight, drag without snapping | Hold `Shift`, hold `Cmd` |
-| Leave a dragged component on the board, over a screen or a row or column | Hold `Cmd` as you let go |
 | Give up a drag | `Escape` |
 | Align left, right, top, bottom | `Option A`, `Option D`, `Option W`, `Option S` |
 | Align centers, middles | `Option H`, `Option V` |
@@ -369,11 +316,11 @@ On Windows and Linux, `Ctrl` stands in for `Cmd` and `Alt` for `Option`.
 
 Matter stays small on purpose.
 
-- It does not change your code. The one exception is the one you ask for: Save for the design tokens writes the values you changed into the token stylesheets your config names. An exported screen is copied or downloaded, never written into the project.
-- The board is the source and the code comes from it. A change to the exported file does not come back to the board.
+- It does not change your code. The one exception is the one you ask for: Save for the design tokens writes the values you changed into the token stylesheets your config names.
+- It is not a builder. Screens and components are written as code, in your project. A board shows them and says where they sit.
 - No accounts, no cloud, no multiplayer. It is one person on one machine.
 - No app to install. It is a local server and a browser tab.
-- Components need a Vite project with React. Notes, pictures and screens work in any folder.
+- Components need a Vite project with React. Notes, pictures and frames work in any folder.
 
 How it is built, and why, is in [SPEC.md](SPEC.md).
 

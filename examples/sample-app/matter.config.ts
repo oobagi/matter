@@ -1,7 +1,7 @@
 // Tells Matter where this app's components are. A plain object: nothing to install.
 export default {
-  // The file that exports the component definitions.
-  components: "./src/components.tsx",
+  // The folder the app's components are in. Each one a file exports is listed, with controls read from its props.
+  components: "./src/ui",
   // The folder the app's own screens are in. Each is shown live on a board, and so is every draft in matter/drafts.
   screens: "./src/screens",
   // What the app's entry file loads for its effect: here, the stylesheet.
@@ -15,6 +15,4 @@ export default {
   ],
   // The stylesheet that holds the design tokens, for the Tokens tab.
   tokens: "./src/tokens.css",
-  // The component screens are laid out with. Its controls go by the usual names, so its name is all there is to say.
-  layout: "Stack",
 };
