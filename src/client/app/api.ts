@@ -1,10 +1,11 @@
 import { PATHS, type BoardInfo, type PageSources, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
+import { here } from "./base.ts";
 
 /** What this window goes by when it saves, so it knows its own saves from another window's. New each time the page loads. */
 export const WINDOW_ID = Math.random().toString(36).slice(2);
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(PATHS.api + path, init);
+  const response = await fetch(here(PATHS.api) + path, init);
   if (!response.ok) throw new Error((await response.text()) || `The request failed (${response.status}).`);
   return response;
 }
@@ -14,7 +15,7 @@ export const api = {
   boards: async (): Promise<BoardInfo[]> => (await request("boards")).json() as Promise<BoardInfo[]>,
   /** The board's file as text, or nothing when there is no such file yet. */
   async read(id: string): Promise<string | undefined> {
-    const response = await fetch(`${PATHS.api}boards/${encodeURIComponent(id)}`);
+    const response = await fetch(`${here(PATHS.api)}boards/${encodeURIComponent(id)}`);
     return response.status === 200 ? response.text() : undefined;
   },
   write: (id: string, text: string, keepalive = false) => request(`boards/${encodeURIComponent(id)}?by=${WINDOW_ID}`, { method: "PUT", body: text, keepalive }),
@@ -38,7 +39,7 @@ export const api = {
   sources: async (): Promise<PageSources> => (await request("sources")).json() as Promise<PageSources>,
   /** Hear about board files as they change on disk. `onOpen` is called each time the stream opens: again after a phone slept, when what it would have said meanwhile was lost. */
   listen(onEvent: (event: ServerEvent) => void, onOpen: () => void): () => void {
-    const source = new EventSource(`${PATHS.api}events`);
+    const source = new EventSource(`${here(PATHS.api)}events`);
     source.onopen = onOpen;
     source.onmessage = (message) => onEvent(JSON.parse(String(message.data)) as ServerEvent);
     return () => source.close();
@@ -47,6 +48,8 @@ export const api = {
 
 /** The address a browser loads an image item from. */
 export function imageUrl(src: string): string {
-  if (/^(?:https?:|data:|blob:|\/)/.test(src)) return src;
-  return PATHS.assets + src.replace(/^assets\//, "").split("/").map(encodeURIComponent).join("/");
+  if (/^(?:https?:|data:|blob:|\/\/)/.test(src)) return src;
+  // A file of the project's own, named from its root.
+  if (src.startsWith("/")) return here(src);
+  return here(PATHS.assets) + src.replace(/^assets\//, "").split("/").map(encodeURIComponent).join("/");
 }

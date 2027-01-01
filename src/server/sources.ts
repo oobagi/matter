@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 import type { EnvironmentModuleNode, ViteDevServer } from "vite";
+import { under } from "../shared/base.ts";
 import type { PageSources, SourceModule } from "../shared/bridge.ts";
 import type { LoadedConfig } from "./config.ts";
 
@@ -38,13 +39,14 @@ export function importFrom(file: string, options: ImportOptions): { from: string
 }
 
 /** The address the page has this module under. Vite adds the time of a module's last hot update, and the page loaded it that way. */
-function addressOf(module: EnvironmentModuleNode): string {
-  if (module.lastHMRTimestamp <= 0) return module.url;
-  return `${module.url}${module.url.includes("?") ? "&" : "?"}t=${module.lastHMRTimestamp}`;
+function addressOf(module: EnvironmentModuleNode, base: string): string {
+  const address = under(base, module.url);
+  if (module.lastHMRTimestamp <= 0) return address;
+  return `${address}${address.includes("?") ? "&" : "?"}t=${module.lastHMRTimestamp}`;
 }
 
 /** The modules the definitions reach, nearest first, each with what an import of it says. */
-export async function pageSources(server: ViteDevServer, config: LoadedConfig, root: string): Promise<PageSources> {
+export async function pageSources(server: ViteDevServer, config: LoadedConfig, root: string, base = "/"): Promise<PageSources> {
   const folder = config.pages ?? root;
   const sources: PageSources = { modules: [], folder: posix(path.relative(root, folder)) };
   if (!config.components) return sources;
@@ -67,8 +69,8 @@ export async function pageSources(server: ViteDevServer, config: LoadedConfig, r
 
   const sourceOf = (module: EnvironmentModuleNode): SourceModule | undefined => {
     const name = module.file === null ? undefined : packages.get(posix(module.file));
-    if (name !== undefined) return { url: addressOf(module), from: name };
-    return isOwn(module) ? { url: addressOf(module), ...importFrom(module.file, options) } : undefined;
+    if (name !== undefined) return { url: addressOf(module, base), from: name };
+    return isOwn(module) ? { url: addressOf(module, base), ...importFrom(module.file, options) } : undefined;
   };
 
   const seen = new Set([first]);

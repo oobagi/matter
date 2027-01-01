@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { DEFAULT_PORT, startMatter } from "./start.ts";
+import { DEFAULT_PORT } from "../shared/hub.ts";
+import { startMatter } from "./start.ts";
 
 const HELP = `Matter: a canvas for your project.
 

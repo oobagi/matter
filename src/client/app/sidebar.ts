@@ -6,6 +6,7 @@
  * panel with the selection's properties is opened and closed here too.
  */
 import { isNarrowWidth } from "../../shared/narrow.ts";
+import { keptAs } from "./base.ts";
 import { get, set, type LeftTab, type State } from "./store.ts";
 
 /**
@@ -62,7 +63,7 @@ export function setPanelWidth(width: number = PANEL_WIDTH.usual): void {
 }
 
 function key(what: string): string {
-  return `matter:${get().info?.project ?? ""}:${what}`;
+  return keptAs(get().info?.project, what);
 }
 
 function keep(what: string, value: string): void {

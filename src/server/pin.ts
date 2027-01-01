@@ -3,6 +3,7 @@ import type { ServerResponse } from "node:http";
 /** A module's own address with nothing after it, or with only the time of a hot update. */
 const PINNABLE = /^\/[^?#]*\.[cm]?[jt]sx?(?:\?t=\d+)?$/;
 
+/** Whether a request is for a module of the project's own. `url` is without the base the project is served under. */
 export function isPinnable(url: string): boolean {
   return PINNABLE.test(url) && !url.startsWith("/@") && !url.startsWith("/__matter/") && !url.includes("/node_modules/");
 }
@@ -19,7 +20,7 @@ export function isPinnable(url: string): boolean {
  * oldest wins, and the page never runs the newer copies again because it
  * already has them. The canvas would then show an old version for good.
  *
- * `url` is the request as the page sent it. Only a whole import statement of
+ * `url` is the request as the page sent it, with the base the project is served under, which Vite writes into imports too. Only a whole import statement of
  * the same path is changed, with or without a time on it. `import.meta` is
  * not one: Vite's own first line, `import.meta.hot = createHotContext("/the/file")`,
  * names the file a hot update is sent to, and must stay as it is. With the
