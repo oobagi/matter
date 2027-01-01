@@ -1,5 +1,6 @@
 import { PATHS, type BoardInfo, type PageSources, type ProjectInfo, type ServerEvent } from "../../shared/bridge.ts";
 import { here } from "./base.ts";
+import { listenWhileShown } from "./stream.ts";
 
 /** What this window goes by when it saves, so it knows its own saves from another window's. New each time the page loads. */
 export const WINDOW_ID = Math.random().toString(36).slice(2);
@@ -39,10 +40,7 @@ export const api = {
   sources: async (): Promise<PageSources> => (await request("sources")).json() as Promise<PageSources>,
   /** Hear about board files as they change on disk. `onOpen` is called each time the stream opens: again after a phone slept, when what it would have said meanwhile was lost. */
   listen(onEvent: (event: ServerEvent) => void, onOpen: () => void): () => void {
-    const source = new EventSource(`${here(PATHS.api)}events`);
-    source.onopen = onOpen;
-    source.onmessage = (message) => onEvent(JSON.parse(String(message.data)) as ServerEvent);
-    return () => source.close();
+    return listenWhileShown(`${here(PATHS.api)}events`, (data) => onEvent(JSON.parse(data) as ServerEvent), onOpen);
   },
 };
 
