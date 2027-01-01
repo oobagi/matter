@@ -300,6 +300,8 @@ export function ListRow({ selected = false, end, endKept = false, grab = false, 
 interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   /** The name under the picture. */
   label: string;
+  /** A few quieter words under the name: whose it is, or when it was last changed. */
+  note?: string | undefined;
   /** True for a tile that can be dragged somewhere. */
   grab?: boolean;
   /** True for a picture that needs the whole row. */
@@ -315,7 +317,7 @@ interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "child
 }
 
 /** One tile of a grid: a picture with its name under it. The tile is a button. */
-export function Tile({ label, grab = false, wide = false, current = false, paint, own = false, className, children, ...rest }: TileProps) {
+export function Tile({ label, note, grab = false, wide = false, current = false, paint, own = false, className, children, ...rest }: TileProps) {
   const button = useRef<HTMLButtonElement>(null);
   // The tile of what is open is brought into sight when it is wholly out of it, as after a link or the Back button. One that was just pressed stays under the pointer.
   useEffect(() => {
@@ -334,6 +336,7 @@ export function Tile({ label, grab = false, wide = false, current = false, paint
         {children}
       </span>
       <span className="m-tile-label">{label}</span>
+      {note && <span className="m-tile-note">{note}</span>}
     </button>
   );
 }

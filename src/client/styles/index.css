@@ -1737,6 +1737,15 @@
   .m-tile:hover > .m-tile-label {
     color: var(--m-text);
   }
+  .m-tile-note {
+    display: block;
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /* Field: a label and its control on one line */
   .m-property {
