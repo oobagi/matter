@@ -1,0 +1,3485 @@
+/*
+ * Matter's own styles. They live inside a shadow root, so none of them can
+ * reach the project's components, and none of the project's CSS can reach
+ * Matter. Two things still cross a shadow boundary: inherited properties and
+ * custom properties. So every part of Matter's UI starts from `.m-ui`, which
+ * resets what it would inherit, and every custom property is named `--m-*`.
+ * Sizes are in px, never rem, because the project owns the root font size.
+ */
+@layer reset, ui, canvas;
+
+:host {
+  position: fixed !important;
+  inset: 0 !important;
+  display: block !important;
+  z-index: 0;
+
+  --m-bg: #f4f4f1;
+  --m-dot: rgba(20, 20, 15, 0.16);
+  --m-surface: #ffffff;
+  --m-line: rgba(20, 20, 15, 0.09);
+  --m-line-strong: rgba(20, 20, 15, 0.16);
+  --m-text: #1d1d1b;
+  --m-text-2: #6e6e68;
+  --m-text-3: #a2a29b;
+  --m-fill: rgba(20, 20, 15, 0.05);
+  --m-hover: rgba(20, 20, 15, 0.06);
+  --m-active: rgba(20, 20, 15, 0.1);
+  --m-ink: #1d1d1b;
+  --m-accent: #3a5bd9;
+  --m-accent-soft: rgba(58, 91, 217, 0.12);
+  --m-accent-ring: rgba(58, 91, 217, 0.3);
+  --m-guide: #f0512e;
+  --m-danger: #c93a3a;
+  --m-radius-panel: 14px;
+  /* Where everything in a panel starts and ends: titles, tabs, fields, pictures and words. A row that can be filled in reaches 6 past it, so its words are on the line too, and an icon button's box does the same for its icon. */
+  --m-inset: 12px;
+  --m-overhang: 6px;
+  --m-radius-control: 8px;
+  --m-radius-inner: 6px;
+  --m-shadow: 0 0 0 1px rgba(20, 20, 15, 0.07), 0 2px 6px rgba(20, 20, 15, 0.05), 0 10px 28px -8px rgba(20, 20, 15, 0.16);
+  --m-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+  --m-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* For what goes away. It starts slowly, or it would be gone before it was seen going. */
+  --m-ease-leave: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Code. Each reads at 4.5:1 or more on a panel. */
+  --m-code-keyword: #3a5bd9;
+  --m-code-value: #1f7a4a;
+  --m-code-number: #a84d12;
+  --m-code-type: #7a48c4;
+
+  /* The squares of an empty image. */
+  --m-empty: #ecece8;
+  --m-empty-2: #e4e4df;
+
+  --m-note-yellow: #ffe27a;
+  --m-note-pink: #ffbfd2;
+  --m-note-blue: #b8d9ff;
+  --m-note-green: #bde9c4;
+  --m-note-purple: #d8c9ff;
+  --m-note-gray: #dfdfd9;
+
+  /* Lines: connectors and the borders of shapes. Each reads at 3:1 or more on the board and on paper. */
+  --m-strong-ink: #55554f;
+  --m-strong-yellow: #b87d00;
+  --m-strong-pink: #d4477f;
+  --m-strong-blue: #2b7fd0;
+  --m-strong-green: #2e9155;
+  --m-strong-purple: #8458d8;
+  --m-strong-gray: #8a8a83;
+
+  /* What a shape is filled with until it is given a color. */
+  --m-paper: #ffffff;
+}
+
+@layer reset {
+  .m-ui {
+    all: initial;
+    box-sizing: border-box;
+    font: 400 13px/18px var(--m-font);
+    color: var(--m-text);
+    -webkit-font-smoothing: antialiased;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    /* A finger scrolls a list. It never zooms the page, with two fingers or with two taps: the board has its own zoom. */
+    touch-action: pan-x pan-y;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-ui *,
+  .m-ui *::before,
+  .m-ui *::after {
+    box-sizing: border-box;
+  }
+  .m-ui :is(button, input, textarea) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    outline: none;
+    appearance: none;
+  }
+  .m-ui button {
+    cursor: default;
+  }
+  .m-ui :is(h1, h2, h3, p, dl, dt, dd, kbd) {
+    margin: 0;
+    font: inherit;
+  }
+  .m-ui svg {
+    display: block;
+    flex: none;
+  }
+}
+
+@layer ui {
+  .m-app {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  /* Everything that floats over the canvas: panels, the toolbar, menus, tooltips. */
+  .m-chrome {
+    /* The room the bars along the bottom take, with the gap over them: what a panel that ends above them leaves clear. */
+    --m-dock-room: 76px;
+    position: absolute;
+    inset: 0;
+    display: block;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .m-chrome[data-dock="stacked"] {
+    --m-dock-room: 132px;
+  }
+  .m-chrome > * {
+    pointer-events: auto;
+  }
+  /* Put away with Command \: all of it is still there, unseen and inert, so it comes back exactly as it was, scrolled where it was. */
+  :is(.m-chrome, .m-layer)[data-bare] {
+    opacity: 0;
+  }
+  /* In Preview the panels are away the same way: only the bars along the bottom are left. */
+  .m-chrome[data-preview] > :is(.m-panel, .m-topline) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .m-layer {
+    position: fixed;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .m-layer > * {
+    pointer-events: auto;
+  }
+
+  .m-surface {
+    background: var(--m-surface);
+    box-shadow: var(--m-shadow);
+  }
+
+  /* Button */
+  .m-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--m-radius-control);
+    white-space: nowrap;
+    transition: background-color 120ms var(--m-ease);
+  }
+  .m-button[data-variant="primary"] {
+    background: var(--m-ink);
+    color: #fff;
+    font-weight: 500;
+  }
+  .m-button[data-variant="primary"]:hover {
+    background: #34342f;
+  }
+  .m-button[data-variant="secondary"] {
+    background: var(--m-fill);
+  }
+  .m-button[data-variant="secondary"]:hover,
+  .m-button[data-variant="ghost"]:hover {
+    background: var(--m-hover);
+  }
+  .m-button:active {
+    background: var(--m-active);
+  }
+  .m-button[data-variant="primary"]:active {
+    background: #4a4a44;
+  }
+  /* One that has its menu open is filled, as an icon button is. */
+  .m-button[aria-expanded="true"] {
+    background: var(--m-active);
+  }
+  .m-button:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  /* Large: a tool with its word on it, as tall as a large IconButton. */
+  .m-button[data-size="large"] {
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border-radius: 10px;
+    font-weight: 500;
+  }
+  /* With no icon before its words, both ends are as far in. */
+  .m-button[data-size="large"]:not(:has(> svg)) {
+    padding-left: 12px;
+  }
+  .m-button .m-kbd {
+    color: inherit;
+    opacity: 0.6;
+    font-weight: 400;
+  }
+  :is(.m-button, .m-icon-button, .m-select, .m-switch, .m-menu-item, .m-segment, .m-tab, .m-swatch):focus-visible {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+
+  /* IconButton */
+  .m-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: var(--m-radius-control);
+    color: var(--m-text-2);
+    transition:
+      background-color 120ms var(--m-ease),
+      color 120ms var(--m-ease);
+  }
+  .m-icon-button[data-size="large"] {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: var(--m-text);
+  }
+  .m-icon-button:hover {
+    background: var(--m-hover);
+    color: var(--m-text);
+  }
+  .m-icon-button:active {
+    background: var(--m-active);
+  }
+  .m-icon-button[aria-pressed="true"] {
+    background: var(--m-ink);
+    color: #fff;
+  }
+  .m-icon-button[aria-expanded="true"] {
+    background: var(--m-active);
+    color: var(--m-text);
+  }
+  .m-icon-button:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  /* A dot on a button whose panel holds something not yet saved. */
+  .m-icon-button[data-unsaved="true"] {
+    position: relative;
+  }
+  .m-icon-button[data-unsaved="true"]::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 2px var(--m-surface);
+  }
+
+  /* Tooltip */
+  .m-tooltip {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--m-radius-inner);
+    background: var(--m-ink);
+    color: #fff;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none !important;
+    animation: m-fade 100ms var(--m-ease);
+  }
+  .m-kbd {
+    display: inline-block;
+    font: inherit;
+    color: var(--m-text-3);
+    letter-spacing: 0.02em;
+  }
+  .m-tooltip .m-kbd {
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  /* KeyHints: while a key is held, the keys of every control that has a shortcut, on the control. All of them are in the layer over the panels, so none takes room and no panel's edge cuts one off. */
+  .m-keys {
+    position: absolute;
+    inset: 0;
+    display: block;
+    opacity: 0;
+    transition: opacity 120ms ease-out;
+    pointer-events: none !important;
+  }
+  .m-keys[data-shown="true"] {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .m-keys {
+      transition: none;
+    }
+  }
+  /* One key cap. It is placed by its middle, and solid, so it reads the same on a panel, on the lit tool and on the board. */
+  .m-key {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border-radius: 5px;
+    background: var(--m-surface);
+    box-shadow:
+      0 0 0 1px var(--m-line-strong),
+      0 1px 3px rgba(20, 20, 15, 0.16);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    translate: -50% -50%;
+  }
+  @keyframes m-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Menu */
+  .m-menu {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    min-width: 168px;
+    max-height: min(420px, calc(100vh - 16px));
+    overflow-y: auto;
+    padding: 4px;
+    border-radius: 10px;
+    animation: m-pop 120ms var(--m-ease);
+  }
+  @keyframes m-pop {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  .m-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-inner);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .m-menu-item:hover,
+  .m-menu-item:focus-visible {
+    background: var(--m-hover);
+    box-shadow: none;
+  }
+  .m-menu-item[data-danger="true"] {
+    color: var(--m-danger);
+  }
+  .m-menu-item .m-menu-label {
+    flex: 1;
+    min-width: 0;
+  }
+  .m-menu-item .m-menu-check {
+    width: 14px;
+    color: var(--m-text-2);
+  }
+  .m-separator {
+    display: block;
+    flex: none;
+    background: var(--m-line);
+  }
+  .m-separator[data-direction="horizontal"] {
+    height: 1px;
+    margin: 4px 0;
+  }
+  .m-separator[data-direction="vertical"] {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+  }
+
+  /* TextField, NumberField, Select */
+  .m-field,
+  .m-select {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+    transition: box-shadow 120ms var(--m-ease);
+  }
+  .m-field:hover,
+  .m-select:hover {
+    background: var(--m-hover);
+  }
+  .m-field:focus-within {
+    background: var(--m-surface);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  .m-field input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    cursor: text;
+    text-overflow: ellipsis;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-field input::placeholder {
+    color: var(--m-text-3);
+  }
+  .m-field-lead {
+    flex: none;
+    color: var(--m-text-3);
+  }
+  .m-field input[type="number"]::-webkit-inner-spin-button {
+    display: none;
+  }
+  .m-select {
+    text-align: left;
+  }
+  .m-select-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-select svg {
+    color: var(--m-text-3);
+  }
+
+  /* ColorField: a field that starts with a swatch, which opens the picker */
+  .m-color-field {
+    gap: 0;
+    padding: 0 0 0 4px;
+  }
+  /* The left half is the color made solid. The right half is the color as it is, with squares showing through one that is not solid. */
+  .m-color-swatch {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background:
+      linear-gradient(rgb(from var(--m-swatch) r g b / 1) 0 0) 0 0 / 50% 100% no-repeat,
+      linear-gradient(var(--m-swatch) 0 0),
+      repeating-conic-gradient(#d9d9d4 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.14);
+  }
+  .m-color-swatch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .m-color-swatch:has(:focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px rgba(20, 20, 15, 0.14),
+      0 0 0 2px var(--m-accent);
+  }
+  /* The outer field draws the box and its focus line for the text inside it. */
+  .m-color-field > .m-field {
+    flex: 1 1 0;
+    width: auto;
+    padding: 0 8px 0 6px;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Switch */
+  .m-switch {
+    position: relative;
+    display: inline-block;
+    width: 30px;
+    height: 18px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--m-line-strong);
+    transition: background-color 140ms var(--m-ease);
+  }
+  .m-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: translate 140ms var(--m-ease);
+  }
+  .m-switch[aria-checked="true"] {
+    background: var(--m-ink);
+  }
+  .m-switch[aria-checked="true"]::after {
+    translate: 12px 0;
+  }
+
+  /* SegmentedControl */
+  .m-segmented {
+    display: flex;
+    width: 100%;
+    padding: 2px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+  }
+  .m-segment {
+    flex: 1;
+    height: 24px;
+    border-radius: var(--m-radius-inner);
+    color: var(--m-text-2);
+    text-align: center;
+  }
+  .m-segment:hover {
+    color: var(--m-text);
+  }
+  /* With icons for words, at the panel's size. */
+  .m-segment:has(> svg) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .m-segment[aria-checked="true"] {
+    background: var(--m-surface);
+    color: var(--m-text);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 1px 2px rgba(20, 20, 15, 0.08);
+  }
+
+  /* In the toolbar the segments are icons, and the control takes only the room they need. */
+  .m-segmented[data-size="large"] {
+    width: auto;
+    flex: none;
+    border-radius: 10px;
+  }
+  .m-segmented[data-size="large"] .m-segment {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  /* SegmentedControl, compact: as wide as its choices, for the selection's bar and what opens from it. */
+  .m-segmented[data-size="compact"] {
+    width: auto;
+    flex: none;
+  }
+  .m-segmented[data-size="compact"] .m-segment {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 32px;
+  }
+
+  /* AlignmentGrid: the nine places what a container holds can go, as dots. The one chosen, and the one under the pointer, show three bars, set the way the things in the container are: side by side in a row, one under the other in a column. A place the project has no value for has no dot and takes no press. */
+  .m-align-grid {
+    --m-align-inset: 3px;
+    display: grid;
+    grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+    flex: 1 1 0;
+    min-width: 0;
+    height: 60px;
+    padding: var(--m-align-inset);
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+  }
+  /* With nothing at its end it is as wide as any control, and this much room keeps its three columns to whole pixels. */
+  .m-align-grid:only-child {
+    padding-inline: 4px;
+  }
+  .m-align-cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    color: var(--m-text-2);
+  }
+  /* The dot. */
+  .m-align-cell::before {
+    content: "";
+    grid-area: 1 / 1;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--m-text-3);
+  }
+  .m-align-bars {
+    grid-area: 1 / 1;
+    display: flex;
+    gap: 2px;
+    width: 10px;
+    height: 12px;
+    align-items: var(--m-across, center);
+    opacity: 0;
+  }
+  .m-align-bars > span {
+    display: block;
+    flex: none;
+    width: 2px;
+    height: 12px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .m-align-bars > span:nth-child(1) {
+    height: 8px;
+  }
+  .m-align-bars > span:nth-child(3) {
+    height: 6px;
+  }
+  .m-align-grid[data-direction="column"] .m-align-bars {
+    flex-direction: column;
+    width: 12px;
+    height: 10px;
+  }
+  .m-align-grid[data-direction="column"] .m-align-bars > span {
+    width: 12px;
+    height: 2px;
+  }
+  .m-align-grid[data-direction="column"] .m-align-bars > span:nth-child(1) {
+    width: 8px;
+  }
+  .m-align-grid[data-direction="column"] .m-align-bars > span:nth-child(3) {
+    width: 6px;
+  }
+  .m-align-cell[data-across="start"] {
+    --m-across: flex-start;
+  }
+  .m-align-cell[data-across="end"] {
+    --m-across: flex-end;
+  }
+  .m-align-cell:is(:hover, :focus-visible, [aria-checked="true"])::before {
+    opacity: 0;
+  }
+  .m-align-cell:is(:hover, :focus-visible, [aria-checked="true"]) > .m-align-bars {
+    opacity: 1;
+  }
+  .m-align-cell[aria-checked="true"] {
+    color: var(--m-ink);
+  }
+
+  /* Space between: a cell is a whole line of three, and its bars go apart, to the two ends and the middle. Until it is pointed at or chosen each bar is a dot. */
+  .m-align-grid[data-between="true"] .m-align-cell {
+    place-items: center stretch;
+  }
+  .m-align-grid[data-between="true"] .m-align-cell::before {
+    content: none;
+  }
+  .m-align-grid[data-between="true"] .m-align-bars {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    place-items: center;
+    gap: 0;
+    width: auto;
+    height: 12px;
+    opacity: 1;
+  }
+  .m-align-grid[data-between="true"][data-direction="column"] .m-align-cell {
+    place-items: stretch center;
+  }
+  .m-align-grid[data-between="true"][data-direction="column"] .m-align-bars {
+    grid-template: repeat(3, minmax(0, 1fr)) / none;
+    width: 12px;
+    height: auto;
+  }
+  .m-align-grid[data-between="true"] .m-align-cell:not(:hover, :focus-visible, [aria-checked="true"]) > .m-align-bars > span {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--m-text-3);
+  }
+
+  /* Stretch: the bars run the whole way across, over the places they cover. They take no press, so a place under them still does. */
+  .m-align-stretch {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--m-align-inset) 0;
+    color: var(--m-ink);
+    pointer-events: none;
+  }
+  .m-align-stretch > span {
+    display: block;
+    width: 2px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .m-align-grid[data-direction="column"] .m-align-stretch {
+    flex-direction: column;
+    padding: 0 13px;
+  }
+  .m-align-grid[data-direction="column"] .m-align-stretch > span {
+    width: auto;
+    height: 2px;
+  }
+  .m-align-grid[data-between="true"] .m-align-stretch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
+    justify-items: center;
+    gap: 0;
+  }
+  .m-align-grid[data-between="true"][data-direction="column"] .m-align-stretch {
+    grid-template: repeat(3, minmax(0, 1fr)) / none;
+    justify-items: stretch;
+    align-items: center;
+  }
+  .m-align-cell[data-under="true"]:not(:hover, :focus-visible)::before,
+  .m-align-grid[data-between="true"] .m-align-cell[data-under="true"]:not(:hover, :focus-visible) > .m-align-bars {
+    opacity: 0;
+  }
+  /* A place under the bars is pointed at: they step back, so what a press would choose is seen. */
+  .m-align-grid:has(.m-align-cell[data-under="true"]:hover) > .m-align-stretch {
+    opacity: 0.2;
+  }
+  .m-align-grid:has(:focus-visible) {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+
+  /* The two that sit at the end of the grid, one over the other: Space between and Stretch. As tall together as the grid. */
+  .m-align-more {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 4px;
+  }
+
+  /* Tabs: across the whole width of the panel, on a track, with a white pill under the one that is on. They share the width evenly, so every one is as wide as the others. Every one has the same weight, so none moves as another is picked. */
+  .m-tabs {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--m-fill);
+  }
+  .m-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 28px;
+    border-radius: var(--m-radius-control);
+    color: var(--m-text-2);
+    font-weight: 500;
+    transition: color 120ms var(--m-ease);
+  }
+  .m-tab:hover,
+  .m-tab[aria-selected="true"] {
+    color: var(--m-text);
+  }
+  .m-tab-pill {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    display: block;
+    width: var(--m-tab-width, 0);
+    height: 28px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-surface);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 1px 2px rgba(20, 20, 15, 0.08);
+    translate: var(--m-tab-at, 0) 0;
+    transition:
+      translate 200ms var(--m-ease),
+      width 200ms var(--m-ease);
+  }
+  /* A dot after the word, in the room that is there anyway, so nothing moves as it comes and goes. */
+  .m-tab-label {
+    position: relative;
+  }
+  .m-tab[data-marked="true"] > .m-tab-label::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: calc(100% + 2px);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--m-accent);
+  }
+
+  /* Swatches */
+  .m-swatches {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 4px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-fill);
+  }
+  .m-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.1);
+    transition: scale 120ms var(--m-ease);
+  }
+  .m-swatch:hover {
+    scale: 1.1;
+  }
+  .m-swatch[aria-checked="true"] {
+    box-shadow:
+      inset 0 0 0 1px rgba(20, 20, 15, 0.1),
+      0 0 0 2px var(--m-surface),
+      0 0 0 3.5px var(--m-ink);
+  }
+
+  /* Scroll: what scrolls in a panel. It fades out over 24 at an edge it runs past, by how much of it is hidden there (ui/scroll.tsx), so it goes away under what is pinned above and below it with no line between. */
+  .m-scroll {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+  .m-scroll[data-faded] {
+    mask-image: linear-gradient(to bottom, rgb(0 0 0 / calc(1 - var(--m-above))), #000 24px calc(100% - 24px), rgb(0 0 0 / calc(1 - var(--m-below))));
+  }
+  .m-scroll-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 var(--m-inset) var(--m-inset);
+  }
+  /* The left panel's scrollbar stands clear of the edge that is dragged. What is in the panel stays where it was. */
+  .m-panel[data-side="left"] .m-scroll {
+    margin-right: var(--m-overhang);
+  }
+  .m-panel[data-side="left"] .m-scroll-content {
+    padding-right: calc(var(--m-inset) - var(--m-overhang));
+  }
+
+  /* Swatches with no tray, for a bar or a popover, which is already a surface. */
+  .m-swatches[data-tray="false"] {
+    width: auto;
+    height: 28px;
+    flex: none;
+    gap: 8px;
+    padding: 0 3px;
+    background: none;
+  }
+  /* The swatch that means none: empty, with a line across it. */
+  .m-swatch[data-none="true"] {
+    background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--m-text-2) 0 calc(50% + 0.75px), transparent 0) var(--m-surface);
+  }
+
+  /* Panel */
+  .m-panel {
+    position: absolute;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    width: 264px;
+    max-height: calc(100% - 24px);
+    border-radius: var(--m-radius-panel);
+    /* What a panel that is rolling up no longer has room for is cut at its edge. `clip`, since nothing may ever scroll the panel itself. */
+    overflow: clip;
+    animation: m-enter 180ms var(--m-ease);
+  }
+  /* The inner edge of a panel, which is dragged to change its width. It is as wide as the room that is empty beside every row, so it covers nothing. The line is gray under the pointer and blue while it is dragged. */
+  .m-panel-edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    display: block;
+    width: var(--m-overhang);
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+  }
+  .m-panel[data-side="left"] > .m-panel-edge {
+    right: 0;
+  }
+  .m-panel-edge::after {
+    content: "";
+    position: absolute;
+    top: var(--m-radius-panel);
+    bottom: var(--m-radius-panel);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--m-text-3);
+    opacity: 0;
+    transition: opacity 120ms var(--m-ease);
+  }
+  .m-panel[data-side="left"] > .m-panel-edge::after {
+    right: 0;
+  }
+  /* The short wait keeps it from flashing as the pointer crosses on its way to the board. */
+  .m-panel-edge:hover::after {
+    opacity: 1;
+    transition-delay: 80ms;
+  }
+  .m-panel-edge:is(:focus-visible, [data-dragging="true"])::after {
+    background: var(--m-accent);
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+  /* A component's details fade in over a short slide from the panel they are beside, and go back the way they came. */
+  .m-details[data-leaving="true"] {
+    animation: m-leave 120ms var(--m-ease-leave) forwards;
+  }
+  @keyframes m-enter {
+    from {
+      opacity: 0;
+      translate: var(--m-from, -8px) 0;
+    }
+  }
+  @keyframes m-leave {
+    to {
+      opacity: 0;
+      translate: var(--m-from, -8px) 0;
+    }
+  }
+  /* Wider than the selection's: its three tabs are as wide as each other, and the longest word of theirs needs this much to sit clear of the pill beside it. */
+  .m-panel[data-side="left"] {
+    left: 12px;
+    bottom: 12px;
+    width: 300px;
+  }
+  /* In a window too narrow for it to reach down beside the tools, it ends above them. */
+  .m-chrome:is([data-dock="lifted"], [data-dock="stacked"]) > .m-panel[data-side="left"] {
+    bottom: var(--m-dock-room);
+  }
+  /* The selection's panel is beside what is selected (app/selection-place.ts), and has no header: the bar it opens from is next to it. It appears where it is, so it only fades in. */
+  .m-panel[data-side="selection"] {
+    --m-from: 0px;
+    top: auto;
+    max-height: none;
+  }
+  .m-panel[data-side="selection"] .m-scroll-content {
+    padding-top: var(--m-inset);
+  }
+  /* With nothing to set there is no panel. */
+  .m-panel[data-side="selection"]:not(:has(.m-panel-section, .m-empty)) {
+    display: none;
+  }
+  /* Rolled up into its header (ui/roll.ts). Nothing else about it changes. */
+  .m-panel[data-open="false"] {
+    bottom: auto !important;
+    height: 44px;
+  }
+  .m-panel-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    height: 44px;
+    padding: 0 var(--m-overhang) 0 var(--m-inset);
+  }
+  .m-panel-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A title that is another one while the panel is rolled up. The two share one place, and one fades into the other. */
+  .m-panel-title:has(> span) {
+    display: grid;
+  }
+  .m-panel-title > span {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 160ms var(--m-ease);
+  }
+  .m-panel-title > [aria-hidden="true"] {
+    opacity: 0;
+  }
+  .m-panel-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .m-panel-bar {
+    display: flex;
+    flex: none;
+    min-height: 40px;
+    padding: 0 var(--m-inset) 8px;
+  }
+  .m-panel-bar + .m-panel-bar {
+    min-height: 0;
+  }
+  .m-panel-section {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 4px;
+  }
+  /* Parts with no name read on from one another, like the rows inside one. */
+  .m-panel-section[data-named="false"] + .m-panel-section[data-named="false"] {
+    margin-top: -8px;
+  }
+  /* The name over a part of a panel. It is as dark as what it heads, and heavier: the labels under it are the quiet ones. A button at its end lines up with the one in the panel's header. */
+  .m-panel-section-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 28px;
+    margin-right: calc(-1 * var(--m-overhang));
+    font-weight: 600;
+  }
+  .m-heading {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+    height: 28px;
+    border-radius: var(--m-radius-inner);
+    text-align: left;
+  }
+  .m-heading-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The mark comes after the name, so the name is on the same line as everything under it. The whole line takes the press. */
+  .m-fold-mark {
+    color: var(--m-text-3);
+    transition:
+      rotate 120ms var(--m-ease),
+      color 120ms var(--m-ease);
+  }
+  .m-fold[aria-expanded="true"] > .m-fold-mark {
+    rotate: 90deg;
+  }
+  .m-fold:hover > .m-fold-mark {
+    color: var(--m-text);
+  }
+  .m-heading.m-fold:focus-visible {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+  .m-panel-footer {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    padding: 8px var(--m-inset) var(--m-inset);
+    animation: m-fade 160ms var(--m-ease);
+  }
+
+  /* Tokens: each one's name, and under it its value in each theme */
+  .m-token {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 2px;
+  }
+  .m-token + .m-token {
+    margin-top: 4px;
+  }
+  .m-token-name {
+    color: var(--m-text-2);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-token-columns,
+  .m-token-values {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+  }
+  .m-token-values[data-listed="true"] {
+    grid-auto-flow: row;
+    gap: 4px;
+  }
+  /* The names of the two columns stay in sight while the tokens scroll under them. */
+  .m-token-columns {
+    color: var(--m-text-2);
+    font-weight: 500;
+  }
+  .m-token-columns > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-token-value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .m-token-value > .m-field {
+    flex: 1 1 0;
+    width: auto;
+  }
+  /* A value changed and not yet saved. It has no line around it: that is how a field with the keyboard looks. */
+  .m-token-value[data-changed="true"] > .m-field:not(:focus-within) {
+    background: var(--m-accent-soft);
+    color: var(--m-accent);
+    font-weight: 500;
+  }
+  .m-unsaved {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--m-accent);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /*
+   * Details: one component, opened beside the panel its tile is in, and laid
+   * out like that panel, on the same line down both sides. The board is only
+   * a shade darker around it, so it reads as a thing opened on the board and
+   * not as another place. The shade takes no press: the board under it still
+   * moves, and a press there that goes nowhere closes the details. The panel
+   * it was opened from and the bars stay above the shade and work as they
+   * always do.
+   */
+  .m-details-scrim {
+    position: absolute;
+    inset: 0;
+    display: block;
+    z-index: 1;
+    background: rgba(20, 20, 15, 0.08);
+    animation: m-fade 160ms var(--m-ease);
+  }
+  .m-details-scrim[data-leaving="true"] {
+    animation: m-fade-out 120ms var(--m-ease-leave) forwards;
+  }
+  @keyframes m-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  /* What is under the shade is part of the board for now: a press on the selection's bar or its panel is a press on the board. With the details out of the way of a component on its way to the board, the shade is gone and the two are themselves again. */
+  .m-chrome > .m-details-scrim,
+  .m-chrome:has(> .m-details[data-leaving="false"]) > :is(.m-stylebar, .m-panel[data-side="selection"]) {
+    pointer-events: none;
+  }
+  .m-chrome:has(> .m-details) > :is(.m-panel[data-side="left"], .m-topline, .m-dock),
+  .m-chrome > .m-toast {
+    z-index: 2;
+  }
+  /* As tall as what it holds, and it ends above the bars along the bottom. The widest component a definition usually asks for, 720, fits with its 16 of room on both sides. */
+  .m-details {
+    position: absolute;
+    top: 12px;
+    left: var(--m-details-left, 324px);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: min(776px, calc(100% - var(--m-details-left, 324px) - 12px));
+    max-height: calc(100% - 12px - var(--m-dock-room));
+    border-radius: var(--m-radius-panel);
+    overflow: hidden;
+    outline: none;
+    animation: m-enter 180ms var(--m-ease);
+  }
+  /* Until its first component has drawn there is nothing to show, and it does not yet know how tall it is. */
+  .m-details[data-shown="false"] {
+    opacity: 0;
+    animation: none;
+  }
+  .m-details-header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 4px;
+    height: 44px;
+    padding: 0 var(--m-overhang) 0 var(--m-inset);
+  }
+  /* Not `visibility`, which the project's components would inherit. */
+  .m-details-body[data-drawn="false"] {
+    opacity: 0;
+  }
+  .m-details-about {
+    flex: none;
+    max-width: 640px;
+    color: var(--m-text-2);
+    text-wrap: pretty;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* The live component's controls, laid out as in the selection's panel, in as many columns as fit. Names from code run longer than that panel's own. */
+  .m-details-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    flex: none;
+    gap: 4px 16px;
+  }
+  .m-details-controls .m-property-label {
+    width: 120px;
+  }
+  .m-details-section {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 4px;
+  }
+  .m-details .m-details-heading {
+    height: 28px;
+    line-height: 28px;
+    font-weight: 600;
+  }
+  /* Columns at least 176 wide with 12 between, four of them in details at their full width. The numbers app/details.ts counts a row's columns with. */
+  .m-examples {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 12px;
+  }
+  /* A picture and, under it, its name. The two share the rows of the whole grid, so the pictures in a row are one height and their names start on one line, however long a name runs. */
+  .m-example {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    row-gap: 6px;
+    min-width: 0;
+    margin: 0;
+  }
+  .m-example[data-span="2"] {
+    grid-column: span 2;
+  }
+  .m-example[data-span="row"] {
+    grid-column: 1 / -1;
+  }
+  /* An example sits on the page's own background, in the theme it is shown in, 16 clear on every side. The whole picture is dragged to the board, and the cursor says so. What a component sets a cursor of its own on keeps it. */
+  .m-example-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 96px;
+    padding: 16px;
+    border-radius: var(--m-radius-control);
+    background: var(--m-page, #fff);
+    box-shadow: inset 0 0 0 1px var(--m-line);
+    outline: none;
+    cursor: grab;
+  }
+  .m-example-stage:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  /* The live one leads the details, so it gets more room. */
+  .m-example-stage[data-live="true"] {
+    flex: none;
+    min-height: 200px;
+  }
+  /* A state that cannot get as narrow as its place scrolls inside it, and does not push the details sideways or cover the one beside it. The live component is let out, so a menu it opens is not cut off. */
+  .m-example > .m-example-stage {
+    justify-content: safe center;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+  /* The box a component is drawn in: the size it would start at on a board, and never wider than the room there is. */
+  .m-example-box {
+    position: relative;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .m-example-label {
+    min-width: 0;
+    color: var(--m-text-2);
+    overflow-wrap: anywhere;
+    cursor: auto;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* A row for each prop, its name and type set as code. All of it is one size, so a name can sit on a line with plain words. */
+  .m-details-section:has(> .m-details-props) {
+    container: m-props / inline-size;
+  }
+  .m-details-props {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 20px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-details-props > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    padding: 6px 0;
+  }
+  .m-details-props :is(dt, dd) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .m-details-props :is(dt, .m-prop-type) {
+    font-family: var(--m-font-mono);
+  }
+  .m-details-props dt {
+    font-weight: 600;
+  }
+  .m-prop-type [data-whole="true"] {
+    white-space: nowrap;
+  }
+  .m-prop-about {
+    flex-basis: 100%;
+    max-width: 640px;
+    color: var(--m-text-2);
+    text-wrap: pretty;
+  }
+  /* With the room for it, types line up in a column of their own, which starts where the second of four states does. */
+  @container m-props (width >= 480px) {
+    .m-details-props > div {
+      display: grid;
+      grid-template-columns: max(148px, (100% - 20px) / 4) minmax(0, 1fr);
+    }
+    .m-details-props dt {
+      grid-row: span 2;
+    }
+    .m-details-props dd {
+      grid-column: 2;
+    }
+  }
+  .m-details-props [data-kind="keyword"] {
+    color: var(--m-code-keyword);
+  }
+  .m-details-props [data-kind="value"] {
+    color: var(--m-code-value);
+  }
+  .m-details-props [data-kind="number"] {
+    color: var(--m-code-number);
+  }
+  .m-details-props [data-kind="type"] {
+    color: var(--m-code-type);
+  }
+  .m-details-props :is([data-kind="mark"], [data-kind="note"]) {
+    color: var(--m-text-2);
+    font-weight: 400;
+  }
+  /* With no component to show it is one line: what it says, and the button that closes it. */
+  .m-details:has(> .m-empty) {
+    flex-direction: row-reverse;
+    width: 320px;
+  }
+  .m-details > .m-empty {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 0 13px var(--m-inset);
+    overflow-wrap: anywhere;
+  }
+  .m-details:has(> .m-empty) > .m-details-header {
+    padding-left: 0;
+  }
+
+  /* ListRow: it reaches past the panel's line on both sides, so what fills it does, and its words do not. */
+  .m-row {
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-height: 28px;
+    margin-inline: calc(-1 * var(--m-overhang));
+    border-radius: var(--m-radius-control);
+  }
+  /* Rows are closer to one another than fields are. */
+  .m-panel-section > .m-row + .m-row {
+    margin-top: -2px;
+  }
+  .m-row:hover,
+  .m-row:has(.m-row-end [aria-expanded="true"]) {
+    background: var(--m-hover);
+  }
+  /* The row a right-click menu is open for stays filled while it is. */
+  .m-row[data-menu="true"]:not([data-selected="true"]) {
+    background: var(--m-hover);
+  }
+  .m-row[data-selected="true"] {
+    background: var(--m-active);
+    font-weight: 500;
+  }
+  .m-row-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0 var(--m-overhang);
+    border-radius: var(--m-radius-control);
+    text-align: left;
+  }
+  .m-row-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The quieter words after a name take the room the name leaves, and are cut short first. They are there to be read, so they take the second text color and not the faintest. */
+  .m-row:has(.m-row-note) .m-row-name {
+    flex: 0 1 auto;
+  }
+  .m-row-note {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--m-text-2);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-row-icon {
+    color: var(--m-text-2);
+  }
+  /* A row in a list with rows inside rows. The mark that folds a row has 18, and starts where a board's name does. Each level is 18 further in, so a row's mark is under the icon of the row it is in. */
+  .m-row[data-tree="true"] {
+    padding-left: calc(var(--m-depth, 0) * 18px);
+  }
+  .m-row[data-tree="true"] > .m-row-label {
+    padding-left: 0;
+  }
+  /* What is selected on the board has the board's own color, and not the gray of the board that is open. Its name keeps its weight, so it is cut off at the same letter. */
+  .m-row[data-tree="true"][data-selected="true"] {
+    background: var(--m-accent-soft);
+    font-weight: 400;
+  }
+  /* A part of a component: the purple of what is only looked at, in its icon, and behind it when it is selected. */
+  .m-row[data-part="true"] .m-row-icon {
+    color: var(--m-strong-purple);
+  }
+  .m-row[data-tree="true"][data-part="true"][data-selected="true"] {
+    background: color-mix(in srgb, var(--m-strong-purple) 10%, transparent);
+  }
+  /* The row that stands for the rest of a long run has no icon, and its words are quiet. They start where the icons over them do. */
+  .m-row[data-more="true"] .m-row-name {
+    color: var(--m-text-2);
+  }
+  .m-row[data-more="true"]:hover .m-row-name {
+    color: var(--m-text);
+  }
+  .m-row-fold {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 18px;
+    height: 28px;
+  }
+  /* A row being renamed: its icon and its name stay where they were, with the field around them. */
+  .m-row-edit {
+    display: block;
+  }
+  .m-row-edit .m-field-lead {
+    color: var(--m-text-2);
+  }
+
+  /* The Boards list and the Layers list are one kind of list, so they share the mark that shows where a dragged row would go. `m-list` holds, `m-list-row` is one in it. */
+  .m-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-inline: calc(-1 * var(--m-overhang));
+  }
+  .m-list .m-row {
+    margin-inline: 0;
+  }
+  /* A board being renamed: the field is where its row was, and its words where the name was. */
+  .m-list > .m-field {
+    width: auto;
+    padding-inline: var(--m-overhang);
+  }
+  .m-list-row {
+    position: relative;
+    display: block;
+  }
+  /* A row of Layers that is scrolled out of sight is not laid out or painted, so a list of a thousand costs what the part in sight does. It is on the row and not around it, since the marks between two rows lie outside them and would be cut off. */
+  .m-list-row > .m-row[data-tree="true"] {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 28px;
+  }
+  .m-list-row[data-moving="true"] {
+    opacity: 0.5;
+  }
+  .m-list[data-dragging="true"] .m-row-label {
+    cursor: grabbing;
+  }
+  .m-list-row[data-drop="into"] > .m-row {
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  /* The line starts where the names of its level do: 6 in for a list with one level, and past the folding mark for one with more. */
+  .m-list-row:is([data-drop="above"], [data-drop="below"])::after {
+    content: "";
+    position: absolute;
+    left: var(--m-drop-at, var(--m-overhang));
+    right: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--m-accent);
+    pointer-events: none;
+  }
+  .m-list-row[data-drop="above"]::after {
+    top: -2px;
+  }
+  .m-list-row[data-drop="below"]::after {
+    bottom: -2px;
+  }
+  .m-row:has(> .m-row-label:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  /* While a row is dragged the only line is the one that shows where it would go. */
+  .m-list[data-dragging="true"] .m-list-row:not([data-drop="into"]) > .m-row {
+    box-shadow: none;
+  }
+  .m-row-end {
+    display: flex;
+    flex: none;
+    opacity: 0;
+  }
+  .m-row:hover .m-row-end,
+  .m-row:focus-within .m-row-end,
+  .m-row-end:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  /* The open board always shows its button, so what can be done with a board is never only under the pointer. */
+  .m-row[data-selected="true"] > .m-row-end {
+    opacity: 1;
+  }
+  .m-row[data-grab="true"] .m-row-label {
+    cursor: grab;
+  }
+  /* Layers: a padlock and an eye at the end of a row. They take room only where they show: on the row under the pointer, on a selected row, and on a row that is locked or hidden. */
+  .m-row[data-tree="true"] > .m-row-end {
+    display: none;
+    opacity: 1;
+  }
+  .m-row[data-tree="true"]:is(:hover, [data-selected="true"], [data-end-kept="true"]) > .m-row-end {
+    display: flex;
+  }
+  /* On a row that shows them only because one is on, the other keeps its place and is not seen. */
+  .m-row[data-tree="true"][data-end-kept="true"]:not(:hover, [data-selected="true"]) > .m-row-end [data-on="false"] {
+    visibility: hidden;
+  }
+  /* The one that is on has the color of the words, and the one that is off the quieter one. */
+  .m-row-end [data-on="true"] {
+    color: var(--m-text);
+  }
+  /* What goes with a selected row: the rows of what it holds, in a lighter shade of its color, as one block with it. */
+  .m-list-row[data-within="true"] > .m-row:not([data-selected="true"]) {
+    background: color-mix(in srgb, var(--m-accent-soft) 45%, transparent);
+    border-radius: 0;
+  }
+  /* The 2 px between two rows of the block are filled too. */
+  .m-list-row[data-within="true"]::before {
+    content: "";
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 2px;
+    background: color-mix(in srgb, var(--m-accent-soft) 45%, transparent);
+    pointer-events: none;
+  }
+  .m-list-row[data-within="true"] > .m-row:not([data-selected="true"]):hover {
+    background: color-mix(in srgb, var(--m-accent-soft) 75%, transparent);
+  }
+  .m-list-row:has(+ .m-list-row[data-within="true"]) > .m-row:is([data-selected="true"], :not(:hover)) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .m-list-row[data-within="true"]:not(:has(+ .m-list-row[data-within="true"])) > .m-row:not([data-selected="true"]) {
+    border-bottom-left-radius: var(--m-radius-control);
+    border-bottom-right-radius: var(--m-radius-control);
+  }
+  /* What is hidden, and what is in something hidden, is not drawn on the board, and is gray here. */
+  .m-list-row[data-unseen="true"] :is(.m-row-name, .m-row-note, .m-row-icon) {
+    color: var(--m-text-3);
+  }
+  /* Tile: a picture with its name under it, two to a row, or one where the picture is wide */
+  /* Two to a row, and three once the panel is wide enough for them. */
+  .m-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 10px 8px;
+  }
+  .m-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    border-radius: var(--m-radius-control);
+    text-align: left;
+  }
+  .m-tile[data-wide="true"] {
+    grid-column: span 2;
+  }
+  /* The tile of the component whose details are open is filled like the row of the board that is, 4 past its edges. Scrolled into sight, it keeps clear of the panel's edge. */
+  .m-tile[aria-current="true"] {
+    scroll-margin-block: 12px;
+    background: var(--m-active);
+    box-shadow: 0 0 0 4px var(--m-active);
+  }
+  .m-tile[aria-current="true"] > .m-tile-label {
+    color: var(--m-text);
+    font-weight: 500;
+  }
+  .m-tile[data-grab="true"] {
+    cursor: grab;
+  }
+  .m-tile[data-grab="true"]:active {
+    cursor: grabbing;
+  }
+  /* The picture is a window onto the component, on the page's own background. What runs out of the window is cut at its edge. */
+  .m-tile-picture {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    border-radius: var(--m-radius-control);
+    background: var(--m-page, #fff);
+    overflow: hidden;
+  }
+  .m-tile[data-wide="true"] > .m-tile-picture {
+    aspect-ratio: 2 / 1;
+  }
+  /* The border is drawn over the component, so one that is cut off does not cover it. */
+  .m-tile-picture::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--m-line);
+    transition: box-shadow 120ms var(--m-ease);
+  }
+  .m-tile:hover > .m-tile-picture::after {
+    box-shadow: inset 0 0 0 1px var(--m-text-3);
+  }
+  .m-tile:focus-visible > .m-tile-picture::after {
+    box-shadow: inset 0 0 0 2px var(--m-accent);
+  }
+  /* The picture of Row and of Column, which Matter draws itself, so it is on Matter's own background in every theme. */
+  .m-tile-picture[data-own="true"] {
+    background: var(--m-bg);
+  }
+  .m-tile-bars {
+    position: absolute;
+    inset: 16px;
+    display: flex;
+    gap: 6px;
+  }
+  .m-tile-bars[data-direction="column"] {
+    flex-direction: column;
+  }
+  .m-tile-bars > span {
+    display: block;
+    flex: 1;
+    border-radius: 4px;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--m-accent-ring);
+  }
+  .m-tile-stage {
+    position: absolute;
+    display: block;
+    width: max-content;
+  }
+  .m-tile-label {
+    display: block;
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 120ms var(--m-ease);
+  }
+  .m-tile:hover > .m-tile-label {
+    color: var(--m-text);
+  }
+
+  /* Field: a label and its control on one line */
+  .m-property {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+  }
+  .m-property-label {
+    flex: none;
+    width: 80px;
+    overflow: hidden;
+    color: var(--m-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Beside a control taller than one line, a label is on its first line. */
+  .m-property:has(.m-align-grid) {
+    align-items: flex-start;
+  }
+  .m-property:has(.m-align-grid) > .m-property-label {
+    line-height: 28px;
+  }
+  .m-property-control {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+  /* Two fields in one row share it evenly. */
+  .m-property-control > :is(.m-field, .m-select) {
+    flex: 1 1 0;
+    width: auto;
+  }
+  /* A value that is only read: words, as many lines as they need up to six, on the line a field's box would start on. The label is on the first of them. */
+  .m-property:has(> .m-property-control > .m-property-value) {
+    align-items: flex-start;
+  }
+  .m-property:has(> .m-property-control > .m-property-value) > .m-property-label {
+    line-height: 28px;
+  }
+  .m-property-value {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+    flex: 1;
+    min-width: 0;
+    margin: 5px 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-empty {
+    display: block;
+    padding: 4px 0;
+    color: var(--m-text-2);
+  }
+
+  /* A row of icon buttons sits edge to edge, as in the toolbar. */
+  .m-property-control:has(> span > .m-icon-button) {
+    gap: 0;
+  }
+
+  /* Popover: a box of anything that opens from a button. */
+  .m-popover {
+    position: fixed;
+    display: block;
+    padding: 12px 16px;
+    border-radius: var(--m-radius-panel);
+    animation: m-pop 120ms var(--m-ease);
+  }
+  /* Popover, compact: one row of choices, as tall as the selection's bar. */
+  .m-popover[data-size="compact"] {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px;
+  }
+  /* Around the toolbar's large choices, the corner is the toolbar's own. */
+  .m-popover[data-size="compact"]:has(> .m-segmented[data-size="large"], .m-icon-button[data-size="large"]) {
+    border-radius: 16px;
+  }
+
+  /* The selection's bar: how it looks, what is quick to do with it, and the button that opens its panel. It is in screen space. */
+  .m-stylebar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 6px;
+    border-radius: var(--m-radius-panel);
+    white-space: nowrap;
+    animation: m-fade 100ms var(--m-ease);
+  }
+
+  /* The point a row of choices opens from, where a connector was left on empty board. It takes no room and no press. */
+  .m-chrome > .m-offer-point {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
+  /* The shortcuts sheet: four columns of what a key does and the key, and fewer where four do not fit. */
+  .m-help {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+  }
+  .m-help-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 264px;
+  }
+  .m-help-title {
+    display: block;
+    margin: 0 0 2px;
+    color: var(--m-text-3);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+  }
+  .m-help dl {
+    display: block;
+    margin: 0;
+  }
+  .m-help-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 24px;
+  }
+  .m-help-row dt {
+    display: block;
+    min-width: 0;
+  }
+  .m-help-row dd {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    margin: 0;
+  }
+
+  /*
+   * The bars along the bottom: the tools in the middle of the window, and the
+   * view bar in the corner. The two columns beside the tools share what is
+   * left, so the tools are in the middle while the view bar fits in its
+   * share, and move over before they would touch it. The row itself takes no
+   * press: the board shows between the bars.
+   */
+  .m-chrome > .m-dock {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+    align-items: end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .m-toolbar {
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--m-tool-gap, 2px);
+    height: 48px;
+    padding: 0 6px;
+    border-radius: 16px;
+    pointer-events: auto;
+  }
+  .m-toolbar[data-bar="view"] {
+    grid-column: 3;
+    justify-self: end;
+  }
+  /* A name on a bar: of the screen that is shown in Preview, beside the way back, and on a phone of the board. */
+  .m-toolbar-name {
+    display: block;
+    max-width: 240px;
+    padding: 0 10px 0 12px;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Too narrow for the two side by side, the view bar goes over the tools. Narrower than the tools themselves, they scroll, since nothing else would keep them on screen. */
+  .m-chrome[data-dock="stacked"] > .m-dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m-chrome[data-dock="stacked"] .m-toolbar {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .m-chrome[data-dock="stacked"] .m-toolbar[data-bar="view"] {
+    grid-row: 1;
+    justify-self: end;
+  }
+  .m-zoom-value {
+    min-width: 52px;
+    padding: 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* With less motion asked for, everything here is where it will be at once. */
+  @media (prefers-reduced-motion: reduce) {
+    :is(.m-panel, .m-panel-footer, .m-details, .m-details-scrim) {
+      animation: none;
+    }
+    :is(.m-details, .m-details-scrim)[data-leaving="true"] {
+      opacity: 0;
+      animation: none;
+    }
+    :is(.m-tab-pill, .m-panel-title > span, .m-fold-mark) {
+      transition: none !important;
+    }
+  }
+
+  /* Toast */
+  .m-toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--m-dock-room) + 4px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(560px, calc(100% - 48px));
+    min-height: 36px;
+    padding: 4px 14px;
+    border-radius: 10px;
+    background: var(--m-ink);
+    color: #fff;
+    translate: -50% 0;
+    animation: m-rise 200ms var(--m-ease);
+  }
+  @keyframes m-rise {
+    from {
+      opacity: 0;
+      translate: -50% 8px;
+    }
+  }
+  /* A toast can end in one action. */
+  .m-toast:has(> .m-button) {
+    padding-right: 4px;
+  }
+  .m-toast > .m-button {
+    color: #fff;
+    font-weight: 500;
+  }
+  .m-toast > .m-button:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  /*
+   * A narrow window under a finger: a phone held upright. The canvas comes first: one row of tools, two short
+   * bars at the top, and each panel opens beside the bar that shows it, one at a time (`setPanel`).
+   * `shared/narrow.ts` has the same numbers. With a mouse a narrow window is laid out as a wide one is: there a
+   * component is dragged out of the panel and onto the board.
+   */
+  @media (width < 600px) and (pointer: coarse) {
+    .m-chrome[data-dock] {
+      --m-dock-room: 76px;
+    }
+    /* The line across the top takes no press itself: the board shows between the name and the view bar. */
+    .m-chrome > .m-topline {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .m-topline > * {
+      flex: none;
+    }
+    /* The board's name. It is as wide as the name and its button, and gives way before the view bar would. */
+    .m-topline > .m-name {
+      position: relative;
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+    .m-name > .m-toolbar-name {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: none;
+      padding: 0 0 0 12px;
+      font-weight: 600;
+    }
+    /* A press anywhere on the name is a press on its button, which is measured from the pill and not from itself. */
+    .m-toolbar.m-name .m-icon-button {
+      position: static;
+    }
+    .m-toolbar.m-name .m-icon-button::before {
+      inset: 0;
+    }
+    /* So the dot for tokens not yet saved is over the button from there too. */
+    .m-name .m-icon-button[data-unsaved="true"]::after {
+      top: 9px;
+      right: 9px;
+    }
+    /* The panel drops from the board's name, which shows it and hides it, so it has no header of its own. The tools stay in reach under it. */
+    .m-chrome > .m-panel[data-side="left"] {
+      --m-from: 0px;
+      top: 68px;
+      right: 12px;
+      bottom: auto;
+      width: auto;
+      height: 50%;
+    }
+    .m-chrome > .m-panel[data-side="left"] > .m-panel-body > .m-panel-bar:first-child {
+      padding-top: var(--m-inset);
+    }
+    /* The selection's panel is as wide as the window. */
+    .m-chrome > .m-panel[data-side="selection"] {
+      right: 12px;
+      width: auto;
+    }
+    /* A component's details are too, under the line with the board's name. */
+    .m-chrome > .m-details {
+      top: 68px;
+      left: 12px;
+      width: calc(100% - 24px);
+      max-height: calc(100% - 68px - var(--m-dock-room));
+    }
+  }
+
+  /*
+   * Under a finger. What is pressed on the bars and at the top of a panel is 44 across to it: the buttons
+   * look the same, stand further apart, and take a press from the room around them. The rows of a list,
+   * the tabs and the lines of a menu are 44 tall.
+   */
+  @media (pointer: coarse) {
+    .m-chrome {
+      --m-tool-gap: 8px;
+    }
+    .m-toolbar .m-separator[data-direction="vertical"] {
+      margin: 0;
+    }
+    :is(.m-toolbar, .m-panel-header, .m-details-header) :is(.m-button, .m-icon-button) {
+      position: relative;
+    }
+    :is(.m-toolbar, .m-panel-header, .m-details-header) :is(.m-button, .m-icon-button)::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .m-toolbar .m-button:not([data-size="large"])::before {
+      inset: -8px -4px;
+    }
+    :is(.m-panel-header, .m-details-header) .m-icon-button::before {
+      inset: -8px;
+    }
+    /* The last one is 6 from the edge of the panel, which is where a press on it ends. */
+    :is(.m-panel-header, .m-details-header) .m-icon-button:last-child::before {
+      right: calc(-1 * var(--m-overhang));
+      left: -10px;
+    }
+    :is(.m-menu-item, .m-row) {
+      min-height: 44px;
+    }
+    /* A menu of taller lines may be as tall as the window. */
+    .m-menu {
+      max-height: calc(100dvh - 16px);
+    }
+    .m-tabs {
+      height: 44px;
+    }
+    :is(.m-tab, .m-tab-pill) {
+      height: 40px;
+    }
+    /* A tab takes a press from the whole height of the track it is on. */
+    .m-tab::before {
+      content: "";
+      position: absolute;
+      inset: -2px 0;
+    }
+    .m-segmented[data-size="large"] .m-segment {
+      width: 44px;
+      height: 44px;
+    }
+
+    /* The selection's bar is a toolbar: the same height, the same buttons, as far apart. */
+    .m-stylebar {
+      gap: 8px;
+      height: 48px;
+      border-radius: 16px;
+    }
+    .m-stylebar .m-icon-button {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      color: var(--m-text);
+    }
+    .m-stylebar .m-icon-button > svg {
+      width: 18px;
+      height: 18px;
+    }
+    .m-popover[data-size="compact"] {
+      gap: 8px;
+    }
+    .m-popover[data-size="compact"] .m-icon-button {
+      position: relative;
+      width: 36px;
+      height: 36px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .m-stylebar .m-separator[data-direction="vertical"] {
+      margin: 0;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatches {
+      gap: 16px;
+      height: 36px;
+      padding: 0 8px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatch {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      border-radius: 14px;
+    }
+    :is(.m-stylebar, .m-popover[data-size="compact"]) .m-swatch::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+
+    /* Fields, and the rows they are on. */
+    :is(.m-field, .m-select) {
+      height: 44px;
+      padding: 0 12px;
+    }
+    .m-property {
+      min-height: 44px;
+    }
+    .m-switch::before {
+      content: "";
+      position: absolute;
+      inset: -13px -7px;
+    }
+    .m-segmented:not([data-size="large"]) .m-segment {
+      position: relative;
+      height: 40px;
+    }
+    .m-segmented[data-size="compact"] .m-segment {
+      width: 44px;
+    }
+    .m-segmented:not([data-size="large"]) .m-segment::before {
+      content: "";
+      position: absolute;
+      inset: -2px 0;
+    }
+
+    /* A panel: the name over each part, and the button at its end. */
+    :is(.m-panel-section-header, .m-heading) {
+      height: 44px;
+    }
+    .m-panel-section-header .m-icon-button {
+      position: relative;
+    }
+    .m-panel-section-header .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px 0 -8px -16px;
+    }
+
+    .m-panel-footer .m-button {
+      position: relative;
+    }
+    .m-panel-footer .m-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px 0;
+    }
+
+    /* A row takes a press over its whole height. Lock and hide are 44 apart, and so is the mark that folds a row. */
+    .m-row-label {
+      height: 44px;
+    }
+    .m-list-row > .m-row[data-tree="true"] {
+      contain-intrinsic-size: auto 44px;
+    }
+    .m-row-fold {
+      position: relative;
+      height: 44px;
+    }
+    .m-row-fold.m-fold::before {
+      content: "";
+      position: absolute;
+      inset: 0 -13px;
+    }
+    .m-row > .m-row-end {
+      gap: 16px;
+      padding: 0 8px;
+    }
+    .m-row-end .m-icon-button {
+      position: relative;
+    }
+    .m-row-end .m-icon-button::before {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+  }
+}
+
+/*
+ * The canvas. The elements between the shadow root and a project component
+ * (.m-app, .m-canvas, .m-world, .m-component, .m-live) set no inherited
+ * property, so a component inherits from the page's <body> exactly as it does
+ * in the app. Matter's own items reset with .m-ui. The one exception is the
+ * cursor under the Interact tool, which .m-world puts back to the page's own.
+ */
+@layer canvas {
+  .m-canvas {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--m-bg);
+    touch-action: none;
+    /* A finger held still opens Matter's menu, and not the browser's sheet for a link or a picture. */
+    -webkit-touch-callout: none;
+    outline: none;
+  }
+  /* The dots, painted by canvas/dot-grid.ts. */
+  .m-grid {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .m-world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+  }
+  /* While it is being zoomed the board is kept as one picture, which is scaled, and not painted again at each step. It is painted sharp again when the zoom stops. */
+  .m-world[data-zooming="true"] {
+    will-change: transform;
+  }
+  .m-item {
+    position: absolute;
+    display: block;
+  }
+  /*
+   * What is painted over what is a number on each thing, from 1 at the back.
+   * These are over all of them: what a tool is about to put down, the words
+   * being typed, and the connector being drawn.
+   */
+  .m-world > :is(.m-footprint, .m-wording, .m-arrows[data-draft="true"]) {
+    z-index: 1000000;
+  }
+  /* A component in use is over its neighbors, so a menu it opens is not under one of them. */
+  .m-canvas[data-tool="interact"] .m-world > .m-item:focus-within {
+    z-index: 1000000 !important;
+  }
+  /* Interact: the board is there to move around in, and a component shows the cursor it would in the app. */
+  .m-canvas[data-tool="interact"],
+  .m-canvas[data-tool="interact"] .m-ui.m-item {
+    cursor: grab;
+  }
+  .m-canvas[data-tool="interact"] .m-world {
+    cursor: auto;
+  }
+  /* Preview: one screen on a plain, darker ground. The dots, the names and everything else on the board are away. On a board with no screens data-preview is "board": only the ground changes. */
+  .m-canvas {
+    transition: background-color 160ms var(--m-ease);
+  }
+  .m-canvas[data-preview] {
+    background-color: var(--m-empty-2);
+  }
+  .m-canvas[data-preview="true"] :is(.m-grid, .m-title, .m-screen-play, .m-arrows, .m-arrow-label, .m-world > .m-item:not([data-previewed="true"])) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .m-canvas[data-preview="board"] .m-screen-play {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* What is locked takes no press with the Select tool: the press is on whatever is behind it. Its Preview button is still a button, and in Preview it is used like anything else. */
+  .m-canvas[data-tool="select"] .m-world > [data-locked],
+  .m-canvas[data-tool="select"] .m-world > [data-locked] *:not(.m-screen-play, .m-screen-play *) {
+    pointer-events: none;
+  }
+  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape):hover {
+    outline: calc(1.5px / var(--m-zoom, 1)) solid var(--m-accent);
+  }
+  /* Over something in a group, a press picks the group. The group has the line, and the thing under the pointer has none. Only that thing is told, since a word on the canvas has the browser style the whole board again. */
+  .m-canvas[data-tool="select"] :is(.m-note, .m-text, .m-image, .m-shape)[data-over-group]:hover,
+  .m-canvas[data-tool="select"] .m-component[data-over-group]:hover > .m-live {
+    outline: none;
+  }
+  .m-canvas[data-tool="select"] .m-arrows[data-over-group] .m-arrow:not([data-selected="true"]):hover > .m-arrow-band {
+    stroke: none;
+  }
+
+  /* What is typed into: a note's or a text's words. The hidden copy gives the box its size. */
+  .m-words,
+  .m-edit::after,
+  .m-edit textarea {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .m-words {
+    display: block;
+    width: 100%;
+  }
+  .m-edit {
+    display: grid;
+    width: 100%;
+  }
+  .m-edit::after {
+    content: attr(data-value) " ";
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .m-edit textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    resize: none;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .m-edit textarea::placeholder {
+    color: rgba(20, 20, 15, 0.35);
+  }
+
+  /*
+   * A component's own words while they are typed where they are drawn. The component goes on drawing them;
+   * this is a text box over them, set in the same type (canvas/WordEditor.tsx copies it) and with no ink,
+   * so all it adds is the caret and the selection. One line is as wide as its words; more keep the width they run to.
+   */
+  .m-wording {
+    position: absolute;
+    display: grid;
+    min-width: 2px;
+    color: transparent;
+    white-space: pre;
+  }
+  .m-wording[data-wraps="true"] {
+    white-space: pre-wrap;
+  }
+  .m-wording::after {
+    content: attr(data-value) " ";
+    grid-area: 1 / 1;
+    visibility: hidden;
+    white-space: inherit;
+  }
+  .m-wording textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    resize: none;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    white-space: inherit;
+    overflow-wrap: inherit;
+    word-break: inherit;
+    word-spacing: inherit;
+    text-transform: inherit;
+    text-indent: inherit;
+    text-align: inherit;
+    text-rendering: inherit;
+  }
+  .m-wording textarea::selection {
+    color: transparent;
+    background: color-mix(in srgb, var(--m-accent) 30%, transparent);
+  }
+
+  /*
+   * Note. A sheet of paper held
+   * at the top: square corners, a thin lower edge, and a shadow that is
+   * narrower than the sheet and falls below it, as if the foot stands off the board.
+   * With no data-step its words are 15/21, as in every note made before.
+   */
+  .m-note {
+    display: flex;
+    padding: 14px 16px;
+    border-radius: 2px;
+    background: var(--m-tint);
+    box-shadow:
+      inset 0 -1px 0 rgba(20, 20, 15, 0.07),
+      0 1px 2px rgba(20, 20, 15, 0.1),
+      0 8px 8px -6px rgba(20, 20, 15, 0.2),
+      0 20px 20px -14px rgba(20, 20, 15, 0.28);
+    font-size: 15px;
+    line-height: 21px;
+  }
+  /* The type of a note with room to spare. It steps down as words are added (spec.md). */
+  .m-note[data-step="1"] {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .m-note[data-step="2"] {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .m-note[data-step="3"] {
+    font-size: 17px;
+    line-height: 23px;
+  }
+
+  /* While a note asks whether every word fits, its words are not broken to make them fit (canvas/items.tsx). */
+  .m-note[data-whole="true"] .m-words,
+  .m-note[data-whole="true"] .m-edit::after,
+  .m-note[data-whole="true"] .m-edit textarea {
+    overflow-wrap: normal;
+  }
+
+  /* The tints of a note and a section. A shape's fill uses them too. */
+  :is(.m-note, .m-section, .m-shape)[data-color="yellow"] {
+    --m-tint: var(--m-note-yellow);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="pink"] {
+    --m-tint: var(--m-note-pink);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="blue"] {
+    --m-tint: var(--m-note-blue);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="green"] {
+    --m-tint: var(--m-note-green);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="purple"] {
+    --m-tint: var(--m-note-purple);
+  }
+  :is(.m-note, .m-section, .m-shape)[data-color="gray"] {
+    --m-tint: var(--m-note-gray);
+  }
+
+  /* The colors of lines: a connector, and a shape's border. */
+  :is(.m-arrow, .m-shape) {
+    --m-stroke: var(--m-strong-ink);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="yellow"] {
+    --m-stroke: var(--m-strong-yellow);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="pink"] {
+    --m-stroke: var(--m-strong-pink);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="blue"] {
+    --m-stroke: var(--m-strong-blue);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="green"] {
+    --m-stroke: var(--m-strong-green);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="purple"] {
+    --m-stroke: var(--m-strong-purple);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="gray"] {
+    --m-stroke: var(--m-strong-gray);
+  }
+  :is(.m-arrow, .m-shape)[data-stroke="none"] {
+    --m-stroke: transparent;
+  }
+
+  /* Text: the four sizes. A shape's words come in the same four. */
+  :is(.m-text, .m-shape) {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 500;
+  }
+  :is(.m-text, .m-shape)[data-size="small"] {
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+  }
+  :is(.m-text, .m-shape)[data-size="large"] {
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  :is(.m-text, .m-shape)[data-size="huge"] {
+    font-size: 56px;
+    line-height: 64px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+
+  .m-text[data-fixed="false"] :is(.m-words, .m-edit::after, .m-edit textarea) {
+    white-space: pre;
+  }
+  .m-text[data-fixed="false"] .m-edit {
+    min-width: 2ch;
+  }
+
+  /* Shape: its outline, drawn to its size, and the words in the middle of it. How far in they are kept is worked out from the outline and set as padding. */
+  .m-shape {
+    --m-tint: var(--m-paper);
+    display: flex;
+    align-items: center;
+    text-align: center;
+  }
+  .m-shape[data-color="none"] {
+    --m-tint: transparent;
+  }
+  .m-shape[data-align="left"] {
+    text-align: left;
+  }
+  .m-shape[data-align="right"] {
+    text-align: right;
+  }
+  .m-shape-outline {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: var(--m-tint);
+    stroke: var(--m-stroke);
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* The front edge of a cylinder's lid is a line and nothing more. */
+  .m-shape-outline [data-part="lid"] {
+    fill: none;
+  }
+  .m-shape-words {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .m-shape textarea {
+    text-align: inherit;
+  }
+
+  /* Image */
+  .m-image {
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--m-fill);
+  }
+  .m-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  .m-image::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(20, 20, 15, 0.12);
+    pointer-events: none;
+  }
+  /* An empty image: the squares that stand for nothing there, with the way to fill it in the middle. It is solid, so it reads the same on the board and on a frame of any color. */
+  .m-image[data-empty="true"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    container: m-image / size;
+    background: repeating-conic-gradient(var(--m-empty) 0 25%, var(--m-empty-2) 0 50%) 0 0 / 24px 24px;
+    color: var(--m-text-2);
+  }
+  .m-image[data-empty="true"] > .m-button {
+    background: var(--m-surface);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 1px 2px rgba(20, 20, 15, 0.08);
+    color: var(--m-text);
+  }
+  .m-image[data-empty="true"] > .m-button:hover {
+    background: var(--m-bg);
+  }
+  /* Too small for both, it keeps the button. Too small for that, the mark. What is kept has 8 clear around it. */
+  @container m-image (width < 120px) or (height < 44px) {
+    .m-image[data-empty="true"] > .m-button {
+      display: none;
+    }
+  }
+  @container m-image ((width >= 120px) and (44px <= height < 72px)) or (width < 36px) or (height < 36px) {
+    .m-image-mark {
+      display: none;
+    }
+  }
+
+  /* A section and a frame take the pointer all over, so a click on the empty part of one picks it (canvas/gestures.ts). */
+  .m-section {
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--m-tint) 38%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-tint) 60%, rgba(20, 20, 15, 0.18));
+  }
+  .m-section[data-color="gray"] {
+    background: rgba(20, 20, 15, 0.035);
+    box-shadow: inset 0 0 0 1px var(--m-line);
+  }
+  .m-title {
+    position: absolute;
+    display: block;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+  .m-title:hover {
+    background: var(--m-hover);
+  }
+  .m-title input {
+    width: 100%;
+    min-width: 6ch;
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+    field-sizing: content;
+  }
+  .m-section > .m-title {
+    left: 10px;
+    top: 10px;
+    max-width: calc(100% - 20px);
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  .m-frame {
+    border-radius: 2px;
+    background: var(--m-page, #fff);
+    box-shadow:
+      0 0 0 1px var(--m-line),
+      0 4px 14px -6px rgba(20, 20, 15, 0.14);
+  }
+  /* A label above an item keeps its size on screen however far the board is zoomed. */
+  .m-frame > .m-title,
+  .m-component-label {
+    left: -4px;
+    bottom: 100%;
+    transform-origin: left bottom;
+    scale: calc(1 / var(--m-zoom, 1));
+    padding: 2px 4px 4px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .m-frame > .m-title {
+    max-width: calc(100% * var(--m-zoom, 1));
+    border-radius: 4px;
+  }
+  .m-item[data-selected="true"] > .m-title {
+    color: var(--m-accent);
+  }
+  /* The way to try a screen, on the line of its name, at the other end. */
+  .m-screen-play {
+    position: absolute;
+    right: -4px;
+    bottom: 100%;
+    display: block;
+    padding: 4px 4px 6px;
+    border-radius: 4px;
+    color: var(--m-text-2);
+    transform-origin: right bottom;
+    scale: calc(1 / var(--m-zoom, 1));
+    pointer-events: auto;
+  }
+  .m-screen-play:hover {
+    background: var(--m-hover);
+    color: var(--m-text);
+  }
+  .m-frame[data-selected="true"] .m-screen-play {
+    color: var(--m-accent);
+  }
+  .m-frame[data-selected="true"] .m-screen-play:hover {
+    background: var(--m-accent-soft);
+  }
+  /* The name gives way to it: it is 20 wide. */
+  .m-frame:has(.m-screen-play) > .m-title {
+    max-width: calc(100% * var(--m-zoom, 1) - 28px);
+  }
+  .m-edge {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+  }
+  .m-edge[data-edge="n"],
+  .m-edge[data-edge="s"] {
+    left: 0;
+    right: 0;
+    height: 10px;
+  }
+  .m-edge[data-edge="w"],
+  .m-edge[data-edge="e"] {
+    top: 0;
+    bottom: 0;
+    width: 10px;
+  }
+  .m-edge[data-edge="n"] {
+    top: -5px;
+  }
+  .m-edge[data-edge="s"] {
+    bottom: -5px;
+  }
+  .m-edge[data-edge="w"] {
+    left: -5px;
+  }
+  .m-edge[data-edge="e"] {
+    right: -5px;
+  }
+  /* In Preview a screen is used right up to its edge. */
+  .m-canvas[data-tool="interact"] .m-edge {
+    pointer-events: none;
+  }
+
+  /* Component: the project's own, drawn in the page and slotted in here. */
+  .m-live {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* The frame a screen is run in under Interact. It lies over the copy on the board, exactly as large, and is unseen until it has painted. */
+  .m-screen {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .m-screen[data-shown="false"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* A filled tag, so it reads cleanly over a frame's title when the component sits in the frame's corner. */
+  .m-component-label {
+    position: absolute;
+    display: block;
+    left: 0;
+    padding: 1px 6px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    background: var(--m-accent);
+    color: #fff;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    /* Hidden, it must not take a press meant for what is under it. */
+    pointer-events: none;
+    cursor: grab;
+  }
+  /* The gap between the tag and the component still counts as the component, so the pointer can cross it. */
+  .m-component-label::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 4px;
+  }
+  .m-canvas[data-tool="select"] .m-component:hover > .m-component-label,
+  .m-component[data-selected="true"] > .m-component-label {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .m-canvas[data-tool="select"] .m-component:hover > .m-live {
+    outline: calc(1px / var(--m-zoom, 1)) solid var(--m-accent);
+  }
+  .m-problem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: 320px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--m-surface);
+    box-shadow: inset 0 0 0 1px var(--m-line-strong);
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  /* Arrows */
+  .m-arrows {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .m-arrow {
+    --m-weight: 2.5px;
+  }
+  .m-arrow[data-weight="thin"] {
+    --m-weight: 1.5px;
+  }
+  .m-arrow[data-weight="thick"] {
+    --m-weight: 4.5px;
+  }
+  /* A line always shows its own color, selected or not. */
+  .m-arrow-line {
+    fill: none;
+    stroke: var(--m-stroke);
+    stroke-width: var(--m-weight);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* A filled end. The open arrow is an .m-arrow-line. */
+  .m-arrow-head {
+    fill: var(--m-stroke);
+    stroke: var(--m-stroke);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+  }
+  /* What says a connector is selected: a soft band under the line, 4 past each side of it on screen. Under the pointer it is fainter. */
+  .m-arrow-band {
+    fill: none;
+    stroke: none;
+    stroke-width: calc(var(--m-weight) + 8px / var(--m-zoom, 1));
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .m-canvas[data-tool="select"] .m-arrow:hover > .m-arrow-band {
+    stroke: var(--m-accent-soft);
+  }
+  .m-arrow[data-selected="true"] > .m-arrow-band,
+  .m-canvas[data-tool="select"] .m-arrow[data-selected="true"]:hover > .m-arrow-band {
+    stroke: var(--m-accent-ring);
+  }
+  /* What takes the press for an arrow: the line and 8 more on each side of it on screen, however far the board is zoomed. */
+  .m-arrow-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: calc(var(--m-weight) + 16px / var(--m-zoom, 1));
+    pointer-events: stroke;
+  }
+  /* A connector's words, centered on a point of its line. The line is cut away behind this box, so its padding is the gap. */
+  .m-arrow-label {
+    position: absolute;
+    display: block;
+    width: max-content;
+    max-width: 200px;
+    padding: 2px 8px;
+    translate: -50% -50%;
+    font-size: 14px;
+    line-height: 20px;
+    text-align: center;
+    cursor: grab;
+  }
+  .m-arrow-label textarea {
+    text-align: inherit;
+  }
+
+
+  /* Selection, drawn in screen space so its lines stay thin at any zoom. */
+  .m-overlay {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+  /* A line around what is selected, and around what the pointer is over in the Layers list, the same as when it is over the thing itself. */
+  .m-outline {
+    position: absolute;
+    display: block;
+    box-shadow: 0 0 0 1.5px var(--m-accent);
+    border-radius: 1px;
+  }
+  .m-outline[data-quiet="true"] {
+    box-shadow: 0 0 0 1px var(--m-accent);
+    opacity: 0.6;
+  }
+  /* What a selected container lays out: a dashed line around each thing directly in it, so a container reads apart from a component that holds nothing. */
+  .m-outline[data-part="held"] {
+    box-shadow: none;
+    outline: 1px dashed var(--m-accent);
+    outline-offset: -1px;
+    opacity: 0.6;
+  }
+  /* A component the pointer is over has the thinner line it has on the board, so one inside a page reads apart from the one that is selected. */
+  .m-outline[data-pointed="true"][data-kind="component"] {
+    box-shadow: 0 0 0 1px var(--m-accent);
+  }
+  /* The line around a group, 4 clear of what is in it, so it reads apart from the line around one thing. */
+  .m-outline[data-part="group"] {
+    border-radius: 4px;
+  }
+  /* Under the pointer, or under its row in Layers. */
+  .m-outline[data-part="group"][data-pointed="true"] {
+    box-shadow: 0 0 0 1px var(--m-accent);
+  }
+  /* The edge of the group the person is inside. */
+  .m-outline[data-part="group"][data-inside="true"] {
+    box-shadow: none;
+    outline: 1px dashed var(--m-accent);
+    outline-offset: 0;
+    opacity: 0.6;
+  }
+  /* What an arrow end would attach to. */
+  .m-outline[data-target="true"] {
+    box-shadow: 0 0 0 2px var(--m-accent);
+    border-radius: 3px;
+    background: var(--m-accent-soft);
+  }
+  /* What would take a dragged component. Only a line, so what is in it keeps its own colors. */
+  .m-outline[data-target="drop"] {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+  /* A name on the corner of an outline. */
+  .m-drop-name {
+    position: absolute;
+    display: block;
+    translate: -2px calc(-100% - 2px);
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--m-accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  /* No room over it in the window: the name goes inside, in the same corner. */
+  .m-drop-name[data-inside="true"] {
+    translate: 0 0;
+  }
+  /*
+   * Looking inside a component. A part has a purple line and never a blue
+   * one: it can be read and not changed. "part" is the one selected, "over"
+   * the one under the pointer, and "around" the component on the board that
+   * it is all in. That one is dashed, as what holds something always is, and
+   * stands 2 clear, so it is still seen where a part fills the whole component.
+   */
+  .m-outline[data-look="part"] {
+    box-shadow: 0 0 0 1.5px var(--m-strong-purple);
+  }
+  .m-outline[data-look="over"] {
+    box-shadow: 0 0 0 1px var(--m-strong-purple);
+  }
+  .m-outline[data-look="around"] {
+    box-shadow: none;
+    outline: 1px dashed var(--m-strong-purple);
+    outline-offset: 2px;
+  }
+  .m-drop-name[data-look] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    translate: -1.5px calc(-100% - 1.5px);
+    background: var(--m-strong-purple);
+  }
+  .m-drop-name[data-look="over"] {
+    translate: -1px calc(-100% - 1px);
+    background: var(--m-surface);
+    box-shadow: 0 0 0 1px var(--m-strong-purple);
+    color: var(--m-strong-purple);
+  }
+  /* No room over it in the window: the tag goes inside, in the same corner. */
+  .m-drop-name[data-look][data-inside="true"] {
+    translate: 0 0;
+  }
+  /* While a part is pointed at or selected, the component around it does not also show its own blue line and name under the pointer. */
+  .m-canvas .m-component[data-looking]:hover > .m-live {
+    outline: none;
+  }
+  .m-canvas .m-component[data-looking]:not([data-selected="true"]) > .m-component-label {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Where a dragged component would go among what a page or another component holds. */
+  .m-drop-line {
+    position: absolute;
+    display: block;
+    border-radius: 1.5px;
+    background: var(--m-accent);
+  }
+  .m-drop-line[data-axis="x"] {
+    width: 3px;
+    margin-left: -1.5px;
+  }
+  .m-drop-line[data-axis="y"] {
+    height: 3px;
+    margin-top: -1.5px;
+  }
+  /* A line through everything the dragged box is lined up with. */
+  .m-guide {
+    position: absolute;
+    display: block;
+    background: var(--m-guide);
+  }
+  .m-guide[data-axis="x"] {
+    width: 1px;
+    margin-left: -0.5px;
+  }
+  .m-guide[data-axis="y"] {
+    height: 1px;
+    margin-top: -0.5px;
+  }
+  /* A gap that matches the gap beside it: a line across it with a tick at each end. */
+  .m-gap {
+    position: absolute;
+    display: block;
+    background: var(--m-guide);
+  }
+  .m-gap::before,
+  .m-gap::after {
+    content: "";
+    position: absolute;
+    background: var(--m-guide);
+  }
+  .m-gap[data-axis="x"] {
+    height: 1px;
+    margin-top: -0.5px;
+  }
+  .m-gap[data-axis="x"]::before,
+  .m-gap[data-axis="x"]::after {
+    top: -4px;
+    width: 1px;
+    height: 9px;
+  }
+  .m-gap[data-axis="x"]::before {
+    left: 0;
+  }
+  .m-gap[data-axis="x"]::after {
+    right: 0;
+  }
+  .m-gap[data-axis="y"] {
+    width: 1px;
+    margin-left: -0.5px;
+  }
+  .m-gap[data-axis="y"]::before,
+  .m-gap[data-axis="y"]::after {
+    left: -4px;
+    width: 9px;
+    height: 1px;
+  }
+  .m-gap[data-axis="y"]::before {
+    top: 0;
+  }
+  .m-gap[data-axis="y"]::after {
+    bottom: 0;
+  }
+  /* The size of what is selected, under it. */
+  .m-size {
+    position: absolute;
+    display: block;
+    translate: -50% 8px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--m-accent);
+    color: #fff;
+    font-size: 11px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* An end of the one selected connector: solid where it is attached, open where it is left at a point. */
+  .m-end {
+    position: absolute;
+    display: block;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px var(--m-accent);
+    pointer-events: auto;
+    cursor: grab;
+  }
+  .m-end[data-attached="true"] {
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  /* Takes the press 6 past the dot. */
+  .m-end::before,
+  .m-bend::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  /* The middle of a run of an elbow, to drag it sideways. */
+  .m-bend {
+    position: absolute;
+    display: block;
+    width: 18px;
+    height: 5px;
+    margin: -2.5px 0 0 -9px;
+    border-radius: 2.5px;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    pointer-events: auto;
+    cursor: ns-resize;
+  }
+  .m-bend[data-axis="y"] {
+    width: 5px;
+    height: 18px;
+    margin: -9px 0 0 -2.5px;
+    cursor: ew-resize;
+  }
+
+  /* A dot outside the middle of a side, to draw a connector from. The button is the 24 it grows to, so it takes the press before it has grown. */
+  .m-side-dot {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border-radius: 50%;
+    color: #fff;
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+  .m-side-dot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--m-accent) 55%, #fff);
+    box-shadow: 0 0 0 4.5px #fff;
+    scale: 0.3334;
+    transition: scale 120ms var(--m-ease);
+  }
+  .m-side-dot > svg {
+    position: relative;
+    opacity: 0;
+  }
+  .m-side-dot:is(:hover, [data-hover="true"], [data-pressed="true"])::before {
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    scale: 1;
+  }
+  .m-side-dot:is(:hover, [data-hover="true"], [data-pressed="true"]) > svg {
+    opacity: 1;
+  }
+  .m-side-dot[data-pressed="true"]::before {
+    background: color-mix(in srgb, var(--m-accent) 82%, #000);
+  }
+  /* The middle of each side of what an arrow end is over, to fix the end to. The one it would be fixed to is larger. */
+  .m-side-mark {
+    position: absolute;
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--m-accent) 55%, #fff);
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  .m-side-mark[data-on="true"] {
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    background: var(--m-accent);
+  }
+  .m-handle {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+  }
+  .m-handle[data-shape="dot"] {
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 2.5px;
+    background: #fff;
+    box-shadow: 0 0 0 1.5px var(--m-accent);
+  }
+  .m-handle:is([data-handle="nw"], [data-handle="se"]) {
+    cursor: nwse-resize;
+  }
+  .m-handle:is([data-handle="ne"], [data-handle="sw"]) {
+    cursor: nesw-resize;
+  }
+  .m-handle:is([data-handle="n"], [data-handle="s"]) {
+    cursor: ns-resize;
+  }
+  .m-handle:is([data-handle="e"], [data-handle="w"]) {
+    cursor: ew-resize;
+  }
+  /*
+   * Sizer: the edge between two things in a container. It is as long as the
+   * edge and 12 across on screen, more where the gap is wider. ::before is
+   * the line, ::after the grip in the middle of it.
+   */
+  .m-sizer {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+  }
+  .m-sizer[data-axis="x"] {
+    cursor: col-resize;
+  }
+  .m-sizer[data-axis="y"] {
+    cursor: row-resize;
+  }
+  .m-sizer::before {
+    content: "";
+    position: absolute;
+    border-radius: 1px;
+    background: var(--m-accent);
+    opacity: 0;
+    transition: opacity 100ms var(--m-ease);
+  }
+  .m-sizer[data-axis="x"]::before {
+    inset: 0 calc(50% - 1px);
+  }
+  .m-sizer[data-axis="y"]::before {
+    inset: calc(50% - 1px) 0;
+  }
+  .m-sizer::after {
+    content: "";
+    position: relative;
+    display: block;
+    flex: none;
+    width: 5px;
+    height: 20px;
+    border-radius: 2.5px;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 1.5px #fff;
+    transition:
+      height 100ms var(--m-ease),
+      width 100ms var(--m-ease),
+      opacity 100ms var(--m-ease);
+  }
+  .m-sizer[data-axis="y"]::after {
+    width: 20px;
+    height: 5px;
+  }
+  /* Nothing around it is selected: there is nothing to see until the pointer is on it. */
+  .m-sizer[data-shown="false"]:not(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    opacity: 0;
+  }
+  .m-sizer:is(:hover, [data-hover="true"], [data-dragged="true"])::before {
+    opacity: 1;
+  }
+  .m-sizer[data-axis="x"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    height: 32px;
+  }
+  .m-sizer[data-axis="y"]:is(:hover, [data-hover="true"], [data-dragged="true"])::after {
+    width: 32px;
+  }
+  /* Neither side has a size to set: a gray line, no grip, and the words are a Tooltip. */
+  .m-sizer[data-fixed="true"] {
+    cursor: default;
+  }
+  .m-sizer[data-fixed="true"]::before {
+    background: var(--m-text-3);
+  }
+  .m-sizer[data-fixed="true"]::after {
+    content: none;
+  }
+  /* While an edge is dragged: a dashed line at each other size it can stop at. */
+  .m-size-stop {
+    position: absolute;
+    display: block;
+  }
+  .m-size-stop[data-axis="x"] {
+    width: 0;
+    border-left: 1px dashed var(--m-accent);
+  }
+  .m-size-stop[data-axis="y"] {
+    height: 0;
+    border-top: 1px dashed var(--m-accent);
+  }
+  /* The size being set, beside the pointer. */
+  .m-size[data-at="pointer"] {
+    translate: 14px 14px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.m-sizer::before, .m-sizer::after) {
+      transition: none;
+    }
+  }
+  .m-marquee {
+    position: absolute;
+    display: block;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--m-accent);
+  }
+  /* What a tool would put down with a click, under the pointer: the thing itself, faint, and never in the way of a press. */
+  .m-footprint,
+  .m-footprint * {
+    pointer-events: none;
+  }
+  .m-footprint {
+    opacity: 0.55;
+  }
+  .m-text.m-footprint {
+    color: var(--m-text-3);
+  }
+  .m-draft {
+    position: absolute;
+    display: block;
+    border-radius: 8px;
+    background: var(--m-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--m-accent);
+  }
+  /* Where a component dragged out of a page would land: square, like the line around it once it is there. */
+  .m-draft[data-landing="true"] {
+    border-radius: 2px;
+  }
+  .m-capture {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+  .m-capture[data-cursor="grab"] {
+    cursor: grab;
+  }
+  .m-capture[data-cursor="grabbing"] {
+    cursor: grabbing;
+  }
+  .m-capture[data-cursor="text"] {
+    cursor: text;
+  }
+  .m-capture[data-cursor="place"],
+  .m-capture[data-cursor="look"] {
+    cursor: default;
+  }
+  /* What was selected gives way to what is being placed, which is what will be selected next. */
+  /* And a dragged component's name gives way while something would take it, so the marks there are in the clear. */
+  .m-component[data-selected="true"][data-hushed] > .m-component-label {
+    opacity: 0;
+  }
+  /*
+   * A component being placed: its middle under the pointer, scaled to the
+   * board's zoom, with the line around it that it will have once it is down.
+   * It is part of the board, so it passes under the panels, where a press
+   * would not put it down. Dragged from its tile it starts on a panel, so then
+   * it is over everything. Like the rest of the canvas it sets nothing a
+   * component would inherit, but for the pointer, which it never takes.
+   */
+  .m-placing {
+    position: fixed;
+    z-index: 0;
+    display: block;
+    width: max-content;
+    translate: -50% -50%;
+    pointer-events: none;
+  }
+  .m-placing[data-held="true"] {
+    z-index: 11;
+  }
+  .m-placing::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    /* The zoom is not inherited, so the line takes it from the component it is around. */
+    --m-zoom: inherit;
+    border-radius: calc(1px / var(--m-zoom, 1));
+    box-shadow: 0 0 0 calc(1.5px / var(--m-zoom, 1)) var(--m-accent);
+  }
+  .m-placing-box {
+    position: relative;
+    display: block;
+    opacity: 0.8;
+  }
+  /* While something would take it, a dragged component steps down and to the right of the pointer and goes fainter, so the line where it would land is in the clear. */
+  .m-placing {
+    transition: translate 120ms var(--m-ease);
+  }
+  .m-placing[data-taken="true"] {
+    translate: calc(-50% + 12px) calc(-50% + 12px);
+  }
+  .m-placing[data-taken="true"] > .m-placing-box {
+    opacity: 0.6;
+  }
+  .m-placing-box {
+    transition: opacity 120ms var(--m-ease);
+  }
+  /* The same for components dragged on the board itself. */
+  .m-world > .m-component {
+    transition:
+      translate 120ms var(--m-ease),
+      opacity 120ms var(--m-ease);
+  }
+  .m-canvas[data-taken="true"] .m-world > .m-component[data-selected="true"] {
+    translate: calc(12px / var(--m-zoom, 1)) calc(12px / var(--m-zoom, 1));
+    opacity: 0.6;
+  }
+  /* Its line goes with it. */
+  .m-outline[data-lifts="true"] {
+    transition:
+      translate 120ms var(--m-ease),
+      opacity 120ms var(--m-ease);
+  }
+  .m-canvas[data-taken="true"] .m-outline[data-lifts="true"] {
+    translate: 12px 12px;
+    opacity: 0.6;
+  }
+
+  /* Under a finger: a corner is drawn a little larger and takes a press from 44 around it. So do the dot a connector is drawn from and the way to try a screen. */
+  @media (pointer: coarse) {
+    .m-handle[data-shape="dot"] {
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border-radius: 3.5px;
+    }
+    .m-handle[data-shape="dot"]::before {
+      content: "";
+      position: absolute;
+      inset: -16px;
+    }
+    .m-side-dot {
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+    }
+    .m-side-dot::before {
+      inset: 10px;
+    }
+    .m-screen-play::before {
+      content: "";
+      position: absolute;
+      inset: -18px -12px -4px;
+    }
+  }
+}

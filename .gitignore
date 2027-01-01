@@ -3,3 +3,11 @@ dist/
 .DS_Store
 .env*
 *.log
+AGENTS.md
+CLAUDE.md
+.claude/
+output/
+test-results/
+
+# Boards made while trying the example apps
+examples/*/matter/
