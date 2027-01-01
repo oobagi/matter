@@ -36,7 +36,7 @@ describe("a hub", () => {
     expect(now.hub.memory).toBeGreaterThan(1_000_000);
     expect(now.hub.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(now.projects).toHaveLength(1);
-    expect(now.projects[0]).toMatchObject({ id: "shop", name: "shop", root: path.join(dir, "shop"), exists: true, state: "asleep", lastOpenedAt: "" });
+    expect(now.projects[0]).toMatchObject({ id: "shop", name: "shop", root: path.join(dir, "shop"), state: "asleep", lastOpenedAt: "" });
     expect(now.projects[0]?.boards.map(({ id, name }) => ({ id, name }))).toEqual([
       { id: "second", name: "Second" },
       { id: "first", name: "First" },
@@ -217,10 +217,24 @@ describe("a project that cannot start", () => {
     expect(await shop()).not.toHaveProperty("error");
   });
 
-  it("says so when its folder is gone", async () => {
+  it("is forgotten once its folder is gone", async () => {
     await clear(path.join(dir, "shop"));
-    expect(await shop()).toMatchObject({ exists: false, boards: [], state: "asleep" });
-    expect(await ask(hub.port, "/shop/")).toMatchObject({ status: 503, body: expect.stringContaining("There is no folder at") });
+    expect((await state()).projects).toEqual([]);
+    expect((await ask(hub.port, "/shop/")).status).toBe(404);
+  });
+
+  it("is forgotten when its page is asked for first", async () => {
+    await clear(path.join(dir, "shop"));
+    expect((await ask(hub.port, "/shop/")).status).toBe(404);
+    expect((await state()).projects).toEqual([]);
+  });
+
+  it("has its server stopped when its folder goes while it runs", async () => {
+    await ask(hub.port, "/shop/");
+    const pid = (await shop()).pid as number;
+    await clear(path.join(dir, "shop"));
+    expect((await state()).projects).toEqual([]);
+    await until(() => !isAlive(pid), "its server is gone");
   });
 
   it("is asleep, not failed, when it is stopped while it starts", async () => {

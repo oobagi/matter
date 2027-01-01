@@ -39,7 +39,7 @@ To look around without a project of your own, `pnpm sample` in a clone opens the
 
 ### Running Matter
 
-One small server, the hub, serves every project at one address. The first `matter` you run is the hub, and stays in that terminal until you press `Ctrl+C`. Run `matter` on another folder and it adds that project to the hub, prints its link and is done. The hub's own address, `http://127.0.0.1:5300`, is the home page: every project and its boards, what is running and what it costs, with a button for a new board and one to stop a project.
+One small server, the hub, serves every project at one address. The first `matter` you run is the hub, and stays in that terminal until you press `Ctrl+C`. Run `matter` on another folder and it adds that project to the hub, prints its link and is done. The hub's own address, `http://127.0.0.1:5300`, is the home page: every project and its boards, what is running and what it costs, with a button for a new board and one to stop a project. A project is listed for as long as its folder is there: delete the folder, and it is gone from the hub too.
 
 | | |
 |---|---|

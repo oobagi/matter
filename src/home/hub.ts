@@ -36,7 +36,6 @@ async function change(method: "POST" | "DELETE", route: string, body?: unknown):
 }
 
 export const addProject = (root: string) => change("POST", "projects", { root });
-export const forgetProject = (id: string) => change("DELETE", `projects/${id}`);
 export const stopProject = (id: string) => change("POST", `projects/${id}/stop`);
 export const makeBoard = (id: string) => change("POST", `projects/${id}/boards`, { name: "" }) as Promise<BoardInfo>;
 
