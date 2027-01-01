@@ -142,10 +142,27 @@
   :is(.m-chrome, .m-layer)[data-bare] {
     opacity: 0;
   }
-  /* In Preview the panels are away the same way: only the bars along the bottom are left. */
-  .m-chrome[data-preview] > :is(.m-panel, .m-topline) {
+  /* In Preview the panels are away the same way. A screen has the whole window, so the bars along the bottom are away with them, and a board that is run where it is keeps them. Each bar is named, since a bar starts from Matter's look by itself and would not take this from the row. */
+  .m-chrome[data-preview] > :is(.m-panel, .m-topline),
+  .m-chrome[data-preview="screen"] > .m-dock > .m-toolbar {
     visibility: hidden;
     pointer-events: none;
+  }
+  /* The way back from a screen that has the window, in the corner. It goes once the pointer rests, unless the pointer or the keyboard is on it. */
+  .m-chrome > .m-leave {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    transition: opacity 160ms var(--m-ease);
+  }
+  .m-chrome > .m-leave[data-resting]:not(:hover, :focus-within) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .m-chrome > .m-leave {
+      transition: none;
+    }
   }
   .m-layer {
     position: fixed;
@@ -1744,11 +1761,11 @@
     grid-column: 3;
     justify-self: end;
   }
-  /* The tools give way before the view bar would leave the window: in Preview the screen's name is cut short. */
+  /* The tools give way before the view bar would leave the window. */
   .m-toolbar[data-bar="tools"] {
     min-width: 0;
   }
-  /* A name on a bar: of the screen that is shown in Preview, beside the way back, and on a phone of the board. */
+  /* A name on a bar: on a phone, the board's. */
   .m-toolbar-name {
     display: block;
     max-width: 240px;
@@ -2148,18 +2165,14 @@
   .m-canvas[data-tool="interact"] .m-world {
     cursor: auto;
   }
-  /* Preview: one screen on a plain, darker ground. The dots, the names and everything else on the board are away. On a board with no screens data-preview is "board": only the ground changes. */
+  /* Preview: one screen with the window to itself, on a plain, darker ground where it does not reach the edges. The dots, the names and everything else on the board are away. On a board with no screens data-preview is "board": only the ground changes. */
   .m-canvas {
     transition: background-color 160ms var(--m-ease);
   }
   .m-canvas[data-preview] {
     background-color: var(--m-empty-2);
   }
-  .m-canvas[data-preview="true"] :is(.m-grid, .m-title, .m-screen-play, .m-arrows, .m-arrow-label, .m-world > .m-item:not([data-previewed="true"])) {
-    visibility: hidden;
-    pointer-events: none;
-  }
-  .m-canvas[data-preview="board"] .m-screen-play {
+  .m-canvas[data-preview="true"] :is(.m-grid, .m-title, .m-arrows, .m-arrow-label, .m-world > .m-item:not([data-previewed="true"])) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -2538,7 +2551,7 @@
   .m-item[data-selected="true"] > .m-title {
     color: var(--m-accent);
   }
-  /* The way to try a screen, on the line of its name, at the other end. */
+  /* The way to try a screen, on the line of its name, at the other end. It is there while the screen is selected, in the color its name has then. */
   .m-screen-play {
     position: absolute;
     right: -4px;
@@ -2546,19 +2559,12 @@
     display: block;
     padding: 4px 4px 6px;
     border-radius: 4px;
-    color: var(--m-text-2);
+    color: var(--m-accent);
     transform-origin: right bottom;
     scale: calc(1 / var(--m-zoom, 1));
     pointer-events: auto;
   }
   .m-screen-play:hover {
-    background: var(--m-hover);
-    color: var(--m-text);
-  }
-  .m-frame[data-selected="true"] .m-screen-play {
-    color: var(--m-accent);
-  }
-  .m-frame[data-selected="true"] .m-screen-play:hover {
     background: var(--m-accent-soft);
   }
   /* The name gives way to it: it is 20 wide. */

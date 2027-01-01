@@ -42,12 +42,9 @@ describe("a narrow window", () => {
     expect(bottom).toBeLessThanOrEqual(844 - NARROW_DOCK);
   });
 
-  it("shows a whole screen in Preview above the bar", () => {
+  it("gives a phone's screen the whole of a phone in Preview", () => {
     const screen = { x: 100, y: 200, w: 390, h: 844 };
-    const camera = previewCamera(screen, { w: 390, h: 844 });
-    expect((screen.y + screen.h) * camera.z + camera.y).toBeLessThanOrEqual(844 - 76 + 1);
-    expect(screen.y * camera.z + camera.y).toBeGreaterThanOrEqual(15);
-    expect(camera.z).toBeCloseTo((844 - 16 - 76) / 844, 5);
+    expect(previewCamera(screen, { w: 390, h: 844 })).toEqual({ x: -100, y: -200, z: 1 });
   });
 
   it("has the same numbers in the stylesheet", () => {

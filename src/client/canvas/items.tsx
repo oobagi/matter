@@ -279,7 +279,7 @@ function Title({ id, title, editing, own = false }: { id: string; title: string;
   );
 }
 
-/** The way to try a screen, at the other end of the line of its name. With little room for it on the window there is none. */
+/** The way to try a screen, at the other end of the line of its name, while the screen is selected. With little room for it on the window there is none. */
 function ScreenPlay({ item }: { item: FrameItem }) {
   const fits = useStore((state) => item.w * state.camera.z >= 72);
   if (!fits) return null;
@@ -477,7 +477,7 @@ function PageView({ item, selected, editing, previewed, host, theme, held }: Vie
       </div>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} own />
-      <ScreenPlay item={item} />
+      {selected && <ScreenPlay item={item} />}
     </div>
   );
 }
@@ -489,7 +489,7 @@ function FrameView({ item, selected, editing, previewed, theme }: ViewProps<Fram
     <div className="m-ui m-item m-frame" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w, height: item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <Edges />
       <Title id={item.id} title={item.title} editing={editing} />
-      <ScreenPlay item={item} />
+      {selected && <ScreenPlay item={item} />}
     </div>
   );
 }

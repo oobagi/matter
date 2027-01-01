@@ -17,6 +17,7 @@ import { linkFor, setTool } from "../app/actions.ts";
 import { here } from "../app/base.ts";
 import { watchEscape } from "../app/escape.ts";
 import { LINKED, takeLinked, writeBack } from "../app/play.ts";
+import { stir, STIRS } from "../app/preview.ts";
 import { watchTokenCss } from "../app/tokens.ts";
 
 /** What a component in a screen asks of the board: a control written back, which a run keeps beside the board. Why one could not be drawn is said by the copy on the board. */
@@ -157,6 +158,8 @@ function run(element: HTMLIFrameElement, props: () => TreeProps, report: (runnin
   };
 
   view.addEventListener("wheel", onWheel, { passive: false });
+  // The window never hears the pointer in here, and the way back is shown while it moves.
+  for (const type of STIRS) view.addEventListener(type, stir, true);
   view.addEventListener("keydown", beforeEscape, true);
   view.addEventListener("keydown", onKeyDown);
   view.addEventListener("keyup", onKeyUp);
@@ -167,6 +170,7 @@ function run(element: HTMLIFrameElement, props: () => TreeProps, report: (runnin
     stopped = true;
     view.removeEventListener(RUNTIME_EVENT, adopt);
     view.removeEventListener("wheel", onWheel);
+    for (const type of STIRS) view.removeEventListener(type, stir, true);
     view.removeEventListener("keydown", beforeEscape, true);
     view.removeEventListener("keydown", onKeyDown);
     view.removeEventListener("keyup", onKeyUp);

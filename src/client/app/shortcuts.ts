@@ -12,7 +12,7 @@ import { deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSe
 import { openMenuByKey } from "./menu.ts";
 import { keyboardIsOn, watchKeyboard } from "./reach.ts";
 import { newScreen } from "./layout.ts";
-import { startPreview } from "./preview.ts";
+import { immersed, startPreview } from "./preview.ts";
 import { propertiesShown, setProperties } from "./sidebar.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
 
@@ -136,19 +136,22 @@ function componentsInUse(): boolean {
  */
 function viewKey(event: KeyboardEvent): boolean {
   const key = event.key.toLowerCase();
+  // A screen that has the window stays where it is. The keys are still taken, so the browser does not zoom the page in their place.
+  const move = (view: () => void) => {
+    if (!immersed(get())) view();
+  };
   if (event.metaKey || event.ctrlKey) {
     if (event.altKey) return false;
-    if (key === "=" || key === "+") zoomStep(1);
-    else if (key === "-") zoomStep(-1);
-    else if (key === "0") zoomTo(1);
+    if (key === "=" || key === "+") move(() => zoomStep(1));
+    else if (key === "-") move(() => zoomStep(-1));
+    else if (key === "0") move(() => zoomTo(1));
     else return false;
   } else if (event.altKey || !event.shiftKey) return false;
-  else if (event.code === "Digit1") zoomToFit();
+  else if (event.code === "Digit1") move(() => zoomToFit());
   else if (event.code === "Digit2") {
     // To the part that is being looked at, when one is.
     const part = selectedPartBox();
-    if (part) zoomToFit(part);
-    else zoomToSelection();
+    move(() => (part ? zoomToFit(part) : zoomToSelection()));
   } else if (event.code === "Digit3" && !componentsInUse()) zoomTo(0.5);
   else if (event.code === "Digit4" && !componentsInUse()) zoomTo(2);
   else return false;
