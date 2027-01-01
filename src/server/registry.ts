@@ -24,6 +24,16 @@ export function realFolder(root: string): string | undefined {
   }
 }
 
+/** Whether a folder is no longer there. One that cannot be read for another reason, such as a drive that has not been allowed, is not gone. */
+export function isGone(root: string): boolean {
+  try {
+    return !statSync(root).isDirectory();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
+
 export class Registry {
   readonly file: string;
   private readonly reserved: (id: string) => boolean;
@@ -71,6 +81,8 @@ export class Registry {
   add(folder: string): KnownProject {
     const root = realFolder(folder);
     if (root === undefined) throw new Error(`There is no folder at ${folder}.`);
+    // First, so the id of a project that is gone is free to take.
+    this.prune();
     const projects = this.list();
     const known = projects.find((project) => project.root === root);
     if (known) return known;
@@ -85,6 +97,13 @@ export class Registry {
     const project = projects.find((other) => other.id === id);
     if (!project || Object.entries(patch).every(([key, value]) => project[key as keyof KnownProject] === value)) return;
     this.write(projects.map((other) => (other === project ? { ...other, ...patch } : other)));
+  }
+
+  /** Forget every project whose folder is gone: nothing of it is left to show. */
+  prune(): void {
+    const projects = this.list();
+    const kept = projects.filter((project) => !isGone(project.root));
+    if (kept.length < projects.length) this.write(kept);
   }
 
   /** Forget a project. Nothing in its folder is touched. */

@@ -7,7 +7,7 @@ import { boardsIn } from "./boards.ts";
 import { findHub } from "./hub-client.ts";
 import { memoryOf } from "./memory.ts";
 import { readRecords } from "./records.ts";
-import { realFolder, Registry } from "./registry.ts";
+import { Registry } from "./registry.ts";
 
 /** What `matter status --json` prints: what the hub says of itself, or the same made without one, where `hub` is null. */
 export interface Status extends Omit<HubState, "hub"> {
@@ -20,9 +20,9 @@ export async function readStatus(): Promise<Status> {
   if (found) return found.state;
   const records = readRecords();
   const memory = await memoryOf(records.map((record) => record.pid));
-  const projects = await Promise.all(
-    new Registry().list().map(async ({ dir, ...project }): Promise<ProjectState> => ({ ...project, exists: realFolder(project.root) !== undefined, boards: await boardsIn(boardsDirOf(project.root, dir)), state: "asleep" })),
-  );
+  const registry = new Registry();
+  registry.prune();
+  const projects = await Promise.all(registry.list().map(async ({ dir, ...project }): Promise<ProjectState> => ({ ...project, boards: await boardsIn(boardsDirOf(project.root, dir)), state: "asleep" })));
   return { hub: null, projects, others: records.map((record) => ({ ...record, ...(memory.has(record.pid) ? { memory: memory.get(record.pid) as number } : {}) })) };
 }
 
@@ -70,7 +70,7 @@ export function statusText(status: Status, options: { now?: number; address: str
   const failed = projects.filter((project) => project.state === "failed");
   if (failed.length > 0) lines.push("", "Could not start", ...table([["Project", "Folder", "Why"], ...failed.map((project) => [project.name, folder(project.root), (project.error ?? "").split("\n")[0] ?? ""])]));
   const asleep = projects.filter((project) => project.state === "asleep");
-  if (asleep.length > 0) lines.push("", "Asleep", ...table([["Project", "Address", "Folder"], ...asleep.map((project) => [project.name, `${address}${project.id}/`, project.exists ? folder(project.root) : `${folder(project.root)} (missing)`])]));
+  if (asleep.length > 0) lines.push("", "Asleep", ...table([["Project", "Address", "Folder"], ...asleep.map((project) => [project.name, `${address}${project.id}/`, folder(project.root)])]));
   if (others.length > 0) {
     const rows = others.map((other) => [other.project || "hub", other.url, megabytes(other.memory), since(other.startedAt), String(other.pid), KINDS[other.kind], folder(other.root)]);
     lines.push("", "Other Matter servers", ...table([["Project", "Address", "Memory", "For", "Process", "What", "Folder"], ...rows]));

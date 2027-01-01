@@ -1,9 +1,9 @@
-import { Clock, Ellipsis, Plus } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { MarkGlyph } from "../client/ui/glyphs.tsx";
 import { Button, IconButton, LayerContext, ListRow, Menu, MenuItem, PanelSection, Popover, TextField, Tile, Tiles, type IconType } from "../client/ui/index.ts";
 import type { BoardSummary, ProjectState, ProjectStatus } from "../shared/hub.ts";
-import { addProject, boardAddress, boardText, forgetProject, makeBoard, stopProject, useHub } from "./hub.ts";
+import { addProject, boardAddress, boardText, makeBoard, stopProject, useHub } from "./hub.ts";
 import { boardMap, type BoardMap } from "./map.ts";
 
 const STATE_WORDS: Record<ProjectStatus, string> = { asleep: "Asleep", waking: "Starting", awake: "Running", failed: "Could not start" };
@@ -137,27 +137,14 @@ export function Home() {
   const projects = state?.projects ?? [];
   const shown = projects.find((project) => project.id === shownId);
   const makeIn = (project: ProjectState, event?: MouseEvent) => told(makeBoard(project.id).then((board) => open(boardAddress(project.id, board.id), event)));
-  const forget = (project: ProjectState) => {
-    if (shown?.id === project.id) show("");
-    told(forgetProject(project.id));
-  };
-  const more = (project: ProjectState) => (
-    <Menu align="end" trigger={(props) => <IconButton icon={Ellipsis} label="More" {...props} />}>
-      {project.state === "awake" && <MenuItem onSelect={() => told(stopProject(project.id))}>Stop</MenuItem>}
-      <MenuItem danger onSelect={() => forget(project)}>
-        Remove from Matter
-      </MenuItem>
-    </Menu>
-  );
 
   // Every board there is, the one changed last first; or one project's, in the order it keeps them in.
   const boards: { project: ProjectState; board: BoardSummary }[] = shown
     ? shown.boards.map((board) => ({ project: shown, board }))
     : projects.flatMap((project) => project.boards.map((board) => ({ project, board }))).toSorted((a, b) => b.board.modified.localeCompare(a.board.modified));
   // A new board needs a project to be in. With one project there is nothing to ask.
-  const here = projects.filter((project) => project.exists);
-  const only = here.length === 1 ? here[0] : undefined;
-  const said = shown && (!shown.exists ? "Its folder is gone" : listed([STATE_WORDS[shown.state], megabytes(shown.memory), !!shown.windows && `${shown.windows} ${shown.windows === 1 ? "window" : "windows"}`]));
+  const only = projects.length === 1 ? projects[0] : undefined;
+  const said = shown && listed([STATE_WORDS[shown.state], megabytes(shown.memory), !!shown.windows && `${shown.windows} ${shown.windows === 1 ? "window" : "windows"}`]);
 
   return (
     <LayerContext value={layer}>
@@ -174,7 +161,7 @@ export function Home() {
           </PanelSection>
           <PanelSection title="Projects" actions={<AddProject />}>
             {projects.map((project) => (
-              <ListRow key={project.id} icon={DOTS[project.state]} selected={shown?.id === project.id} note={megabytes(project.memory)} end={more(project)} onClick={() => show(project.id)}>
+              <ListRow key={project.id} icon={DOTS[project.state]} selected={shown?.id === project.id} note={megabytes(project.memory)} onClick={() => show(project.id)}>
                 {project.name}
               </ListRow>
             ))}
@@ -211,7 +198,7 @@ export function Home() {
                 </Button>
               )}
               {shown ? (
-                <Button variant="primary" icon={Plus} disabled={!shown.exists} onClick={(event) => makeIn(shown, event)}>
+                <Button variant="primary" icon={Plus} onClick={(event) => makeIn(shown, event)}>
                   New board
                 </Button>
               ) : only ? (
@@ -219,7 +206,7 @@ export function Home() {
                   New board
                 </Button>
               ) : (
-                here.length > 1 && (
+                projects.length > 1 && (
                   <Menu
                     align="end"
                     trigger={(props) => (
@@ -228,7 +215,7 @@ export function Home() {
                       </Button>
                     )}
                   >
-                    {here.map((project) => (
+                    {projects.map((project) => (
                       <MenuItem key={project.id} onSelect={() => makeIn(project)}>
                         {project.name}
                       </MenuItem>
@@ -236,7 +223,6 @@ export function Home() {
                   </Menu>
                 )
               )}
-              {shown && more(shown)}
             </span>
           </header>
           <div className="m-home-body">
@@ -247,7 +233,7 @@ export function Home() {
                   <Picture key={board.modified} project={project.id} board={board.id} />
                 </Tile>
               ))}
-              {shown?.exists && boards.length === 0 && (
+              {shown && boards.length === 0 && (
                 <Tile label="New board" own className="m-home-new" onClick={(event) => makeIn(shown, event)}>
                   <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
                 </Tile>

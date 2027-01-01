@@ -64,6 +64,18 @@ describe("the projects a hub knows", () => {
     expect(await readdir(path.join(dir, "a"))).toEqual(["package.json"]);
   });
 
+  it("forgets a project whose folder is gone, and gives its id to the next", async () => {
+    const root = await folder("a", "web");
+    registry.add(root);
+    registry.add(await folder("b", "notes"));
+    await clear(root);
+    registry.prune();
+    expect(registry.list().map((project) => project.id)).toEqual(["notes"]);
+    await clear(path.join(dir, "b"));
+    expect(registry.add(await folder("c", "web")).id).toBe("web");
+    expect(registry.list().map((project) => project.id)).toEqual(["web"]);
+  });
+
   it("passes over an entry it cannot use, and sets a broken file aside", async () => {
     await mkdir(home);
     await writeFile(registry.file, JSON.stringify([{ id: "__hub", root: "/x" }, { id: "ok", root: "/x" }, { id: "ok", root: "/y" }, { id: "no-root" }, null]));

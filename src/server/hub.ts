@@ -18,7 +18,7 @@ import { memoryOf } from "./memory.ts";
 import { endStream, ProjectProcess } from "./project.ts";
 import { passRequest, passUpgrade, refuseUpgrade } from "./proxy.ts";
 import { readRecords } from "./records.ts";
-import { realFolder, Registry } from "./registry.ts";
+import { isGone, realFolder, Registry } from "./registry.ts";
 import { matterVersion } from "./version.ts";
 
 const LOOPBACK = "127.0.0.1";
@@ -138,7 +138,18 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
     return made;
   };
 
+  /** A project whose folder is gone is forgotten, and a server left with no project is stopped. */
+  const forgetGone = (): void => {
+    registry.prune();
+    for (const [id, running] of processes) {
+      if (registry.find(id)) continue;
+      processes.delete(id);
+      void running.sleep().catch(() => {});
+    }
+  };
+
   const state = async (): Promise<HubState> => {
+    forgetGone();
     const known = registry.list();
     const own = new Set([process.pid, ...[...processes.values()].map((running) => running.pid)]);
     const others = readRecords().filter((record) => !own.has(record.pid));
@@ -148,7 +159,7 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
         const boards = await boardsIn(boardsDirOf(project.root, dir));
         const running = processes.get(project.id);
         const status = running?.status ?? "asleep";
-        const common = { ...project, exists: realFolder(project.root) !== undefined, boards, state: status };
+        const common = { ...project, boards, state: status };
         if (running && status === "failed") return { ...common, error: running.error ?? "" };
         if (!running || status !== "awake" || running.pid === undefined) return common;
         const held = memory.get(running.pid);
@@ -289,6 +300,12 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
     try {
       await running.wake();
     } catch (error) {
+      if (isGone(project.root)) {
+        forgetGone();
+        changed();
+        if (!response.destroyed) send(response, 404, "Matter has nothing at that address.");
+        return;
+      }
       if (!response.destroyed) sendFailure(request, response, project.name, error instanceof Error ? error.message : String(error));
       return;
     }

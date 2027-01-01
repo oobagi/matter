@@ -32,8 +32,6 @@ export interface BoardSummary extends BoardInfo {
 }
 
 export interface ProjectState extends Omit<KnownProject, "dir"> {
-  /** Whether its folder is still there. */
-  exists: boolean;
   /** In the order they are listed in the project. */
   boards: BoardSummary[];
   state: ProjectStatus;

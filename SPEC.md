@@ -59,7 +59,7 @@ Every project needs a server of its own, since each has its own Vite, and one ho
 
 **Passing on.** Requests, answers and sockets go through piece by piece, with `Host` as the browser sent it, so the same-origin rule for writes holds as it does without a hub. A request sent to any name but this machine's own is refused, as Vite does.
 
-**What is running.** Each server writes `run/<pid>.json` in Matter's folder while it is up, so one started by hand is known too. The list of projects is `projects.json` there. What the hub says of it all is typed in `shared/hub.ts`:
+**What is running.** Each server writes `run/<pid>.json` in Matter's folder while it is up, so one started by hand is known too. The list of projects is `projects.json` there. A project whose folder is gone is taken off it the next time the hub looks, and its server is stopped, so the list only holds what can be opened. What the hub says of it all is typed in `shared/hub.ts`:
 
 | | |
 |---|---|
