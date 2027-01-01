@@ -21,8 +21,13 @@ import { get, measure, set, toast, type State } from "./store.ts";
 
 let kept: { config: unknown; definitions: unknown; layout: Layout | undefined } | undefined;
 
+/** Building a screen on a board, from rows and columns, is no longer offered. What reads the layout component is on its way out with it. */
+const RETIRED = true as boolean;
+
 /** The project's layout component, as its config names it and its definitions have it. Nothing, when the config names none. The same object until one of those changes, so it can be read from the store. */
 export function layoutFor(state: Pick<State, "info" | "runtime">): Layout | undefined {
+  // Screens are files now, and nothing is built from rows and columns on a board. Nothing names a layout component, so what was built with one before is still drawn, by its own components, and nothing offers to build more.
+  if (RETIRED) return undefined;
   const config = state.info?.layout;
   const { definitions } = state.runtime;
   const last = kept;
@@ -158,6 +163,24 @@ export function newScreen(): void {
   set({ selection: [frame.id], editing: null, placing: null, offer: null, tool: "select" });
   setLeftTab("components");
   zoomToFit({ x: frame.x, y: frame.y, w, h });
+}
+
+/** How large a screen that is a file starts: what its definition says, which is a desktop. */
+export function screenSize(definition: DefinitionInfo): { w: number; h: number } {
+  return { w: definition.width ?? DEFAULTS.frame.w, h: definition.height ?? DEFAULTS.frame.h };
+}
+
+/**
+ * Put a screen that is a file of the project on the board, its top left at
+ * `point`: a page named for it that holds it and nothing else, so it is the
+ * file itself that is shown, live. One undo step.
+ */
+export function addFileScreen(definition: DefinitionInfo, point: Point): void {
+  const ids = taken();
+  const frame: FrameItem = { id: newId("frame", ids), type: "frame", x: Math.round(point.x), y: Math.round(point.y), ...screenSize(definition), title: definition.name, page: true };
+  const held: ComponentItem = { id: newId("component", new Set([...ids, frame.id])), type: "component", parent: frame.id, x: 0, y: 0, component: definition.id };
+  change((list) => [...list, frame, held]);
+  set({ selection: [frame.id], editing: null, placing: null, offer: null, tool: "select" });
 }
 
 /** The components of a frame that is not a page yet, in the order they read: the loose ones that are in it. */

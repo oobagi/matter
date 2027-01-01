@@ -1,0 +1,267 @@
+/*
+ * The hub's home page. Everything it is made of is Matter's own: its colors, its buttons, its rows, its tiles. These
+ * are only the few things a page of projects needs that a board's page does not.
+ */
+@layer ui {
+  /* Two parts side by side: what there is to look at, and the boards of what was picked. */
+  .m-home {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    background: var(--m-surface);
+  }
+
+  /* The side: the same rows as a board's Boards list, on the same line. */
+  .m-home-side {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 12px;
+    width: 248px;
+    padding: var(--m-inset);
+    overflow-y: auto;
+    border-right: 1px solid var(--m-line);
+  }
+  .m-home-brand {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    height: 44px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: -0.01em;
+  }
+  /* How much a running project holds is at the row's end, where numbers line up under one another. */
+  .m-home-side .m-row-note {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .m-home-dot {
+    fill: var(--m-text-3);
+  }
+  .m-home-dot[data-state="asleep"] {
+    fill: none;
+    stroke: var(--m-text-3);
+    stroke-width: 1.5px;
+  }
+  .m-home-dot[data-state="awake"] {
+    fill: var(--m-strong-green);
+  }
+  .m-home-dot[data-state="waking"] {
+    fill: var(--m-strong-yellow);
+  }
+  .m-home-dot[data-state="failed"] {
+    fill: var(--m-danger);
+  }
+  /* How the hub itself is doing, at the foot of the side. */
+  .m-home-foot {
+    flex: none;
+    margin-top: auto;
+    padding-top: 12px;
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .m-home-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  /* What is shown, and what can be done with it. It is as tall with one line as with two, so nothing moves from one project to the next. */
+  .m-home-top {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 16px;
+    min-height: 68px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--m-line);
+  }
+  .m-home-heading {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+  .m-home-line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .m-home-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 24px;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .m-home-state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--m-text-2);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+  }
+  /* Where a project is: said quietly, and there to be copied. */
+  .m-home-where {
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+  .m-home-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .m-home-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 16px;
+    min-height: 0;
+    padding: 24px;
+    overflow-y: auto;
+  }
+  .m-home-problem {
+    color: var(--m-danger);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .m-home-add {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    padding: 12px;
+  }
+
+  /* A board is a card here: its picture, and under it its name and when it was last changed. There is a page of room for them, so they are big. */
+  .m-home .m-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+    gap: 20px;
+  }
+  .m-home .m-tile {
+    gap: 0;
+    padding-bottom: 12px;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--m-line-strong);
+    transition: box-shadow 120ms var(--m-ease);
+  }
+  .m-home .m-tile:hover {
+    box-shadow:
+      0 0 0 1px var(--m-text-3),
+      0 6px 16px -6px rgba(20, 20, 15, 0.18);
+  }
+  .m-home .m-tile:focus-visible {
+    box-shadow: 0 0 0 2px var(--m-accent);
+  }
+  .m-home .m-tile-picture {
+    aspect-ratio: 16 / 10;
+    margin-bottom: 10px;
+    border-radius: 12px 12px 0 0;
+  }
+  /* The card has the line around it. The picture has only the one under it. */
+  .m-home .m-tile-picture::after,
+  .m-home .m-tile:is(:hover, :focus-visible) > .m-tile-picture::after {
+    box-shadow: inset 0 -1px 0 var(--m-line);
+  }
+  .m-home .m-tile-label {
+    padding: 0 12px;
+    color: var(--m-text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+  }
+  .m-home .m-tile-note {
+    padding: 0 12px;
+  }
+  /* The card that makes the first board of a project that has none. */
+  .m-home-new > .m-tile-picture {
+    display: grid;
+    place-items: center;
+    color: var(--m-text-2);
+  }
+  /* The picture of a board: each thing on it as a box of its own color. */
+  .m-home-map {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .m-home-map > rect {
+    fill: var(--m-paper);
+    stroke: var(--m-line-strong);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+  .m-home-map > rect:is([data-kind="note"], [data-kind="image"], [data-kind="text"]) {
+    stroke: none;
+  }
+  .m-home-map > rect[data-kind="section"] {
+    fill-opacity: 0.4;
+    stroke: none;
+  }
+  .m-home-map > rect[data-kind="image"] {
+    fill: var(--m-empty-2);
+  }
+  .m-home-map > rect[data-kind="text"] {
+    fill: var(--m-text-3);
+  }
+  .m-home-map > rect[data-kind="component"] {
+    fill: var(--m-accent-soft);
+    stroke: var(--m-accent-ring);
+  }
+
+  /* On a narrow page the side is on top, and the whole page scrolls as one. */
+  @media (max-width: 720px) {
+    .m-home {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .m-home-side {
+      width: auto;
+      overflow-y: visible;
+      border-right: 0;
+      border-bottom: 1px solid var(--m-line);
+    }
+    .m-home-foot {
+      margin-top: 0;
+      padding-top: 0;
+    }
+    .m-home-main {
+      flex: none;
+    }
+    .m-home-top {
+      padding-inline: var(--m-inset);
+    }
+    .m-home-body {
+      flex: none;
+      padding: var(--m-inset);
+      overflow-y: visible;
+    }
+  }
+}

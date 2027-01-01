@@ -16,6 +16,8 @@ interface PanelProps {
   shutTitle: string;
   /** Rolled up, a panel is only its header, in the same place, with the same buttons in it. */
   open: boolean;
+  /** A button before the title, for what is outside the panel: the way out of the project. */
+  lead?: ReactNode;
   /** Buttons at the end of the header. The one that rolls the panel up goes last, so it is under the pointer that pressed it either way. */
   actions?: ReactNode;
   /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
@@ -29,12 +31,13 @@ interface PanelProps {
 }
 
 /** The panel that floats over the left side of the canvas. Its button rolls it up into its header and down again, and nothing around it moves. */
-export function Panel({ title, shutTitle, open, actions, footer, width, edge, children }: PanelProps) {
+export function Panel({ title, shutTitle, open, lead, actions, footer, width, edge, children }: PanelProps) {
   const box = useRoll(open);
   return (
     <section ref={box} className="m-ui m-surface m-panel" data-side="left" data-open={open} aria-label={title} style={{ width }}>
       {open && <PanelEdge width={width} {...edge} />}
       <header className="m-panel-header">
+        {lead}
         <h2 className="m-panel-title">
           <span aria-hidden={!open}>{title}</span>
           <span aria-hidden={open}>{shutTitle}</span>
@@ -300,6 +303,8 @@ export function ListRow({ selected = false, end, endKept = false, grab = false, 
 interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   /** The name under the picture. */
   label: string;
+  /** A few quieter words under the name: whose it is, or when it was last changed. */
+  note?: string | undefined;
   /** True for a tile that can be dragged somewhere. */
   grab?: boolean;
   /** True for a picture that needs the whole row. */
@@ -315,7 +320,7 @@ interface TileProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "child
 }
 
 /** One tile of a grid: a picture with its name under it. The tile is a button. */
-export function Tile({ label, grab = false, wide = false, current = false, paint, own = false, className, children, ...rest }: TileProps) {
+export function Tile({ label, note, grab = false, wide = false, current = false, paint, own = false, className, children, ...rest }: TileProps) {
   const button = useRef<HTMLButtonElement>(null);
   // The tile of what is open is brought into sight when it is wholly out of it, as after a link or the Back button. One that was just pressed stays under the pointer.
   useEffect(() => {
@@ -334,6 +339,7 @@ export function Tile({ label, grab = false, wide = false, current = false, paint
         {children}
       </span>
       <span className="m-tile-label">{label}</span>
+      {note && <span className="m-tile-note">{note}</span>}
     </button>
   );
 }

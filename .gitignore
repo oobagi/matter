@@ -9,5 +9,7 @@ CLAUDE.md
 output/
 test-results/
 
-# Boards made while trying the example apps
+# Boards made while trying the example apps. Their drafts are part of the examples.
+examples/*/.matter/*
+!examples/*/.matter/drafts/
 examples/*/matter/

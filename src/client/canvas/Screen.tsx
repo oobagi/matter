@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heldIds, ITEM_ATTRIBUTE, PATHS, PLAY_ATTRIBUTE, RUNTIME_EVENT, RUNTIME_KEY, SCREEN_ROOT, type MatterRuntime, type TreeCallbacks, type TreeHandle, type TreeProps } from "../../shared/bridge.ts";
 import { linkFor, setTool } from "../app/actions.ts";
+import { here } from "../app/base.ts";
 import { watchEscape } from "../app/escape.ts";
 import { LINKED, takeLinked, writeBack } from "../app/play.ts";
 import { watchTokenCss } from "../app/tokens.ts";
@@ -230,5 +231,5 @@ export function ScreenFrame({ title, props, onDrawn }: ScreenFrameProps) {
 
   // The frame is Matter's own page running the project's own code, as the board does. It needs scripts and its own origin, and a sandbox that allows both is none.
   // oxlint-disable-next-line react/iframe-missing-sandbox
-  return <iframe ref={frame} className="m-screen" data-shown={shown} src={PATHS.screen} title={title} />;
+  return <iframe ref={frame} className="m-screen" data-shown={shown} src={here(PATHS.screen)} title={title} />;
 }

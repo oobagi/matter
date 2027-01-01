@@ -2,6 +2,23 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+/** The folder a project keeps its boards in, when it names none. */
+export const USUAL_DIR = ".matter";
+/** What that folder was called before. A project that has one, and no `.matter`, goes on using it. */
+const EARLIER_DIR = "matter";
+
+/** Where the boards of the project in `base` are kept, when its config does not say. */
+export function usualDir(base: string): string {
+  const now = path.join(base, USUAL_DIR);
+  const before = path.join(base, EARLIER_DIR);
+  return !existsSync(now) && existsSync(path.join(before, "boards")) ? before : now;
+}
+
+/** Where a project's boards are, going by the folder it last said (`said`) for as long as that folder is there. One that was renamed since is looked for again. */
+export function boardsDirOf(root: string, said?: string): string {
+  return said && existsSync(said) ? said : usualDir(root);
+}
 import { BOARD_VERSION, isBoardId, parseBoard, serializeBoard, slugify } from "../shared/board.ts";
 import type { BoardInfo } from "../shared/bridge.ts";
 
@@ -170,7 +187,7 @@ export class BoardStore {
 
   /**
    * Give a board a new name. Its file takes the name too when that file name is free,
-   * so `matter/boards/` reads like the list in the app.
+   * so `.matter/boards/` reads like the list in the app.
    */
   async rename(id: string, name: string, by = ""): Promise<BoardInfo> {
     const clean = name.trim() || "Untitled";
@@ -192,7 +209,7 @@ export class BoardStore {
   }
 
   /**
-   * A deleted board is moved to `matter/.trash/`, so one wrong click loses
+   * A deleted board is moved to `.matter/.trash/`, so one wrong click loses
    * nothing. The answer names the file it became, which `restore` takes to
    * put the board back.
    */
@@ -224,7 +241,7 @@ export class BoardStore {
   }
 
   /**
-   * Keep a picture in `matter/assets/` and return the `src` a board uses for
+   * Keep a picture in `.matter/assets/` and return the `src` a board uses for
    * it. The same picture saved twice is kept once.
    */
   async saveAsset(name: string, bytes: Buffer): Promise<string> {

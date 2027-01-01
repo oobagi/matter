@@ -4,6 +4,7 @@ import type { BoardInfo, ServerEvent } from "../../shared/bridge.ts";
 import { fitCamera, type Camera, type Rect } from "../../shared/geometry.ts";
 import { moved } from "../../shared/order.ts";
 import { api, WINDOW_ID } from "./api.ts";
+import { keptAs } from "./base.ts";
 import { History } from "./history.ts";
 import { boundsOfAll, forFile, keptIn, settled } from "./items.ts";
 import { NARROW_PADDING, narrowFreeArea } from "../../shared/narrow.ts";
@@ -215,7 +216,7 @@ export async function catchUp(): Promise<void> {
 }
 
 function cameraKey(id: string): string {
-  return `matter:${get().info?.project ?? ""}:camera:${id}`;
+  return keptAs(get().info?.project, `camera:${id}`);
 }
 
 /** How long the view is left to come to rest before it is written down. */
@@ -231,7 +232,7 @@ let cameraTimer: ReturnType<typeof setTimeout> | undefined;
 export function rememberCamera(): void {
   const { boardId, camera, info } = get();
   if (!boardId) return;
-  cameraToKeep = { key: cameraKey(boardId), camera, last: `matter:${info?.project ?? ""}:board`, board: boardId };
+  cameraToKeep = { key: cameraKey(boardId), camera, last: keptAs(info?.project, "board"), board: boardId };
   clearTimeout(cameraTimer);
   cameraTimer = setTimeout(keepCamera, CAMERA_DELAY_MS);
 }
@@ -262,7 +263,7 @@ function recallCamera(id: string): Camera | undefined {
 
 export function lastBoard(): string | undefined {
   try {
-    return localStorage.getItem(`matter:${get().info?.project ?? ""}:board`) ?? undefined;
+    return localStorage.getItem(keptAs(get().info?.project, "board")) ?? undefined;
   } catch {
     return undefined;
   }

@@ -1,4 +1,4 @@
-// Builds Matter's three parts: the UI (a browser bundle with its own React),
+// Builds Matter's four parts: the UI (a browser bundle with its own React), the hub's home page,
 // the runtime (a module the project's Vite serves, so React stays outside it)
 // and the server (the command line tool).
 import { copyFile, rm } from "node:fs/promises";
@@ -29,6 +29,22 @@ await build({
   },
 });
 await copyFile(path.join(root, "src/client/favicon.svg"), path.join(dist, "client/favicon.svg"));
+
+// The hub's home page: one file of its own, beside the page it is loaded by.
+await build({
+  ...shared,
+  plugins: [react()],
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  build: {
+    outDir: path.join(dist, "home/assets"),
+    emptyOutDir: true,
+    minify: true,
+    lib: { entry: path.join(root, "src/home/main.tsx"), formats: ["es"], fileName: () => "home.js" },
+    rolldownOptions: { output: small },
+  },
+});
+await copyFile(path.join(root, "src/home/index.html"), path.join(dist, "home/index.html"));
+await copyFile(path.join(root, "src/client/favicon.svg"), path.join(dist, "home/assets/favicon.svg"));
 
 await build({
   ...shared,

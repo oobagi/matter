@@ -1,6 +1,6 @@
 # Showing your components
 
-Matter can put your project's own components on a board, live. You tell it where they are with a small config file, and you describe each one with a plain object called a definition.
+Matter puts your project's own components on a board, live. It lists them from their folder by itself, with controls read from their props: the [README](../README.md#your-components) covers that. This page is about the config file, and about definitions: plain objects you write for the components you want to say more about, such as named states or sample content.
 
 Nothing gets installed in your project and none of your code has to change.
 
@@ -14,22 +14,22 @@ Put `matter.config.ts` in the folder you start Matter on, next to `vite.config.t
 
 ```ts
 export default {
-  components: "./src/components.tsx",
+  components: ["./src/ui", "./src/components.tsx"],
+  screens: "./src/screens",
   setup: ["./src/index.css"],
 };
 ```
 
 | Field | |
 |---|---|
-| `components` | The file that exports your definitions. |
-| `export` | Which export of that file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
+| `components` | Where your components are: a folder, a file that exports definitions, or a list of both. Every component a file in the folder exports is listed. One that has a definition is listed once, as its definition. Leave it out and Matter looks in `src/components`, `components`, `src/ui` and `app/components`. |
+| `screens` | The folder your app's screens are in, or a list of them. Every component a file there exports is listed under Screens and is shown live on a board. Drafts go in `.matter/drafts/` and need no setting. |
+| `export` | Which export of the definitions file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
 | `setup` | Modules to load first, for their effect: your global stylesheet, a font package, anything your app's entry file imports that your components count on. |
 | `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client). See [The wrapper](#the-wrapper). |
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
-| `dir` | Where boards and pictures are kept. Default `matter`. |
-| `layout` | The component your app lays screens out with, by name. Matter then builds screens with it. See [Naming your layout component](#naming-your-layout-component). |
-| `pages` | The folder your app keeps its pages in. An [exported page](#a-page-as-code) is written to be put there. Matter never writes into it. |
+| `dir` | Where boards, pictures and drafts are kept. Default `.matter`. A project that already keeps its boards in `matter/` goes on using that folder until it is renamed. |
 
 Paths are relative to the config file. Package names work in `setup`.
 
@@ -75,7 +75,6 @@ export default [
 | `background` | What its tile and its examples are painted with, edge to edge: any CSS `background`, such as `"var(--color-sheet)"`. See [The color behind a preview](#the-color-behind-a-preview). |
 | `controls` | The things to play with. See below. |
 | `render(values, set, slots, where)` | The live component. `values` holds each control's current value. The rest is covered below. |
-| `slots` | The places in the component that take other components, by name. See [Components that hold others](#components-that-hold-others). |
 | `states` | Fixed looks worth keeping, each with a `label` and a `node`. |
 | `props` | Prop names and a line about each, shown for reference. See below. |
 | `width` | How wide the live component starts, in pixels. Naming one says the component is written to fill the width it is given, and Matter lays it out that way. Leave it out and the component keeps its own size. Over 200, its tile in the panel gets a full row. See [The box](#the-box-size-and-resizing). |
@@ -149,190 +148,6 @@ props: {
 | A `?` after the name | An optional prop. |
 
 Matter takes as a type what is written like one: `string`, `boolean`, `function`, a name such as `ReactNode`, choices with `|` between them, a function with `=>`, an object in `{ }`, and any of these with `[]` after it. A word or two before a colon counts as the type as well, so `icon name: shown before the label` reads as it was meant. Words after a type and a comma, as in `number, or a list of them`, go with what the prop is for. Anything else is what the prop is for.
-
-## Components that hold others
-
-A window, a card or a stack is a component other components go inside. A definition says so with `slots`, a list of names, and `render` gets what was put in each as its third argument:
-
-```tsx
-{
-  name: "Card",
-  controls: { title: { type: "text", value: "Maple removal" } },
-  slots: ["children", "footer"],
-  render: ({ title }, set, slots) => (
-    <Card title={title} footer={slots.footer}>
-      {slots.children ?? <Button kind="secondary">Follow up</Button>}
-    </Card>
-  ),
-}
-```
-
-On a board, a component dragged over this one goes into it: from the board, from the Components tab, or from a picture in its details. Inside, a drag changes the order, and a line shows where it would go. Hold Command or Control while you let go to leave it on the board on top.
-
-- **`slots.<name>`** is what was put in that slot, in order, ready to hand to the component as a prop or as its children. A slot nothing is in is `undefined`, so `??` can show something else there.
-- **The first name is the usual one.** A component dropped on this one goes into it. With two or more slots, the properties panel has a Slot menu for the selected child.
-- **A named state holds nothing.** A state is a fixed look, so only the live component takes others.
-- **The fourth argument, `where`,** is `"board"`, `"details"` or `"tile"`, the same as the [wrapper](#the-wrapper) gets. Use it to show a sample in the tile and the details and nothing on a board:
-
-```tsx
-render: (values, set, slots, where) => (
-  <Stack {...values}>{slots.children ?? (where === "board" ? null : <Sample />)}</Stack>
-),
-```
-
-**An empty one keeps a little room on a board.** A stack with nothing in it would draw as nothing, with nowhere to drop the first thing. So while a component's first slot is empty, the element it draws is kept at least 48 pixels each way, with a faint dashed line around it. For that it has to draw an element with nothing in it, as the stack above does. This is only on a board, and is never part of an export.
-
-### Pages
-
-A screen can be a **page**. A page holds components the way your app's root element does, one after the other from the top, and nothing in it has a position. With a [layout component named](#naming-your-layout-component), every screen the Screen button makes is a page, and a screen from an older board becomes one with **Layout: Add** in its panel, which takes in the components already lying wholly inside it, in reading order. In a board file it is `"page": true` on the frame.
-
-A page is made only of your components. Notes, connectors and pictures can still lie over it, as over any screen, but they are not part of it. So everything about a page can be written with your own components and their props, and nothing in it is a size or a gap that only Matter knows.
-
-### Layout comes from your components
-
-Matter has no layout settings of its own. A page is laid out by a component of yours that takes children: a `Stack`, a `Row`, a `Grid`, whatever your app builds screens from. Its direction, gap, padding and alignment are its controls, so the choices on a board are the ones your code has. If your app has no such component yet, it is a small one to add, and the [sample app](../examples/sample-app/src/ui/Stack.tsx) has one to copy.
-
-For Matter to show where a dragged component would go, a layout component needs to do three things:
-
-1. **List `slots`,** and put `slots.children` straight inside the element that lays them out.
-2. **Lay its children out with flex, grid or plain block flow.** Matter reads the direction from the browser, so there is nothing to declare. Space them however your app does: Matter puts no element of its own around a held component, so the markup on a board is the markup in your app, and rules that pick children out (`> * + *`, `:first-child`, `:has(> button)`) match the same elements in both.
-3. **Take its children as they are.** One that reads, counts or clones its children in React sees Matter's own components there on a board, each of which draws yours.
-
-How a child sizes itself inside a stack is a prop too. In the sample app a `Stack` has `grow`, to take the room that is left, and `fill`, to be as large as what it is in. Words on a page are a component as well: a `Text` with your type styles as its variants.
-
-**Draw the component and nothing around it.** What a held component draws is laid out by the component that holds it, exactly as in your app. A `<div className="w-full">` around the component in `render` becomes the thing that is laid out, and the component inside it no longer follows the stack. Put providers and surfaces in the [wrapper](#the-wrapper).
-
-### Naming your layout component
-
-Tell Matter which component that is, and it can do the work of laying out for you:
-
-```ts
-export default {
-  components: "./src/components.tsx",
-  layout: "Stack",
-};
-```
-
-The name is a definition's `name` or its id. The definition has to be live and list `slots`. Then:
-
-- The Screen button (`F`) makes a **screen**: a page with one of these in it, filling it. That one is the screen's own layout. It is never picked by itself and has no row in the Layers list: its direction, gap and padding are in the screen's panel, and what is dropped on the screen lands in it.
-- The Components tab starts with a **Row** and a **Column** tile: this component, set to run across or down. They are there when it has a direction control.
-- A selected one has a **Layout** section first in its properties, with a control for each thing below, and a **Size** section under it. Something held by one gets a **Width** or a **Height** row in Size, and an edge to drag on the board. See [Sizes set by hand](#sizes-set-by-hand).
-- `Shift A` wraps the selection in one, and `Alt Shift A` or the Unwrap button beside Layout unwraps it.
-- The Layers list names each one **Row** or **Column**, by the way it runs.
-
-Matter finds the controls by their names, and only by an exact name, so it never sets the wrong prop:
-
-| | Control names it knows | Values it knows |
-|---|---|---|
-| Direction | `direction`, `dir`, `orientation`, `axis`, `flow`, or a toggle named `row`, `horizontal`, `inline`, `column` or `vertical` | `row`, `horizontal`, `x`, `across`, `inline` and `column`, `col`, `vertical`, `y`, `down`, `block` |
-| Gap | `gap`, `spacing`, `space` | whatever the control allows |
-| Padding | `padding`, `pad`, `inset` | whatever the control allows |
-| Align (across the direction) | `align`, `alignItems`, `items`, `cross` | `start`, `center`, `end`, `stretch`, and the usual other words for them (`top`, `middle`, `flex-end`, `fill`) |
-| Justify (along it) | `justify`, `justifyContent`, `distribute`, `main` | `start`, `center`, `end`, `between` (`space-between`, `apart`) |
-| Take the room left | a toggle named `grow`, `flex` or `expand` | |
-| Fill what it is in | a toggle named `fill`, `full` or `fullSize` | |
-| Width | a select or a number named `width` or `w` | `auto`, `hug`, `fit` or `none` for no width of its own, `fill` or `full` for all the room, and every other value is a width |
-| Height | a select or a number named `height` or `h` | the same |
-
-Where your names differ, say so. Anything you leave out is still found by name:
-
-```ts
-layout: {
-  component: "Box",
-  direction: { control: "flow", row: "across", column: "down" },
-  gap: "room",
-  align: { control: "cross", start: "near", center: "mid", end: "far", stretch: "wide" },
-  justify: { control: "main", start: "near", center: "mid", end: "far", between: "apart" },
-  grow: "rest",
-  fill: "whole",
-  width: "span",
-  height: { control: "tall", hug: "natural", fill: "screen" },
-},
-```
-
-What can be chosen is always what the control allows. A gap that is a select of `none`, `small`, `medium` and `large` offers those four and nothing else, and a number control is a number field. A control Matter finds nothing for has no row, and a place your component has no value for has no dot in the grid. A value Matter has no word for (a `baseline`, a `row-reverse`) is still there to choose: its control stays under Style.
-
-Any component can say how much room it takes in a stack. Give it a toggle with the same name as the layout component's, or one of the names above, and it gets the Width or Height row too.
-
-### Sizes set by hand
-
-Between two things in a stack there is an edge to drag. It sizes one of the two, and what it writes is that component's own width or height control, so a size on a board is always one your code has:
-
-- **A select of named sizes** (`auto | rail | list`): the edge stops only at the named ones, whichever is nearest the pointer. Matter draws the component with each to learn how large it comes out, so your CSS decides what `rail` is.
-- **A number**: the edge moves in the control's `step`, counted from its `min`, and stays within `min` and `max`.
-
-```tsx
-controls: {
-  width: { type: "select", options: ["auto", "rail", "list"], value: "auto" },
-  height: { type: "number", value: 0, min: 112, max: 480, step: 8 },
-}
-```
-
-The value that means "no size of its own" is Hug. For a select that is `auto`, `hug`, `fit` or `none`, or the value your config names as `hug`. For a number it is the value your config names, or `0` when that is where the control starts. A number that starts anywhere else has no Hug. A double click on the edge sets Hug.
-
-The edge sizes the thing before it. When that one is set to Fill it takes the room that is left, so the edge sizes the thing after it instead. When neither has a size to set, the edge does not move, and inside a selected stack it says why.
-
-The same control is in its properties as a **Width** or **Height** row: Hug, Fill, the named sizes, or Fixed with a number. Along the way the stack runs, a toggle from the table above is enough for a row of Hug and Fill. Across it, the row is there only when the component has a control for that side. A side the component can be told nothing about has no row. The size controls count on the layout component and on any other component, by the same exact names.
-
-The second example app, [`examples/plain-app`](../examples/plain-app), names everything its own way.
-
-### A page as code
-
-A page exports as a `.tsx` file. Select the page, and next to **Export** in the properties panel choose **Copy** or **Download**. Matter never writes the file into your project.
-
-```tsx
-// Quote list, a page built in Matter.
-// Handlers are empty, and every value is fixed at what the board showed.
-// Not in this file: links between frames, the theme, and the frame's size.
-
-import { Badge } from "@/ui/Badge";
-import { Button } from "@/ui/Button";
-import { Card } from "@/ui/Card";
-import { Stack } from "@/ui/Stack";
-
-export function QuoteList() {
-  return (
-    <Stack padding="medium">
-      <Card
-        title="Maple removal"
-        body="Quote sent Tuesday."
-        footer={<Button kind="secondary">Follow up</Button>}
-      >
-        <Badge tone="good">Paid</Badge>
-      </Card>
-    </Stack>
-  );
-}
-```
-
-**The file is what `render` returned.** Each component on the page is written as the elements its definition's `render` returned for it on the board, with what it holds in the place `render` put `slots.<name>`. So the file has the same components, the same props, the same nesting and the same words, and nothing of Matter's. A component placed as a [named state](#states) is written as that state's `node`.
-
-**Keep `render` to what you would type.** A prop passed at the value the component already starts from is written all the same, since Matter cannot know it is the default. Leave those out and the page reads as someone would have typed it:
-
-```tsx
-const unless = <T,>(value: T, start: T) => (value === start ? undefined : value);
-
-render: ({ kind, label }) => <Button kind={unless(kind, "primary")}>{label}</Button>,
-```
-
-A prop that is `undefined` is not written. Anything else `render` puts around the component, such as a `<div>` or a sample helper, is in the file too.
-
-**Imports come from your modules.** Matter follows what your definitions file imports, finds each component among the exports of those modules, and imports it from the nearest one that has it: a named export, a default export, or a member such as `Menu.Item`. A package is imported by its name. For a module of your own:
-
-- an alias in your Vite config's `resolve.alias` that covers the file is used (`@/ui/Button`), since it holds wherever the page ends up;
-- otherwise the import is a path from the config's `pages` folder (`../ui/Button`), or from the project's own folder when the config names none. The top of the file says which.
-
-A component that no module exports, such as one written inside the definitions file and not exported, is written by name with no import, and the top of the file lists it.
-
-**What a slot gets.** On a board `slots.<name>` is a list. In the file it is the components themselves: one alone, or several in a fragment when the slot is a prop. So treat a slot as something to draw. A component that maps over the prop gets a list on the board and a fragment in the page.
-
-**What is not in it.** The top of the file says so each time:
-
-- Handlers. A function prop is written `() => {}`, so a required one is still there to fill in. A component handed over as a prop, such as `icon={Mail}`, is kept.
-- Changing values. A switch that was on is written `checked`. There is no state in the file.
-- Links between frames, the theme, and the frame's size.
-- A value code cannot say, such as a `Map`. It is written `undefined` and named at the top.
 
 ## The box: size and resizing
 
@@ -509,7 +324,7 @@ It receives four props:
 | Prop | |
 |---|---|
 | `children` | The component, in Matter's own box. Draw it once. |
-| `definition` | The definition exactly as your file exported it, fields Matter does not know included. Around a [page](#pages) it is `undefined`. |
+| `definition` | The definition exactly as your file exported it, fields Matter does not know included. Around a screen it is `undefined`. |
 | `theme` | The theme the instance is shown in, `{ name, class }`, or `undefined` when the config lists no themes. Matter has already put the class on an element around the wrapper, so use this only when a provider needs to know. |
 | `where` | Where the instance is drawn: `"board"` on a board, `"details"` in a component's details, `"tile"` in the Components tab. A component being placed counts as on a board. |
 
@@ -522,9 +337,9 @@ export default function Wrapper({ children }) {
 }
 ```
 
-**Draw no surface.** A wrapper that draws a card or a padded box around every component puts a box inside the box Matter already shows it in, and on a board its padding makes the item larger than the component. A board is where screens are built: a frame is the page, and a window, a section or a card is a component placed on it like any other. To show a component on the color it sits on in your app, name it in the definition's [`background`](#the-color-behind-a-preview) and Matter paints the whole preview with it.
+**Draw no surface.** A wrapper that draws a card or a padded box around every component puts a box inside the box Matter already shows it in, and on a board its padding makes the item larger than the component. To show a component on the color it sits on in your app, name it in the definition's [`background`](#the-color-behind-a-preview) and Matter paints the whole preview with it.
 
-**Once around everything that goes together.** A component on a board is wrapped once, with all it holds inside. A [page](#pages) is wrapped once too, around everything in it, and then there is no one definition to hand over, so `definition` is `undefined`. Nothing is drawn around each held component, so providers reach all of them and no surface gets between a stack and its children.
+**Once around everything that goes together.** A component on a board is wrapped once. A screen is wrapped once too, around everything in it, and then there is no one definition to hand over, so `definition` is `undefined`.
 
 **How it is laid out.** From the outside in: the box on the board, then what your wrapper draws, then Matter's own box, then the component.
 
@@ -537,7 +352,7 @@ export default function Wrapper({ children }) {
 Click a component's tile in the Components tab and its details open in a panel beside it, with the board still in view. Or go straight to their address:
 
 ```
-http://127.0.0.1:5300/?component=button
+http://127.0.0.1:5300/your-project/?component=button
 ```
 
 The name after `component=` is the definition's `id`. The address keeps the board you are on (`?board=inbox&component=button`), and the browser's Back and Forward buttons go from one component to the last.
@@ -630,13 +445,6 @@ component({
   render: ({ kind, label, disabled }) => <Button kind={kind} disabled={disabled}>{label}</Button>,
 });
 
-// With `slots`, `render` knows the names: `slots.children` here, and nothing else.
-component({
-  name: "Stack",
-  slots: ["children"],
-  render: (values, set, slots, where) => <Stack>{slots.children}</Stack>,
-});
-
 // The wrapper's props. Give it your own definition type when it holds fields of your own.
 export default function Wrapper({ children, where }: WrapperProps) { ... }
 ```
@@ -660,11 +468,9 @@ Matter's own interface lives in a shadow root, so your CSS cannot reach it and i
 
 ## When something is off
 
-- **The panel says no components.** Check the path in `components`, and that the file exports a list. The terminal prints the file Matter is reading when it starts.
+- **The panel says no components.** Check the path in `components`, and that a definitions file exports a list. The terminal prints the file Matter is reading when it starts.
 - **A component has no styles.** Add your global stylesheet to `setup`.
 - **A component throws.** The instance shows the error in its place. The rest of the board keeps working.
 - **A provider is missing.** Add a `wrapper`.
 - **A component is a sliver, or does not follow its box.** See [The box](#the-box-size-and-resizing): name a `width` in its definition, and a `height` to follow the height.
-- **A component will not go into another.** The one it is dropped on needs `slots`, and its `render` has to put `slots.children` somewhere. A named state takes nothing.
-- **A component in a stack ignores the stack's gap or alignment.** Its `render` draws something around it. See [Layout comes from your components](#layout-comes-from-your-components).
 - **A component in a dark frame is still light.** Your dark values are tied to `<html>` or to the computer's setting. See [Themes](#themes).

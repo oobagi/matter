@@ -1,11 +1,13 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
+import { BASE_META, under, withoutBase } from "../shared/base.ts";
 import { PATHS, SCREEN_ATTRIBUTE, SCREEN_ROOT, type ProjectInfo, type ServerEvent, type TokenChange, type TokenFile } from "../shared/bridge.ts";
 import { applyTokenChanges } from "../shared/tokens.ts";
-import { entrySource, loadConfig, type LoadedConfig } from "./config.ts";
+import { entrySource, loadConfig, partsChanged, screenFiles, screenFolderOf, withProps, type LoadedConfig } from "./config.ts";
+import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { pinOnEnd, isPinnable } from "./pin.ts";
 import { pageSources } from "./sources.ts";
 import { BoardStore, imageType } from "./store.ts";
@@ -23,14 +25,11 @@ export interface MatterOptions {
   clientDir: string;
   /** Matter's built runtime, a module the project's Vite serves as is. */
   runtimeFile: string;
+  /** What everything is served under: `/`, or `/<id>/` when a hub hands it on. */
+  base: string;
+  /** Told each time the config is read again. */
+  onConfig?: (config: LoadedConfig) => void;
 }
-
-const STATIC_TYPES: Readonly<Record<string, string>> = {
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".map": "application/json",
-};
 
 /** The largest picture Matter will take, in bytes. */
 const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -40,13 +39,14 @@ const SETTLE_MS = 40;
 const TOKENS_TIMER = "\u0000tokens";
 const ORDER_TIMER = "\u0000order";
 
-function pageHtml(project: string): string {
+function pageHtml(project: string, base: string): string {
   const title = project.replace(/[<&]/g, "");
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta name="${BASE_META}" content="${base}" />
     <title>${title} · Matter</title>
     <link rel="icon" type="image/svg+xml" href="${PATHS.client}favicon.svg" />
   </head>
@@ -60,12 +60,13 @@ function pageHtml(project: string): string {
  * into, as tall as the window, and the module that loads the project's components. The few rules are in
  * Matter's layer, first in the page, so anything the project says of <body> wins.
  */
-function screenHtml(): string {
+function screenHtml(base: string): string {
   return `<!doctype html>
 <html lang="en" ${SCREEN_ATTRIBUTE}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="${BASE_META}" content="${base}" />
     <title>Screen · Matter</title>
     <style>@layer matter { html, body, #${SCREEN_ROOT} { height: 100%; } body { margin: 0; } #${SCREEN_ROOT} { display: block; box-sizing: border-box; } }</style>
   </head>
@@ -75,69 +76,16 @@ function screenHtml(): string {
 }
 
 /** The module that loads the project's components goes in after Vite has been through the page, as Matter's own script does. */
-function withEntry(html: string): string {
-  return html.replace("</body>", `  <script type="module" src="${PATHS.entry}"></script>\n  </body>`);
+function withEntry(html: string, base: string): string {
+  return html.replace("</body>", `  <script type="module" src="${under(base, PATHS.entry)}"></script>\n  </body>`);
 }
 
 /**
  * Matter's own script goes in after Vite has been through the page. It is a built file served as is,
  * and Vite would otherwise try to transform it ahead of time and log that it cannot load it.
  */
-function withClient(html: string): string {
-  return html.replace("</body>", `  <script type="module" src="${PATHS.client}matter.js"></script>\n  </body>`);
-}
-
-function send(response: ServerResponse, status: number, body: unknown): void {
-  const text = typeof body === "string" ? body : JSON.stringify(body);
-  response.statusCode = status;
-  response.setHeader("Content-Type", typeof body === "string" ? "text/plain; charset=utf-8" : "application/json; charset=utf-8");
-  response.setHeader("Cache-Control", "no-store");
-  response.end(text);
-}
-
-/**
- * Send a file, or only say that the browser's copy is still right. The browser asks every time, so a file that
- * changed is never shown old. When a file was last written goes by `ctime`: a package manager may give every file
- * in a package the same `mtime`, and two builds can be the same size.
- */
-function sendFile(request: IncomingMessage, response: ServerResponse, file: string, type: string): void {
-  const { size, ctimeMs } = statSync(file);
-  const tag = `W/"${size.toString(36)}-${ctimeMs.toString(36)}"`;
-  response.setHeader("Cache-Control", "no-cache");
-  response.setHeader("ETag", tag);
-  const known = (request.headers["if-none-match"] ?? "").split(",").map((other) => other.trim());
-  if (known.includes(tag)) {
-    response.statusCode = 304;
-    response.end();
-    return;
-  }
-  response.statusCode = 200;
-  response.setHeader("Content-Type", type);
-  response.setHeader("Content-Length", size);
-  createReadStream(file).pipe(response);
-}
-
-async function readBody(request: IncomingMessage, limit: number): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    const piece = chunk as Buffer;
-    size += piece.length;
-    if (size > limit) throw new Error("That file is too large.");
-    chunks.push(piece);
-  }
-  return Buffer.concat(chunks);
-}
-
-/** A write must come from Matter's own page, never from another site open in the same browser. */
-function isSameOrigin(request: IncomingMessage): boolean {
-  const origin = request.headers.origin;
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === request.headers.host;
-  } catch {
-    return false;
-  }
+function withClient(html: string, base: string): string {
+  return html.replace("</body>", `  <script type="module" src="${under(base, PATHS.client)}matter.js"></script>\n  </body>`);
 }
 
 /**
@@ -147,7 +95,7 @@ function isSameOrigin(request: IncomingMessage): boolean {
  * project's own code is built.
  */
 export function matterPlugin(options: MatterOptions): Plugin {
-  const { root, clientDir, runtimeFile } = options;
+  const { root, clientDir, runtimeFile, base } = options;
   let config = options.config;
   let store = new BoardStore(config.dir);
   const streams = new Set<ServerResponse>();
@@ -160,7 +108,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
   const info = (): ProjectInfo => ({
     project: options.project,
-    components: Boolean(config.components),
+    components: Boolean(config.components) || screenFiles(config.screens, root).length > 0,
     dir: path.relative(root, store.boardsDir).split(path.sep).join("/") || ".",
     themes: config.themes,
     tokens: config.tokens.map((source) => source.path),
@@ -279,7 +227,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
       }
     }
 
-    if (route === "sources" && method === "GET") return send(response, 200, await pageSources(server, config, root));
+    if (route === "sources" && method === "GET") return send(response, 200, await pageSources(server, config, root, base));
 
     if (route === "tokens" && method === "GET") return send(response, 200, await Promise.all(config.tokens.map(readTokens)));
     if (route === "tokens" && method === "PUT") {
@@ -304,14 +252,23 @@ export function matterPlugin(options: MatterOptions): Plugin {
   };
 
   const handle = (server: ViteDevServer, request: IncomingMessage, response: ServerResponse, next: (error?: unknown) => void): void => {
-    const url = new URL(request.url ?? "/", "http://matter.invalid");
+    // This runs before Vite takes the base off, so it is taken off here. What is not under it is not Matter's.
+    const address = withoutBase(base, request.url ?? "/");
+    if (address === undefined) {
+      const [asked, query] = (request.url ?? "").split("?", 2);
+      if (`${asked}/` !== base) return next();
+      response.writeHead(302, { Location: base + (query === undefined ? "" : `?${query}`) });
+      response.end();
+      return;
+    }
+    const url = new URL(address, "http://matter.invalid");
     const pathname = url.pathname;
 
     if (request.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       server
-        .transformIndexHtml("/", pageHtml(options.project))
+        .transformIndexHtml("/", pageHtml(options.project, base))
         .then((transformed) => {
-          const html = withClient(transformed);
+          const html = withClient(transformed, base);
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");
@@ -323,12 +280,12 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     if (request.method === "GET" && pathname === PATHS.screen) {
       server
-        .transformIndexHtml("/", screenHtml())
+        .transformIndexHtml("/", screenHtml(base))
         .then((transformed) => {
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.setHeader("Cache-Control", "no-store");
-          response.end(withEntry(transformed));
+          response.end(withEntry(transformed, base));
         })
         .catch(next);
       return;
@@ -352,7 +309,7 @@ export function matterPlugin(options: MatterOptions): Plugin {
       return sendFile(request, response, file, imageType(file) ?? "application/octet-stream");
     }
 
-    if (request.method === "GET" && isPinnable(request.url ?? "")) pinOnEnd(response, request.url ?? "");
+    if (request.method === "GET" && isPinnable(address)) pinOnEnd(response, request.url ?? "");
     next();
   };
 
@@ -367,13 +324,15 @@ export function matterPlugin(options: MatterOptions): Plugin {
 
     async load(id) {
       if (id === PATHS.runtime) return readFile(runtimeFile, "utf8");
-      if (id === PATHS.entry) return entrySource(config, PATHS.runtime);
+      if (id === PATHS.entry) return entrySource(config, PATHS.runtime, await withProps(screenFiles(config.screens, root)));
       return undefined;
     },
 
     // A board or a picture is data, not code. Without this, a stylesheet that
     // scans the project for class names would be built again on every save.
+    // A draft is in that folder too, and it is code like any other.
     handleHotUpdate(update) {
+      if (screenFolderOf(config.screens, update.file)) return undefined;
       const relative = path.relative(store.dir, update.file);
       return relative.startsWith("..") || path.isAbsolute(relative) ? undefined : [];
     },
@@ -382,8 +341,29 @@ export function matterPlugin(options: MatterOptions): Plugin {
       rebuildStylesOnAdd(server);
       server.watcher.add(store.dir);
       server.watcher.add(config.tokens.map((source) => source.file));
+      server.watcher.add(config.screens.map((folder) => folder.dir));
 
-      server.watcher.on("all", (_event, file) => {
+      // The screens are listed in the module that loads them, so that module is read again when one is added or taken away.
+      let listed = screenFiles(config.screens, root).length;
+      const onScreens = () => {
+        const before = listed;
+        listed = screenFiles(config.screens, root).length;
+        const entry = server.moduleGraph.getModuleById(PATHS.entry);
+        if (entry) server.moduleGraph.invalidateModule(entry);
+        // With no definitions file, the first screen is the first thing there is to load, and the last one gone leaves nothing: the page starts over.
+        if (!entry || (!config.components && (before === 0) !== (listed === 0))) broadcast({ type: "reload" });
+        else void server.reloadModule(entry);
+      };
+
+      // What a component can be told is in that module too, so a change to its props is read into it. Any other change is the file's own hot update.
+      const onComponent = async (file: string) => {
+        if (await partsChanged(file)) onScreens();
+      };
+
+      server.watcher.on("all", (event, file) => {
+        const folder = event === "add" || event === "unlink" || event === "change" ? screenFolderOf(config.screens, file) : undefined;
+        if (folder && event !== "change") return onScreens();
+        if (folder?.kind === "component") return void onComponent(file);
         const id = store.boardIdOf(file);
         if (id) return onBoardFile(id);
         if (file === store.orderFile) return onOrderFile();
@@ -392,9 +372,12 @@ export function matterPlugin(options: MatterOptions): Plugin {
         // The config changed: read it again and start the page over.
         void loadConfig(options.vite, root).then((next) => {
           config = next;
+          options.onConfig?.(next);
           store = new BoardStore(config.dir);
           server.watcher.add(store.dir);
           server.watcher.add(config.tokens.map((source) => source.file));
+          server.watcher.add(config.screens.map((folder) => folder.dir));
+          listed = screenFiles(config.screens, root).length;
           const entry = server.moduleGraph.getModuleById(PATHS.entry);
           if (entry) server.moduleGraph.invalidateModule(entry);
           broadcast({ type: "reload" });

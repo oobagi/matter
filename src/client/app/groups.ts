@@ -1,10 +1,9 @@
 /** Group and Ungroup, for the keyboard, the menus and the bar over the selection. */
 import { newId } from "../../shared/board.ts";
 import { groupable, membersOf, ungroupItems } from "../../shared/groups.ts";
-import { isHeld } from "../../shared/tree.ts";
 import { change } from "./board.ts";
 import { groupInPlace } from "./items.ts";
-import { get, measure, set, toast, type State } from "./store.ts";
+import { get, measure, set, type State } from "./store.ts";
 
 /** True when what is selected can be grouped: two or more loose things at one level. */
 export function canGroup(state: Pick<State, "items" | "selection"> = get()): boolean {
@@ -15,8 +14,6 @@ export function canGroup(state: Pick<State, "items" | "selection"> = get()): boo
 export function groupSelection(): void {
   const { items, selection } = get();
   if (!groupable(items, selection)) {
-    // What a screen holds is laid out by it, and is kept together by a row or a column.
-    if (items.some((item) => isHeld(item) && selection.includes(item.id))) toast("Use Wrap for things in a screen", { once: true });
     return;
   }
   const id = newId("group", new Set(items.map((item) => item.id)));

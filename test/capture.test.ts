@@ -64,6 +64,26 @@ describe("capture", () => {
     ]);
   });
 
+  it("puts a size Matter set on an element around the component", () => {
+    const sized: CaptureHost = { ...host({ a: createElement(Button, null, "Send") }), sized: () => ({ width: "240px", "flex-grow": "0", "flex-shrink": "0", "flex-basis": "auto", height: "auto", "align-self": "stretch" }) };
+    const around = only(capture([node("a")], modules, sized).nodes);
+    expect(around.tag).toBe("div");
+    expect(prop(around, "style")).toEqual({
+      kind: "object",
+      entries: [
+        ["display", { kind: "literal", value: "grid" }],
+        ["width", { kind: "literal", value: 240 }],
+        ["flexGrow", { kind: "literal", value: 0 }],
+        ["flexShrink", { kind: "literal", value: 0 }],
+        ["flexBasis", { kind: "literal", value: "auto" }],
+        ["alignSelf", { kind: "literal", value: "stretch" }],
+      ],
+    });
+    expect(around.children).toEqual([{ kind: "element", tag: { name: "Button", module: 2, export: "Button" }, props: [], children: [{ kind: "text", text: "Send" }] }]);
+    // One with no size of Matter's is only itself.
+    expect(only(capture([node("a")], modules, { ...sized, sized: () => undefined }).nodes).tag).toEqual({ name: "Button", module: 2, export: "Button" });
+  });
+
   it("puts what a component holds where it drew it, as children or as a prop", () => {
     const drawn = { stack: createElement(Stack, { gap: "small", action: [held("b2"), held("b3")] }, [held("b1")]), b1: createElement(Button, null, "One"), b2: createElement(Button, null, "Two"), b3: createElement(Button, null, "Three") };
     const stack = only(capture([node("stack")], modules, host(drawn)).nodes);

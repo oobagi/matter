@@ -6,7 +6,7 @@ A board is one JSON file. Matter writes it, people can read it, and anything tha
 
 ```
 your-project/
-  matter/
+  .matter/
     boards/
       inbox-ideas.json     one file per board
     boards.json            the order the boards are listed in
@@ -17,7 +17,7 @@ your-project/
 
 The file name is the board's id: lowercase letters, digits and dashes. The app shows the `name` inside the file. Renaming a board in the app renames its file to match.
 
-The folder is `matter/` next to your `matter.config.ts`, or in the folder you started Matter on. The config's `dir` option moves it.
+The folder is `.matter/` next to your `matter.config.ts`, or in the folder you started Matter on. The config's `dir` option moves it. A project that already keeps its boards in `matter/`, as the folder was called before, goes on using it: rename the folder to `.matter` when you like.
 
 ## The order of boards
 
@@ -30,7 +30,7 @@ The folder is `matter/` next to your `matter.config.ts`, or in the folder you st
 }
 ```
 
-`matter/boards.json` lists board ids in the order the app shows them, one to a line. Matter writes it when a board is moved, made, copied, renamed or brought back, and reads it again whenever it changes. It is forgiving: a board the list leaves out comes after the ones it names, by file name, and an id with no file is passed over. With no `boards.json` at all, boards are listed by file name. A board file dropped into `boards/` by hand or by a script needs no line here.
+`.matter/boards.json` lists board ids in the order the app shows them, one to a line. Matter writes it when a board is moved, made, copied, renamed or brought back, and reads it again whenever it changes. It is forgiving: a board the list leaves out comes after the ones it names, by file name, and an id with no file is passed over. With no `boards.json` at all, boards are listed by file name. A board file dropped into `boards/` by hand or by a script needs no line here.
 
 ## A board
 
@@ -122,7 +122,7 @@ The three can be mixed, so `{ "from": "idea", "to": { "x": 400, "y": 90 } }` poi
 
 `bend` belongs to an elbow, and says where the stretch in its middle lies on the board: `x` for a stretch that runs up and down, `y` for one that runs across. Matter writes it when that stretch is dragged, and the line keeps it as the items move.
 
-**`src`** is a path under the `matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
+**`src`** is a path under the `.matter/` folder, such as `assets/screenshot.png`, or a full `https://` address. Matter keeps PNG, JPEG, GIF, WebP, AVIF and SVG files.
 
 **`theme`** on a board, a frame or a section is the `name` of one of the themes in the project's config, such as `"Dark"`. A frame or a section with a theme shows itself and everything [in it](#what-contains-what) in that theme; without one it follows the board. A name the config does not have counts as none.
 
@@ -162,6 +162,7 @@ If no definition has that id, the board shows a small placeholder in its place a
 
 | Field | |
 |---|---|
+| `sized` on a component inside another | A size Matter sets itself, for a component that has no prop for it: `{ "w": 240, "h": "fill" }`. Each side is a number of pixels, `"fill"` for all the room there is, or `"hug"` for only what it needs. A side left out is as the component and what holds it make it. |
 | `page` on a frame | `true` makes the frame a page: it holds components one after the other from its top, as the app's own root element would. Left out, it is a plain frame. |
 | `parent` on a component | The id of what holds it: a page, or a component whose definition has [`slots`](components.md#components-that-hold-others). |
 | `slot` on a component | Which of its parent's slots it is in. Leave it out for the first. A page has no slots. |
@@ -245,7 +246,7 @@ When it reads a file, Matter fills in what is missing (an id, a size, a color) a
 
 ## Live changes
 
-Matter watches `matter/boards/`. Save a board file from an editor, a script or an agent, and every open browser shows it within a moment. A change that arrives this way is one undo step in the app.
+Matter watches `.matter/boards/`. Save a board file from an editor, a script or an agent, and every open browser shows it within a moment. A change that arrives this way is one undo step in the app.
 
 Matter saves about a third of a second after each change in the app, so do not write a board file while someone is also drawing on that same board in the browser: the later save wins.
 
@@ -265,7 +266,7 @@ const items = ["Research", "Sketch", "Build"].map((text, index) => ({
   text,
 }));
 
-writeFileSync("matter/boards/plan.json", JSON.stringify({ version: 2, name: "Plan", items }, null, 2));
+writeFileSync(".matter/boards/plan.json", JSON.stringify({ version: 2, name: "Plan", items }, null, 2));
 ```
 
-Open `http://127.0.0.1:5300/?board=plan` to go straight to it.
+Add `?board=plan` to the project's link, as in `http://127.0.0.1:5300/your-project/?board=plan`, to go straight to it.

@@ -1,6 +1,7 @@
 /** The project's design tokens: reading them, changing them on the page, and writing the changes back to their files. */
 import { PATHS, type TokenChange, type TokenFile } from "../../shared/bridge.ts";
 import { isSafeValue, overrideCss, parseTokens, type Token } from "../../shared/tokens.ts";
+import { here, keptAs } from "./base.ts";
 import { get, set, toast, type TokenEdit, type TokensState } from "./store.ts";
 
 export function editKey(path: string, token: Pick<Token, "key">): string {
@@ -12,7 +13,7 @@ function patch(next: Partial<TokensState>): void {
 }
 
 function storageKey(): string {
-  return `matter:${get().info?.project ?? ""}:tokens`;
+  return keptAs(get().info?.project, "tokens");
 }
 
 /** Unsaved changes are kept through a reload: the page reloads whenever the config is saved. */
@@ -91,7 +92,7 @@ let started = false;
 export async function loadTokens(): Promise<void> {
   if ((get().info?.tokens.length ?? 0) === 0) return;
   try {
-    const response = await fetch(`${PATHS.api}tokens`);
+    const response = await fetch(`${here(PATHS.api)}tokens`);
     if (!response.ok) throw new Error(await response.text());
     const files = (await response.json()) as TokenFile[];
     const edits = stillOpen(started ? get().tokens.edits : recall(), files);
@@ -131,7 +132,7 @@ export async function saveTokens(): Promise<void> {
   try {
     let files = [...get().tokens.files];
     for (const [path, changes] of byPath) {
-      const response = await fetch(`${PATHS.api}tokens`, { method: "PUT", body: JSON.stringify({ path, changes }) });
+      const response = await fetch(`${here(PATHS.api)}tokens`, { method: "PUT", body: JSON.stringify({ path, changes }) });
       if (!response.ok) throw new Error((await response.text()) || `The request failed (${response.status}).`);
       const written = (await response.json()) as TokenFile & { missing: string[] };
       files = files.map((file) => (file.path === path ? { path, text: written.text } : file));

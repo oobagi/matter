@@ -9,6 +9,7 @@ import { startSize, type DefinitionInfo } from "../../shared/definitions.ts";
 import { toWorld, type Camera, type Point, type Size } from "../../shared/geometry.ts";
 import { addComponent, addComponentInto } from "./actions.ts";
 import { closeDetails } from "./details.ts";
+import { addFileScreen, screenSize } from "./layout.ts";
 import { dropUnder } from "./nesting.ts";
 import { boardSize } from "./sizing.ts";
 import { get, NO_OVERLAY, set } from "./store.ts";
@@ -83,6 +84,11 @@ export function dropPlacing(canvas: Element | null | undefined, at: Point, free 
   closeDetails();
   set({ placing: null, overlay: NO_OVERLAY });
   const rect = canvas.getBoundingClientRect();
+  // A screen that is a file is a screen on the board too: it goes down whole, in a frame of its own, and into nothing.
+  if (definition.screen) {
+    addFileScreen(definition, placedAt(at, { x: rect.left, y: rect.top }, camera, screenSize(definition)));
+    return true;
+  }
   const drop = free ? undefined : dropUnder(toWorld(camera, { x: at.x - rect.left, y: at.y - rect.top }), new Set());
   if (drop) {
     addComponentInto(definition, drop.place, { state: placing.state, values: placing.values });

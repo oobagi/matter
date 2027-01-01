@@ -30,6 +30,9 @@ export function slotsFor(item: Item | undefined): readonly string[] | undefined 
   return slots && slots.length > 0 ? slots : undefined;
 }
 
+/** Putting one thing into another by dropping it there is no longer offered. */
+const NO_DROPS = true as boolean;
+
 /** True for something components can be put in. */
 export function takesComponents(item: Item): boolean {
   return slotsFor(item) !== undefined;
@@ -57,11 +60,21 @@ export function pickUnder(root: string, deepest: string | undefined, how: "click
   const path = pathOf(items, deepest ?? root);
   if (path.length === 0) return root;
   const pick = how === "drill" ? drillPick : clickPick;
-  return pick(path, floorOf(items, path, takesComponents), pathsOf(items, selection)) ?? root;
+  const picked = pick(path, floorOf(items, path, takesComponents), pathsOf(items, selection)) ?? root;
+  // A screen that is a file is one thing with its frame: a click on it picks the frame.
+  return how === "click" && isFileScreen(items, root, picked) ? root : picked;
+}
+
+/** True when `id` is the file a screen's frame shows: the one thing `root` holds, and a screen by its definition. */
+export function isFileScreen(items: readonly Item[], root: string, id: string): boolean {
+  const item = itemsById(items).get(id);
+  return item?.type === "component" && item.parent === root && definitionsById(get().runtime.definitions).get(item.component)?.screen !== undefined;
 }
 
 /** Where `moving` would go if it were let go at a point of the board, or nothing when it would land on the board itself. */
 export function dropUnder(point: Point, moving: ReadonlySet<string>): Drop | undefined {
+  // A screen is a file, so nothing on a board goes into a screen or into a component any more: it lands on the board itself.
+  if (NO_DROPS) return undefined;
   const { items, camera } = get();
   return dropAt(items, point, moving, {
     order: everyBox(items, measure),

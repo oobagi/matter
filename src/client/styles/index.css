@@ -161,9 +161,15 @@
     pointer-events: auto;
   }
 
+  /*
+   * Everything that floats over the board is a picture of its own. Safari keeps
+   * some parts of a component as pictures of their own, such as a list that
+   * scrolls, and without this it can put those over a panel they are under.
+   */
   .m-surface {
     background: var(--m-surface);
     box-shadow: var(--m-shadow);
+    will-change: opacity;
   }
 
   /* Button */
@@ -1006,6 +1012,10 @@
     height: 44px;
     padding: 0 var(--m-overhang) 0 var(--m-inset);
   }
+  /* A button before the title reaches past the line like the one at the end, so its icon is on the line. */
+  .m-panel-header:has(> .m-icon-button:first-child) {
+    padding-left: var(--m-overhang);
+  }
   .m-panel-title {
     flex: 1;
     min-width: 0;
@@ -1042,6 +1052,11 @@
   }
   .m-panel-bar + .m-panel-bar {
     min-height: 0;
+  }
+  /* A button before what the bar holds: the way home, beside a phone's tabs. */
+  .m-panel-bar > .m-icon-button:first-child {
+    align-self: center;
+    margin-right: 6px;
   }
   .m-panel-section {
     display: flex;
@@ -1730,6 +1745,15 @@
   }
   .m-tile:hover > .m-tile-label {
     color: var(--m-text);
+  }
+  .m-tile-note {
+    display: block;
+    overflow: hidden;
+    color: var(--m-text-2);
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Field: a label and its control on one line */

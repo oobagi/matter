@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { PLAY_ATTRIBUTE } from "../../shared/bridge.ts";
 import type { Theme } from "../../shared/config.ts";
 import { Image as ImageIcon } from "lucide-react";
@@ -17,7 +17,7 @@ import { attachGestures } from "./gestures.ts";
 import { ItemView, shapeLook, ShapeOutline } from "./items.tsx";
 import { ArrowView, DraftArrow, Overlay } from "./overlay.tsx";
 import { WordEditor } from "./WordEditor.tsx";
-import { tellZoom } from "./zoom.ts";
+import { tellZoom, zoomReadersChanged } from "./zoom.ts";
 
 /** The dots behind the board, painted again whenever the view moves. */
 function Grid() {
@@ -43,7 +43,29 @@ function Grid() {
   return <canvas ref={ref} className="m-grid" aria-hidden="true" />;
 }
 
+/**
+ * Where the board is looked at from, put on the world as it changes. It is a thing of its own so that a step of a
+ * pan or a zoom draws this and nothing else: the board itself, with everything on it, is not gone over again.
+ */
+function View({ world }: { world: RefObject<HTMLDivElement | null> }) {
+  const camera = useStore((state) => state.camera);
+  useLayoutEffect(() => {
+    world.current?.style.setProperty("transform", `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`);
+  }, [camera, world]);
+  // The zoom is not put on the board for everything to inherit: what is drawn by it is told, in the same turn as the board is scaled.
+  useLayoutEffect(() => tellZoom(camera.z, world.current), [camera.z, world]);
+  return null;
+}
+
 const NO_THEMES: readonly Theme[] = [];
+
+/**
+ * Whether the board is kept as one picture while it is zoomed (see `zoomUnderWay`). Chrome then scales the picture
+ * and paints nothing until the zoom rests. Safari paints such a picture again at each step, and more slowly than it
+ * paints the board: on a board of 1,366 things a step was up to 56 ms with it and up to 18 without. So Safari, and
+ * every browser on an iPhone, which is Safari inside, is left to paint the board as it always does.
+ */
+const KEEPS_PICTURE = !(/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent));
 
 /**
  * What the tool that is picked would put down with a click, where it would
@@ -180,8 +202,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const editing = useStore((state) => state.editing);
   const wording = useStore((state) => state.wording);
   const preview = useStore((state) => state.preview);
-  const camera = useStore((state) => state.camera);
-  const zooming = useStore((state) => state.zooming);
+  const zooming = useStore((state) => KEEPS_PICTURE && state.zooming);
   const tool = useStore((state) => state.tool);
   const spaceHeld = useStore((state) => state.spaceHeld);
   const panning = useStore((state) => state.overlay.panning);
@@ -266,9 +287,9 @@ export function Canvas({ host }: { host: HTMLElement }) {
   const only = useMemo(() => (tool === "interact" ? previewed({ items, preview }) : undefined), [tool, items, preview]);
   const themeOf = useMemo(() => themeFinder(items, themes, boardTheme(themes, themeName), measure), [items, themes, themeName]);
 
-  // The zoom is not put on the board for everything to inherit: what is drawn by it is told, in the same turn as the board is scaled.
-  useLayoutEffect(() => tellZoom(camera.z, board.current), [camera.z]);
-  const world: CSSProperties = { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` };
+  // What is drawn again, or for the first time, or is newly selected, may be drawn by the zoom: it is told before it is painted.
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- these are what say that such a thing may be new.
+  useLayoutEffect(() => zoomReadersChanged(board.current), [elements, runs, selection]);
   // A sheet over the board takes the pointer for the tools that never touch an item. Interact has none: the components are what it is for.
   // While a component is being placed it takes every press, so nothing under the pointer lights up as if it would be picked.
   // Under a component's details the board is only looked at: a drag moves the view, and nothing on it takes a press.
@@ -279,7 +300,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
   return (
     <div ref={ref} className="m-canvas" data-tool={tool} data-preview={tool !== "interact" ? undefined : only ? "true" : "board"} data-taken={taken || undefined}>
       <Grid />
-      <div ref={board} className="m-world" data-zooming={zooming || undefined} style={world}>
+      <div ref={board} className="m-world" data-zooming={zooming || undefined}>
         {inPage.map((item) =>
           item.type === "group" ? null : item.type === "arrow" ? (
             <ArrowView key={item.id} arrow={item} selected={chosen.has(item.id)} editing={editing === item.id} z={depth.get(item.id) ?? 0} locked={locked.has(item.id)} />
@@ -291,6 +312,7 @@ export function Canvas({ host }: { host: HTMLElement }) {
         <Footprint />
         {editing !== null && wording !== null && <WordEditor key={`${editing} ${wording.control} ${wording.x} ${wording.y}`} id={editing} wording={wording} host={host} canvas={ref} />}
       </div>
+      <View world={board} />
       <Overlay />
       {capture && <div className="m-ui m-capture" data-cursor={capture} />}
     </div>

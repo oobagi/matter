@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BY_ZOOM, BY_ZOOM_AT_REST, BY_ZOOM_IN_PAGE, BY_ZOOM_UNDER_POINTER } from "../src/client/canvas/zoom.ts";
+import { AT_REST, BY_ZOOM_IN_PAGE, IN_THING, ON_THING, SEEN } from "../src/client/canvas/zoom.ts";
 
 interface Rule {
   selectors: string[];
@@ -54,46 +54,43 @@ function rulesOf(css: string): Rule[] {
 }
 
 const rules = rulesOf(readFileSync(new URL("../src/client/styles/index.css", import.meta.url), "utf8"));
-const written = new Set(rules.flatMap((rule) => rule.selectors));
 const readsZoom = (rule: Rule) => [...rule.says.values()].some((value) => value.includes("var(--m-zoom"));
-const isOn = (selector: string, thing: string) => selector === thing || selector.endsWith(` ${thing}`);
-/** A selector is told the zoom when it is in the list, or is one of the list with a `:has()` that only narrows it. */
-const TOLD = [...BY_ZOOM, BY_ZOOM_UNDER_POINTER];
-const told = (selector: string) => TOLD.includes(selector) || TOLD.includes(selector.replace(/:has\((?:[^()]|\([^()]*\))*\)/g, ""));
 
-/** What reads the zoom and is hidden unless a rule shows it, with what hides it. Such a thing is told the zoom at every step by the rules that show it, and once the zoom rests by its own. */
-const HIDDEN = [
-  { thing: ".m-component-label", property: "opacity", hidden: "0" },
-  { thing: ".m-arrow-band", property: "stroke", hidden: "none" },
-];
+/** The last part of a selector, which is what the rule draws on, as the classes it names. `:is(.a, .b)` names both. */
+function drawnOn(selector: string): string[] {
+  const last = selector.split(/\s*>\s*|\s+(?![^()]*\))/).at(-1) ?? "";
+  return (last.replace(/:has\((?:[^()]|\([^()]*\))*\)/g, "").match(/\.[\w-]+/g) ?? []).filter((name, index, all) => all.indexOf(name) === index);
+}
+
+/** The class each reader is known by: the last one in its selector. */
+const className = (selector: string) => selector.match(/\.[\w-]+(?!.*\.[\w-]+)/)?.[0] ?? selector;
+const READERS = new Set([...SEEN, ...AT_REST, ...ON_THING, ...IN_THING].map(className));
 
 describe("what is drawn by the zoom", () => {
-  it("is told the zoom, rule for rule", () => {
+  it("is something the zoom is written on, rule for rule", () => {
     const reading = rules.filter(readsZoom);
     expect(reading.length).toBeGreaterThan(8);
-    const untold = reading.flatMap((rule) => (rule.says.get("--m-zoom") === "inherit" ? [] : rule.selectors)).filter((selector) => !told(selector) && !HIDDEN.some(({ thing }) => thing === selector));
+    // A rule that takes the number from the element it is on, as the line around what is being placed does, needs no telling.
+    const untold = reading
+      .filter((rule) => rule.says.get("--m-zoom") !== "inherit")
+      .flatMap((rule) => rule.selectors.filter((selector) => drawnOn(selector).length === 0 || drawnOn(selector).some((name) => !READERS.has(name))));
     expect(untold).toEqual([]);
   });
 
-  it("is told it wherever a rule shows what is hidden otherwise", () => {
-    for (const { thing, property, hidden } of HIDDEN) {
-      const own = rules.find((rule) => rule.selectors.includes(thing) && rule.says.has(property));
-      expect(own?.says.get(property), thing).toBe(hidden);
-      const showing = rules.filter((rule) => rule.says.has(property) && rule.says.get(property) !== hidden).flatMap((rule) => rule.selectors.filter((selector) => isOn(selector, thing)));
-      expect(showing.length, thing).toBeGreaterThan(0);
-      expect(showing.filter((selector) => !TOLD.includes(selector)), thing).toEqual([]);
+  it("names nothing the stylesheet does not draw by the zoom", () => {
+    const drawn = new Set(rules.filter(readsZoom).flatMap((rule) => rule.selectors.flatMap(drawnOn)));
+    expect([...READERS].filter((name) => !drawn.has(name))).toEqual([]);
+  });
+
+  it("tells a thing that is pointed at or selected, and what reads the zoom straight inside one", () => {
+    // What is told only then must be shown only then: each of its rules speaks of the pointer or of what is selected.
+    const late = new Set([...ON_THING, ...IN_THING].map(className).filter((name) => !AT_REST.map(className).includes(name)));
+    const always = rules.filter(readsZoom).flatMap((rule) => rule.selectors.filter((selector) => drawnOn(selector).some((name) => late.has(name)) && !/:hover|data-selected/.test(selector)));
+    // A component's name tag and the band behind a connector read the zoom while nothing shows them: they are hidden until a rule that speaks of the pointer or of what is selected shows them.
+    expect(always.toSorted()).toEqual([".m-arrow-band", ".m-component-label"]);
+    for (const [thing, property, hidden] of [[".m-component-label", "opacity", "0"], [".m-arrow-band", "stroke", "none"]] as const) {
+      expect(rules.find((rule) => rule.selectors.includes(thing) && rule.says.has(property))?.says.get(property), thing).toBe(hidden);
     }
-  });
-
-  it("is told it at rest where nothing shows it, and only there", () => {
-    expect(BY_ZOOM_AT_REST.toSorted()).toEqual(HIDDEN.map(({ thing }) => thing).toSorted());
-    // What is shown is told at every step, by a rule that says more than the one for what is hidden and so comes first.
-    expect(BY_ZOOM_AT_REST.filter((selector) => TOLD.includes(selector))).toEqual([]);
-    expect(BY_ZOOM_AT_REST.filter((selector) => /[\s>:[]/.test(selector))).toEqual([]);
-  });
-
-  it("names only selectors that the stylesheet has, as it has them", () => {
-    expect([...TOLD, ...BY_ZOOM_AT_REST].filter((selector) => !written.has(selector))).toEqual([]);
   });
 
   it("is read nowhere but in the stylesheet and in the runtime's mark for an empty component", () => {

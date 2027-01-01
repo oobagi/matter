@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { ChevronsDownUp, Ellipsis, PanelLeft, Plus } from "lucide-react";
 import { togglePanel } from "../app/actions.ts";
+import { HOME } from "../app/base.ts";
 import { placeAfterMove } from "../../shared/order.ts";
 import { isMenuPress } from "../../shared/platform.ts";
 import { createBoard, moveBoard, openBoard, renameBoard } from "../app/board.ts";
@@ -10,7 +11,8 @@ import { openMenu } from "../app/menu.ts";
 import { foldOf, isNarrow, PANEL_WIDTH, setLeftTab, setPanelWidth, shownWidth } from "../app/sidebar.ts";
 import { get, set, useStore, type LeftTab } from "../app/store.ts";
 import { revertTokens, saveTokens } from "../app/tokens.ts";
-import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, PlainPanel, Scroll, Tabs, TextField } from "../ui/index.ts";
+import { MarkGlyph } from "../ui/glyphs.tsx";
+import { Button, IconButton, ListRow, Menu, Panel, PanelBar, PanelSection, PlainPanel, Scroll, Tabs, TextField, type IconType } from "../ui/index.ts";
 import { Components } from "./Components.tsx";
 import { Layers } from "./Layers.tsx";
 import { BoardItems } from "./Menus.tsx";
@@ -147,6 +149,26 @@ function Boards() {
   );
 }
 
+/** Matter's mark a little larger than an icon, so it reads as the mark and not as one more tool. */
+const HomeMark: IconType = () => <MarkGlyph size={18} />;
+
+/** The way back to the hub's home page, where every project is. There is none on a page that is not under a hub. */
+function HomeButton() {
+  if (HOME === undefined) return null;
+  const home = HOME;
+  return (
+    <IconButton
+      icon={HomeMark}
+      label="Home"
+      tooltipSide="bottom"
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey) window.open(home, "_blank", "noopener");
+        else location.assign(home);
+      }}
+    />
+  );
+}
+
 /** Layers: the project's boards, and under them what is on the open one. */
 function LayersTab() {
   const folded = useStore((state) => state.folded);
@@ -225,7 +247,11 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
   const footer = unsaved > 0 ? { footer: <UnsavedTokens count={unsaved} /> } : {};
   const inside = (
     <>
-      <PanelBar>{info && <Tabs label="Show" value={tab} options={tabs} onChange={setLeftTab} />}</PanelBar>
+      <PanelBar>
+        {/* A phone's panel has no header, so the way home is beside its tabs. */}
+        {narrow && <HomeButton />}
+        {info && <Tabs label="Show" value={tab} options={tabs} onChange={setLeftTab} />}
+      </PanelBar>
       {tab === "layers" ? <LayersTab /> : tab === "components" ? <Components host={host} /> : <Tokens />}
     </>
   );
@@ -245,6 +271,7 @@ export function LeftPanel({ host }: { host: HTMLElement }) {
       open={open}
       width={width}
       edge={{ min: PANEL_WIDTH.min, max: PANEL_WIDTH.max, onResize: setPanelWidth }}
+      lead={<HomeButton />}
       actions={<IconButton icon={PanelLeft} label={open ? "Hide panel" : unsaved > 0 ? "Show panel, with unsaved tokens" : "Show panel"} shortcut={"mod+shift+\\"} tooltipSide="bottom" data-unsaved={!open && unsaved > 0} onClick={togglePanel} />}
       {...footer}
     >

@@ -10,8 +10,15 @@ export interface Theme {
 
 /** What a project's `matter.config.ts` holds. Every field is optional. */
 export interface MatterConfig {
-  /** The file that exports the component definitions, relative to the config file. */
-  components?: string;
+  /**
+   * Where the project's components are, relative to the config file. A
+   * folder: every component a file in it exports is listed, with controls
+   * read from its props, and nothing more is written for it. A file: one
+   * that exports component definitions, for the states and the samples a
+   * folder cannot say. Both can be named, in a list. Left out, Matter looks
+   * for `src/components`, `components` and `src/ui`.
+   */
+  components?: string | string[];
   /** Which export of that file to read. Left out, Matter finds the lists of definitions itself. */
   export?: string;
   /**
@@ -30,8 +37,15 @@ export interface MatterConfig {
   themes?: Theme[];
   /** The stylesheets that hold the project's design tokens, relative to the config file. */
   tokens?: string | string[];
-  /** The folder boards and assets are kept in, relative to the config file. Default: `matter`. */
+  /** The folder boards and assets are kept in, relative to the config file. Default: `.matter`, or `matter` in a project that already keeps its boards there. */
   dir?: string;
+  /**
+   * The folders the app's own screens are in, relative to the config file.
+   * Every component a file in them exports is listed and can be put on a
+   * board, where it is the file itself, live. Drafts need no line here:
+   * they are the files in `drafts` in the folder above.
+   */
+  screens?: string | string[];
   /**
    * The folder the app's pages are kept in, relative to the config file. A
    * page exported from a board is written to be put there: its imports are

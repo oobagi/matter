@@ -11,7 +11,7 @@ import { groupSelection, ungroupSelection } from "./groups.ts";
 import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToProperties, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
 import { openMenuByKey } from "./menu.ts";
 import { keyboardIsOn, watchKeyboard } from "./reach.ts";
-import { newScreen, unwrapSelection, wrapSelection } from "./layout.ts";
+import { newScreen } from "./layout.ts";
 import { startPreview } from "./preview.ts";
 import { propertiesShown, setProperties } from "./sidebar.ts";
 import { get, selectionFellBack, set, type Tool } from "./store.ts";
@@ -269,8 +269,6 @@ export function attachShortcuts(host: HTMLElement): () => void {
       if ((key === "backspace" || key === "delete") && !inUse && !onControl) return handled(), partIsReadOnly() || selectionFellBack() || deleteSelection(true);
       return;
     }
-    // Shift A wraps what is selected in a container, and with Option takes the container away again.
-    if (event.shiftKey && event.code === "KeyA") return inUse ? undefined : (handled(), partIsReadOnly() || (event.altKey ? unwrapSelection() : wrapSelection()));
     // The list of shortcuts is part of what Command \\ puts away, so asking for it brings everything back. Option changes what Shift / types, so it is read by its place too.
     const asksHelp = event.key === "?" || (event.altKey && event.shiftKey && event.code === "Slash");
     if (event.altKey) {

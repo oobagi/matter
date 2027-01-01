@@ -1,79 +1,60 @@
 /**
- * How wide and how tall something in a container is, as its own component
- * can be told: a row for each side that can be set. They write the same
- * controls a drag of the edge beside it does (`canvas/Sizers.tsx`), so the
- * two follow each other.
+ * How wide and how tall something in a container is. Every component has
+ * both rows: how large it is drawn, which can be typed over, and whether it
+ * is Fixed at that, Hugs what is in it, or Fills the room there is. Its
+ * component's own named sizes follow those. `app/size.ts` says which of
+ * them its own controls are told and which Matter sets itself.
  */
 import type { ComponentItem } from "../../shared/board.ts";
 import type { SizedSide } from "../../shared/layout.ts";
-import { canFill, canHug, namedSizes, SIZED_SIDES, sizeWords, stepped } from "../../shared/size.ts";
+import { namedSizes, SIZED_SIDES, sizeWords } from "../../shared/size.ts";
 import { layoutFor } from "../app/layout.ts";
-import { setSize, sizesOf, type SideSize } from "../app/size.ts";
+import { heldSides, setHeldSize, type HeldSide } from "../app/size.ts";
 import { measure, useStore } from "../app/store.ts";
-import { NumberField, Property, SegmentedControl, Select } from "../ui/index.ts";
+import { NumberField, Property, Select } from "../ui/index.ts";
 
 /** The choices that are not one of the control's own values. No value of a control can start like these. */
+const FIXED = "\u0000fixed";
 const HUG = "\u0000hug";
 const FILL = "\u0000fill";
-const FIXED = "\u0000fixed";
 
-const ROWS: Readonly<Record<SizedSide, { label: string; fixed: string }>> = { width: { label: "Width", fixed: "Fixed width" }, height: { label: "Height", fixed: "Fixed height" } };
+const ROWS: Readonly<Record<SizedSide, { label: string; size: string }>> = { width: { label: "Width", size: "Width in pixels" }, height: { label: "Height", size: "Height in pixels" } };
 
-function SizeRow({ id, sizing }: { id: string; sizing: SideSize }) {
-  const { side, now } = sizing;
+function SizeRow({ id, held }: { id: string; held: HeldSide }) {
+  const { side, now } = held;
   const words = ROWS[side];
-  const spec = sizing.size?.spec;
-  const number = spec?.type === "number" ? spec : undefined;
-  const hug = sizing.size?.hug;
+  const place = measure(id);
+  const drawn = place ? Math.round(side === "width" ? place.w : place.h) : undefined;
   const options = [
-    ...(canHug(sizing) ? [{ value: HUG, label: "Hug" }] : []),
-    ...(canFill(sizing) ? [{ value: FILL, label: "Fill" }] : []),
-    ...namedSizes(sizing).map((name) => ({ value: name, label: sizeWords(name) })),
-    ...(number ? [{ value: FIXED, label: "Fixed" }] : []),
+    { value: FIXED, label: "Fixed" },
+    { value: HUG, label: "Hug" },
+    { value: FILL, label: "Fill" },
+    ...(held.sizing ? namedSizes(held.sizing) : []).map((name, index) => ({ value: name, label: sizeWords(name), apart: index === 0 })),
   ];
-  const value = now.kind === "hug" ? HUG : now.kind === "fill" ? FILL : now.kind === "fixed" ? FIXED : now.value;
+  const value = now.kind === "fixed" ? FIXED : now.kind === "hug" ? HUG : now.kind === "fill" ? FILL : now.value;
 
   const pick = (next: string) => {
-    if (next === HUG) return setSize(id, side, { kind: "hug" });
-    if (next === FILL) return setSize(id, side, { kind: "fill" });
-    if (next !== FIXED) return setSize(id, side, { kind: "named", value: next });
-    if (!number) return;
-    // A size typed from here on starts at the size the thing is drawn at, so picking Fixed moves nothing much.
-    const drawn = measure(id);
-    setSize(id, side, { kind: "fixed", value: stepped(number, (side === "width" ? drawn?.w : drawn?.h) ?? number.value, typeof hug === "number" ? hug : undefined) });
+    if (next === HUG) return setHeldSize(id, side, { kind: "hug" });
+    if (next === FILL) return setHeldSize(id, side, { kind: "fill" });
+    if (next !== FIXED) return setHeldSize(id, side, { kind: "named", value: next });
+    // Fixed starts at the size the thing is drawn at, so picking it moves nothing.
+    if (drawn !== undefined) setHeldSize(id, side, { kind: "fixed", value: drawn });
   };
 
-  const typed = number && now.kind === "fixed" && (
-    <NumberField
-      label={words.fixed}
-      value={now.value}
-      step={number.step ?? 1}
-      onChange={(next) => next !== undefined && setSize(id, side, { kind: "fixed", value: next }, `size:${id}:${side}`)}
-      {...(number.min === undefined ? {} : { min: number.min })}
-      {...(number.max === undefined ? {} : { max: number.max })}
-    />
-  );
-
-  // A number that can be nothing else is only the number.
-  if (options.length === 1 && number) return <Property label={words.label}>{typed}</Property>;
-  const two = options.length === 2 && options[0]?.value === HUG && options[1]?.value === FILL;
   return (
     <Property label={words.label}>
-      {typed}
-      {two ? <SegmentedControl label={words.label} value={value} options={options} onChange={pick} /> : <Select label={words.label} value={value} options={options} onChange={pick} />}
+      <NumberField label={words.size} value={now.kind === "fixed" ? now.value : drawn} min={1} onChange={(next) => next !== undefined && setHeldSize(id, side, { kind: "fixed", value: next }, `size:${id}:${side}`)} />
+      <Select label={words.label} value={value} options={options} onChange={pick} />
     </Property>
   );
 }
 
-/** The Width and Height rows of something a container or a screen holds. A side its component cannot be told anything about has no row. */
+/** The Width and Height rows of something a container or a screen holds. */
 export function SizeRows({ item }: { item: ComponentItem }) {
   const layout = useStore(layoutFor);
   // What holds it may turn the other way, and it may be drawn at another size: both change what a row says.
   useStore((state) => state.items);
   useStore((state) => state.measured);
-  const sides = sizesOf(item, layout);
-  return SIZED_SIDES.map((side) => {
-    const sizing = sides[side];
-    return sizing ? <SizeRow key={side} id={item.id} sizing={sizing} /> : null;
-  });
+  const sides = heldSides(item, layout);
+  return sides ? SIZED_SIDES.map((side) => <SizeRow key={side} id={item.id} held={sides[side]} />) : null;
 }

@@ -8,7 +8,6 @@ import { ACROSS, ALONG, layoutControls, type Layout as LayoutComponent } from ".
 import { partAt, valueName, valueWords } from "../../shared/parts.ts";
 import { bodyOf } from "../../shared/pick.ts";
 import { childrenOf, isHeld, rootOf, slotOf, type HeldItem } from "../../shared/tree.ts";
-import { SIZED_SIDES } from "../../shared/size.ts";
 import { words } from "../../shared/words.ts";
 import { memo, type ReactNode } from "react";
 import { chooseImage, patchItems, renameItem, setNumber as setItemNumber } from "../app/actions.ts";
@@ -16,11 +15,9 @@ import { addLayout, containerValues, isContainer, layoutFor, setControl, setLayo
 import { slotsFor, takesComponents } from "../app/nesting.ts";
 import { openPartDetails, partWhere, selectedPart, shapeOf } from "../app/parts.ts";
 import { foldOf } from "../app/sidebar.ts";
-import { sizesOf } from "../app/size.ts";
 import { boardSize } from "../app/sizing.ts";
 import { boundsOf, boundsOfAll } from "../app/items.ts";
 import { measure, useStore } from "../app/store.ts";
-import { SizeRows } from "./SizeRows.tsx";
 import { AlignmentGrid, Button, EmptyState, IconButton, NumberField, PanelSection, Property, SegmentedControl, Select, Switch, TextField } from "../ui/index.ts";
 
 /** The value the state picker uses for a component that follows its controls. */
@@ -254,8 +251,6 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
   const slots = isHeld(item) ? (slotsFor(holder) ?? []) : [];
   const home = rootOf(items, item.id);
   const screens = items.filter((other): other is FrameItem => other.type === "frame" && other.id !== home);
-  const sides = sizesOf(item, layout);
-  const sized = SIZED_SIDES.some((side) => sides[side] !== undefined);
   const says = container ? [] : own;
 
   const setState = (next: string) =>
@@ -285,15 +280,7 @@ function ComponentProperties({ item, definition }: { item: ComponentItem; defini
         </PanelSection>
       )}
       {container && <ContainerLayout item={item} definition={definition} layout={container} />}
-      {isHeld(item) ? (
-        sized && (
-          <PanelSection title="Size" fold={foldOf(folded, "size")}>
-            <SizeRows item={item} />
-          </PanelSection>
-        )
-      ) : (
-        <LooseSize item={item} />
-      )}
+      {!isHeld(item) && <LooseSize item={item} />}
       {container && own.length > 0 && (
         <PanelSection title="Style" fold={foldOf(folded, "style")}>
           <ControlRows item={item} controls={own} values={values} />

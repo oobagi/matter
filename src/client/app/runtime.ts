@@ -1,5 +1,6 @@
 /** Matter's side of the bridge to the project's components. */
 import { PATHS, RUNTIME_EVENT, RUNTIME_KEY, type MatterRuntime } from "../../shared/bridge.ts";
+import { here } from "./base.ts";
 import { sizeComponents } from "./board.ts";
 import { forgetFills } from "./sizing.ts";
 import { get, set } from "./store.ts";
@@ -47,7 +48,7 @@ export function startRuntime(): void {
   window.addEventListener(RUNTIME_EVENT, adopt);
   const script = document.createElement("script");
   script.type = "module";
-  script.src = PATHS.entry;
+  script.src = here(PATHS.entry);
   script.addEventListener("error", () => set({ runtime: { status: "error", message: "The project's components could not be loaded. The browser console has the details.", definitions: [] } }));
   document.head.append(script);
   adopt();
