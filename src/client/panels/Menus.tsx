@@ -3,7 +3,6 @@ import { bringTo, deleteSelection, duplicateSelection, selectAll, toggleHidden, 
 import { deleteBoard, duplicateBoard, zoomToFit } from "../app/board.ts";
 import { openDetails } from "../app/details.ts";
 import { groupSelection, ungroupSelection } from "../app/groups.ts";
-import { copyPage, downloadPage } from "../app/export.ts";
 import { currentLayout } from "../app/layout.ts";
 import { layerName } from "../app/layers.ts";
 import { addToBoard, canPaste, closeMenu, copySelection, listedFor, pasteFromMenu, renameSelected } from "../app/menu.ts";
@@ -17,7 +16,7 @@ function ThingItems({ at }: { at?: Point }) {
   const { items, selection } = get();
   const inLayers = at === undefined;
   const listed = listedFor(items, selection, currentLayout(), inLayers);
-  const { preview, code, rename } = listed;
+  const { preview, rename } = listed;
   // Each says what it would do: with all of what is selected locked already, or hidden, it takes that off.
   const picked = items.filter((item) => selection.includes(item.id));
   const locked = picked.length > 0 && picked.every((item) => item.locked === true);
@@ -79,18 +78,6 @@ function ThingItems({ at }: { at?: Point }) {
         <MenuItem shortcut="mod+shift+h" onSelect={() => toggleHidden()}>
           {hidden ? "Show" : "Hide"}
         </MenuItem>
-      </MenuGroup>
-      <MenuGroup>
-        {code !== undefined && (
-          <MenuItem shortcut="alt+x" onSelect={() => void copyPage(code)}>
-            Copy code
-          </MenuItem>
-        )}
-        {code !== undefined && (
-          <MenuItem shortcut="alt+shift+x" onSelect={() => void downloadPage(code)}>
-            Download code
-          </MenuItem>
-        )}
       </MenuGroup>
       <MenuGroup>
         {rename !== undefined && (

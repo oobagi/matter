@@ -4,10 +4,7 @@
  * does too, so a key and its control never drift apart.
  */
 import { createBoard, deleteBoard, duplicateBoard, moveBoard, openBoard, setBoardTheme } from "./board.ts";
-import { copyPage, downloadPage } from "./export.ts";
 import { layerRows, layersToFold, layerTree } from "./layers.ts";
-import { currentLayout } from "./layout.ts";
-import { listedFor } from "./menu.ts";
 import { findField, firstField, focusSoon, foldHeadings, layerFold, styleBarStart, viewMenuButton } from "./reach.ts";
 import { takesComponents } from "./nesting.ts";
 import { collapseParts } from "./parts.ts";
@@ -129,12 +126,6 @@ export function renameSelection(): void {
   set({ naming: selection[0] as string });
 }
 
-/** Copy the code of the one screen selected, or download it. Nothing for anything else. */
-export function codeOfSelection(download: boolean): void {
-  const { items, selection } = get();
-  const { code } = listedFor(items, selection, currentLayout());
-  if (code !== undefined) void (download ? downloadPage(code) : copyPage(code));
-}
 
 /** The board's other theme, in a project with two. With more, the menu they are listed in opens. */
 export function switchTheme(root: ParentNode): void {

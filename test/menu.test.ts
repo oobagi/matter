@@ -28,7 +28,7 @@ const listed = (selection: string[], inLayers = false, named = true) => listedFo
 /** The names of what is listed, in the order the menu has them. */
 const names = (selection: string[], inLayers = false, named = true) => {
   const all = listed(selection, inLayers, named);
-  return [all.preview && "preview", all.order && "order", all.wrap && "wrap", all.unwrap && "unwrap", all.addLayout && !all.wrap && "add layout", all.code && "code", all.rename && "rename", all.details && "details"].filter(Boolean).join(" ");
+  return [all.preview && "preview", all.order && "order", all.wrap && "wrap", all.unwrap && "unwrap", all.addLayout && !all.wrap && "add layout", all.rename && "rename", all.details && "details"].filter(Boolean).join(" ");
 };
 
 describe("what a menu lists for the selection", () => {
@@ -42,10 +42,9 @@ describe("what a menu lists for the selection", () => {
     expect(names(["sec"])).toBe("order rename");
   });
 
-  it("a screen: Preview, its code, and its name", () => {
-    expect(names(["scr"])).toBe("preview order code rename");
+  it("a screen: Preview and its name", () => {
+    expect(names(["scr"])).toBe("preview order rename");
     expect(listed(["scr"]).preview).toBe("scr");
-    expect(listed(["scr"]).code).toBe("scr");
   });
 
   it("an older frame: Add layout, and no code until it has one", () => {

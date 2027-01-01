@@ -226,7 +226,7 @@ A project does not have to describe its components. `components` in the config c
 
 ### Pages, and components inside components
 
-**Retired.** Building a screen on a board is no longer offered. Nothing can be dropped into a screen or a component, and the Row and Column tiles, the Layout and Size controls and wrapping are gone: a screen is a file (see Screens that are files). What follows, and A page as code below, say how a screen built on an earlier board is still drawn and still turned into a file, until that code is removed.
+**Retired.** Building a screen on a board is no longer offered. Nothing can be dropped into a screen or a component, and the Row and Column tiles, the Layout and Size controls and wrapping are gone: a screen is a file (see Screens that are files). What follows says how a screen built on an earlier board is still drawn, until that code is removed.
 
 A screen in code is components inside components, laid out by the project's own layout components. A board builds one the same way, so that everything on a page can be said in the project's code.
 
@@ -261,16 +261,6 @@ A component on a board is locked, and what it draws out of the project's other c
 **When it changes.** `app/parts.ts` watches the page for what the project draws (a `MutationObserver` on Matter's element, which sees the project's elements and not Matter's own, in the shadow root) and reads the parts again at most once a frame, and only for what is shown. `settle` puts the trail back on the same parts by their React keys, so a list that only changes its order keeps its selection. When a level is gone the selection falls back to the nearest one left, most often the component, and Delete is ignored until the selection is next set by hand, so a key meant for the part cannot take the component. Under Interact nothing is read.
 
 **What it costs.** The tree and the root's key (`__reactContainer$`) are React's own, not a public API. Every read is inside a `try`, so if a later React moves them a component has no parts and everything else works. The same goes when the runtime has already had to fall back to an element of its own around each held component (`wrapped`). Parts are an Edit thing: they are read from the copy on the board, not from a screen's frame.
-
-### A page as code
-
-The board is the source, and a page can be exported as a `.tsx` file that uses the same components. It is one way: nothing is read back from code, and Matter never writes the file into the project. It is copied or downloaded.
-
-**What is written is what `render` returned.** The DOM no longer knows a Button from a div, so the export does not read it. Each held live component remembers the elements its definition's `render` returned last (`drawn` in `runtime/runtime.ts`), which are the project's own components with their props. `runtime/capture.ts` walks those: where it meets Matter's element for a held component it carries on into what that one drew, so the nesting on the board becomes the nesting in the file, and a slot handed over as a prop stays that prop. Fragments are flattened, words side by side are joined, and prop values are read as code can say them: literals, lists, plain objects, elements, components, and `() => {}` for a function. Because nothing is called again, a `render` that uses hooks is fine, and a value a control changed is the one in the file.
-
-**Where a component comes from.** `GET sources` walks the client module graph from the definitions file, following only the project's own code and only what it imports outright (`server/sources.ts`). Each module comes with the address the page already has it under, so Matter's page imports them again for nothing and gets the very same exports. A component is then found by identity among them, nearest the definitions first, so it is imported from where the definitions import it. After a hot update the component in a drawn tree can be an older copy than the one now exported, so a name match is the fallback. A package Vite has bundled is one module and is imported by the package's name. For the project's own modules an import is an alias from `resolve.alias` when one covers the file, and otherwise a path from the config's `pages` folder, or from the project's folder.
-
-**Writing it** is a pure function (`shared/page-code.ts`): imports, one component named after the frame, JSX broken at 100 columns. The file's first lines say what is not in it: handlers are empty, values are fixed, links, the theme and the frame's size are left out, and anything that could not be imported or written is named.
 
 ### Themes
 

@@ -71,8 +71,6 @@ export interface Listed {
   unwrap: boolean;
   /** The one older frame that has no layout yet. */
   addLayout: string | undefined;
-  /** The one screen whose code can be copied or downloaded. */
-  code: string | undefined;
   /** The one thing that can be given a name here. */
   rename: string | undefined;
   /** True for one component, which has details to open. */
@@ -101,7 +99,6 @@ export function listedFor(items: readonly Item[], selection: readonly string[], 
     wrap: layout !== undefined && together,
     unwrap: layout !== undefined && picked.some((item) => isContainer(item, layout) && items.some((other) => other.type === "component" && other.parent === item.id)),
     addLayout,
-    code: only?.type === "frame" && only.page === true ? only.id : undefined,
     rename: only && (inLayers || only.type === "frame" || only.type === "section" || only.type === "group") ? only.id : undefined,
     details: only?.type === "component",
   };

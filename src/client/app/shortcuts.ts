@@ -8,7 +8,7 @@ import type { AlignTo } from "./items.ts";
 import { redo, undo, zoomToFit } from "./board.ts";
 import { closeDetails } from "./details.ts";
 import { groupSelection, ungroupSelection } from "./groups.ts";
-import { codeOfSelection, deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToProperties, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
+import { deleteOpenBoard, duplicateOpenBoard, findComponent, foldSection, foldSelectedLayer, layersKey, goToBoard, goToProperties, goToStyleBar, moveOpenBoard, newBoard, renameOpenBoard, renameSelection, revertUnsavedTokens, saveUnsavedTokens, showTab, stepBoard, switchTheme } from "./keys.ts";
 import { openMenuByKey } from "./menu.ts";
 import { keyboardIsOn, watchKeyboard } from "./reach.ts";
 import { newScreen } from "./layout.ts";
@@ -37,8 +37,6 @@ function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
     // The sections of the panels fold by their number, counted down the left panel and then the properties.
     if (digit) return foldSection(root, Number(digit)), true;
     switch (event.code) {
-      case "KeyX":
-        return codeOfSelection(true), true;
       case "KeyH":
         return void (partIsReadOnly() || distribute("x")), true;
       case "KeyV":
@@ -85,8 +83,6 @@ function optionKey(event: KeyboardEvent, root: ParentNode): boolean {
     case "Enter":
     case "NumpadEnter":
       return void (partIsReadOnly() || renameSelection()), true;
-    case "KeyX":
-      return codeOfSelection(false), true;
     case "KeyO":
       // What there is to know about the selected component, or about the component a selected part is one of.
       return openSelectedDetails();

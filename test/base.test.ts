@@ -86,16 +86,11 @@ describe.each(["/", "/shop/"])("a project served under %s", (base) => {
     expect((await socket(matter.port, `${base}?token=${token}`, "vite-hmr")).first).toContain(`"connected"`);
   });
 
-  it("says where the page has each module, and a changed one imports the copy that was asked for", async () => {
-    const button = async () => {
-      const { modules } = JSON.parse((await get("/__matter/api/sources")).body) as { modules: { url: string; from: string }[] };
-      return modules.find((module) => module.from.endsWith("/Button"))?.url ?? "";
-    };
+  it("a changed module imports the copy that was asked for", async () => {
     await get("/src/components.jsx");
     await get("/src/Button.jsx");
-    expect(await button()).toBe(`${base}src/Button.jsx`);
     await writeFile(path.join(root, "src/Button.jsx"), `export function Button() { return <button>Two</button>; }\n`);
-    await expect.poll(button, { timeout: 5_000 }).toMatch(new RegExp(`^${base}src/Button\\.jsx\\?t=\\d+$`));
+    await expect.poll(async () => (await get("/src/Button.jsx?t=5")).body, { timeout: 5_000 }).toContain("Two");
     const old = await get("/src/Button.jsx?t=5");
     expect(old.body).toContain("Two");
     expect(old.body).toContain(`"${base}src/Button.jsx?t=5"`);

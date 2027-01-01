@@ -8,7 +8,6 @@ import type { Theme } from "./config.ts";
 import type { DefinitionInfo } from "./definitions.ts";
 import type { Rect } from "./geometry.ts";
 import type { LayoutConfig } from "./layout.ts";
-import type { CapturedPage, PageSource } from "./page-code.ts";
 import type { TreeNode } from "./tree.ts";
 
 /** Where an instance is drawn: on a board, in a component's details, or in its tile in the Components tab. */
@@ -159,7 +158,6 @@ export interface MatterRuntime {
    * What the components in `nodes` drew, as the project's own components with their props, for the export.
    * `modules` are the project's modules as the page loaded them, so each component can be traced to the one that exports it.
    */
-  capture(nodes: readonly TreeNode[], modules: readonly Record<string, unknown>[]): CapturedPage;
   /**
    * What a component is made of: the parts it draws, in order. `place` is the element `mount` or `mountTree` was given,
    * and `held` the id of a component something there holds; without it, the component `mount` drew there.
@@ -204,19 +202,6 @@ export interface ProjectInfo {
   tokens: string[];
   /** What the config says of the project's layout component, when it names one. Which definition that is, is found in the page. */
   layout?: LayoutConfig;
-}
-
-/** A module of the project that a component on a page may come from. */
-export interface SourceModule extends PageSource {
-  /** The address the page loaded it from. */
-  url: string;
-}
-
-/** The project's modules, nearest the definitions first, for the export. */
-export interface PageSources {
-  modules: SourceModule[];
-  /** The folder an exported page is written for, relative to the project. Empty for the project's own folder. */
-  folder: string;
 }
 
 /** One token stylesheet as it is on disk. `text` is missing when the file could not be read. */

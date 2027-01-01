@@ -47,13 +47,6 @@ export interface MatterConfig {
    */
   screens?: string | string[];
   /**
-   * The folder the app's pages are kept in, relative to the config file. A
-   * page exported from a board is written to be put there: its imports are
-   * paths from that folder. Left out, they are paths from the project's own
-   * folder. Matter never writes the file itself.
-   */
-  pages?: string;
-  /**
    * The component screens are laid out with: a stack, a row, a box. Its id or
    * its name alone, when its controls go by the usual names (`direction`,
    * `gap`, `padding`, `align`, `justify`, `grow`, `fill`), or an object that

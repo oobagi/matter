@@ -1,13 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Code, Info, SlidersHorizontal, Ungroup } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Info, SlidersHorizontal, Ungroup } from "lucide-react";
 import type { ArrowItem, Item } from "../../shared/board.ts";
 import { rectToScreen, type Size } from "../../shared/geometry.ts";
 import { withMembers } from "../../shared/groups.ts";
 import { align, toggleProperties } from "../app/actions.ts";
 import { freeArea, rememberCamera } from "../app/board.ts";
-import { isFileScreen } from "../app/nesting.ts";
 import { openDetails } from "../app/details.ts";
-import { copyPage, downloadPage } from "../app/export.ts";
 import { canGroup, groupSelection, ungroupSelection } from "../app/groups.ts";
 import { boundsOfAll, isUnit, type AlignTo } from "../app/items.ts";
 import { selectedPart } from "../app/parts.ts";
@@ -15,7 +13,7 @@ import { gapFor, panToShow, placeBar, placePanel, placePanelNarrow } from "../ap
 import { isNarrow, propertiesShown } from "../app/sidebar.ts";
 import { get, measure, set, useStore } from "../app/store.ts";
 import { GroupGlyph } from "../ui/glyphs.tsx";
-import { IconButton, Menu, MenuItem, PlainPanel, Scroll, Separator, type IconType } from "../ui/index.ts";
+import { IconButton, PlainPanel, Scroll, Separator, type IconType } from "../ui/index.ts";
 import { Properties } from "./Properties.tsx";
 import { Choice, kindOf, StyleControls, type Row } from "./StyleBar.tsx";
 
@@ -110,8 +108,6 @@ function Selected({ picked }: { picked: readonly Item[] }) {
   if (!kind && !lines && !groups && !properties) return null;
 
   const definition = only?.type === "component" && !part ? definitions.find((candidate) => candidate.id === only.component) : undefined;
-  // A screen that is a file has its code already. One that was built on a board, before screens were files, still hands its code over, which is how it becomes a file.
-  const built = only?.type === "frame" && items.some((item) => item.type === "component" && item.parent === only.id && !isFileScreen(items, only.id, item.id));
   const area = freeArea();
   const thing = rectToScreen(camera, bounds);
   const at = placeBar({ thing, bar: size, gap, area });
@@ -138,16 +134,6 @@ function Selected({ picked }: { picked: readonly Item[] }) {
         {/* What a component is for, its states and its props are in its details, one press away. */}
         {definition && <IconButton icon={Info} label="Details" shortcut="alt+o" tooltipSide={side} onClick={() => openDetails(definition.id)} />}
         {only?.type === "group" && <IconButton icon={Ungroup} label="Ungroup" shortcut="mod+shift+g" tooltipSide={side} onClick={ungroupSelection} />}
-        {only?.type === "frame" && only.page === true && built && (
-          <Menu trigger={(props) => <IconButton icon={Code} label="Code" tooltipSide={side} {...props} />}>
-            <MenuItem shortcut="alt+x" onSelect={() => void copyPage(only.id)}>
-              Copy code
-            </MenuItem>
-            <MenuItem shortcut="alt+shift+x" onSelect={() => void downloadPage(only.id)}>
-              Download code
-            </MenuItem>
-          </Menu>
-        )}
         {properties && <IconButton icon={SlidersHorizontal} label="Properties" shortcut={"alt+\\"} tooltipSide={side} aria-expanded={open} onClick={toggleProperties} />}
       </div>
       {open && only && only.type !== "arrow" && (
