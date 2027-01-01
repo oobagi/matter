@@ -1,5 +1,6 @@
 import { Clock, Ellipsis, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { MarkGlyph } from "../client/ui/glyphs.tsx";
 import { Button, IconButton, LayerContext, ListRow, Menu, MenuItem, PanelSection, Popover, TextField, Tile, Tiles, type IconType } from "../client/ui/index.ts";
 import type { BoardSummary, ProjectState, ProjectStatus } from "../shared/hub.ts";
 import { addProject, boardAddress, boardText, forgetProject, makeBoard, stopProject, useHub } from "./hub.ts";
@@ -163,7 +164,7 @@ export function Home() {
       <div className="m-ui m-home">
         <nav className="m-home-side" aria-label="Projects">
           <div className="m-home-brand">
-            <img src="/assets/favicon.svg" width={20} height={20} alt="" />
+            <MarkGlyph size={20} />
             Matter
           </div>
           <PanelSection>

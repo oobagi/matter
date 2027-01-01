@@ -33,10 +33,6 @@
     line-height: 20px;
     letter-spacing: -0.01em;
   }
-  .m-home-brand > img {
-    display: block;
-    border-radius: 5px;
-  }
   /* How much a running project holds is at the row's end, where numbers line up under one another. */
   .m-home-side .m-row-note {
     font-variant-numeric: tabular-nums;

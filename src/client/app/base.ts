@@ -3,6 +3,9 @@ import { BASE_META, tidyBase, under } from "../../shared/base.ts";
 
 const BASE = tidyBase(typeof document === "undefined" ? "/" : document.querySelector<HTMLMetaElement>(`meta[name="${BASE_META}"]`)?.content);
 
+/** The hub's home page, where every project is. A page that is not under a hub has none. */
+export const HOME: string | undefined = BASE === "/" ? undefined : "/";
+
 /** Where one of the server's `PATHS`, or any address that starts with a slash, is for this page. */
 export const here = (path: string): string => under(BASE, path);
 

@@ -12,6 +12,17 @@ function glyph(children: ReactNode): IconType {
   };
 }
 
+/** Matter's own mark, in its own colors on every background. It is the way home, and the name over the home page. */
+export const MarkGlyph: IconType = function Mark({ size = 16, className }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#1d1d1b" />
+      <rect x="8" y="8" width="9" height="9" rx="2" fill="#ffe680" />
+      <rect x="15" y="15" width="9" height="9" rx="2" fill="#bcdcff" />
+    </svg>
+  );
+};
+
 /** The same icon, facing the other way: for the start of a line. */
 function mirrored(children: ReactNode): IconType {
   return glyph(<g transform="matrix(-1 0 0 1 24 0)">{children}</g>);

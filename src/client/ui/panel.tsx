@@ -16,6 +16,8 @@ interface PanelProps {
   shutTitle: string;
   /** Rolled up, a panel is only its header, in the same place, with the same buttons in it. */
   open: boolean;
+  /** A button before the title, for what is outside the panel: the way out of the project. */
+  lead?: ReactNode;
   /** Buttons at the end of the header. The one that rolls the panel up goes last, so it is under the pointer that pressed it either way. */
   actions?: ReactNode;
   /** What stays at the bottom while the rest scrolls, such as the buttons that save what the panel holds. */
@@ -29,12 +31,13 @@ interface PanelProps {
 }
 
 /** The panel that floats over the left side of the canvas. Its button rolls it up into its header and down again, and nothing around it moves. */
-export function Panel({ title, shutTitle, open, actions, footer, width, edge, children }: PanelProps) {
+export function Panel({ title, shutTitle, open, lead, actions, footer, width, edge, children }: PanelProps) {
   const box = useRoll(open);
   return (
     <section ref={box} className="m-ui m-surface m-panel" data-side="left" data-open={open} aria-label={title} style={{ width }}>
       {open && <PanelEdge width={width} {...edge} />}
       <header className="m-panel-header">
+        {lead}
         <h2 className="m-panel-title">
           <span aria-hidden={!open}>{title}</span>
           <span aria-hidden={open}>{shutTitle}</span>
