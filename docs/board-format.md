@@ -268,4 +268,4 @@ const items = ["Research", "Sketch", "Build"].map((text, index) => ({
 writeFileSync("matter/boards/plan.json", JSON.stringify({ version: 2, name: "Plan", items }, null, 2));
 ```
 
-Open `http://127.0.0.1:5300/?board=plan` to go straight to it.
+Add `?board=plan` to the project's link, as in `http://127.0.0.1:5300/your-project/?board=plan`, to go straight to it.

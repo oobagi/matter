@@ -537,7 +537,7 @@ export default function Wrapper({ children }) {
 Click a component's tile in the Components tab and its details open in a panel beside it, with the board still in view. Or go straight to their address:
 
 ```
-http://127.0.0.1:5300/?component=button
+http://127.0.0.1:5300/your-project/?component=button
 ```
 
 The name after `component=` is the definition's `id`. The address keeps the board you are on (`?board=inbox&component=button`), and the browser's Back and Forward buttons go from one component to the last.

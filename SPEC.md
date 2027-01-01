@@ -35,7 +35,7 @@ The build makes four files: `dist/cli.js` and `dist/index.js` for Node, `dist/cl
 
 ## The server
 
-`matter [folder]` loads **the project's own Vite**, found from the project's folder, and calls `createServer` with the project's config plus one plugin. If the project has no Vite, Matter's bundled copy is used. It listens on `127.0.0.1` only, port 5300 by default, with its own cache folder so it never disturbs the project's dev server.
+A project's server loads **the project's own Vite**, found from the project's folder, and calls `createServer` with the project's config plus one plugin. If the project has no Vite, Matter's bundled copy is used. It listens on `127.0.0.1` only, with its own cache folder so it never disturbs the project's dev server. It runs by itself (`matter --port`) or under the hub, which is the usual way.
 
 **Opened to the network.** `--host` is the one way to reach Matter from another device, such as a phone on the same Wi-Fi, and it is off unless asked for. The server hands out the project's source and writes its files, so with it on everything is behind a key (`server/gate.ts`): 24 random bytes, new at each start, printed once in the links and nowhere else. `guard` puts one check where the HTTP server announces a request or a socket, before the server listens, so it is ahead of whatever listens for them, now or later. So the page, the project's modules, the API, the stream of changes and the socket Vite reloads the page with are all refused without the key, and none of that depends on which Vite the project has. The link carries the key the first time. The answer to it is a cookie the page cannot read (`HttpOnly`, named for the port) and the same address without the key, so the key does not stay in the address bar or in what a page can see. A request is also refused when its `Host` is not one of this machine's own names, or its `Origin` is another site's, so a page of another site open in the same browser cannot reach in. `test/gate.test.ts` starts a real server, on this machine only, and tries each kind of request with no key and with the wrong one.
 Using the project's Vite and config is what makes components look right: the same CSS pipeline, Tailwind, fonts, path aliases and plugins as the app itself. Matter adds nothing to the project's dependencies.
@@ -49,7 +49,35 @@ The plugin:
 - answers a small API under `/__matter/api/`;
 - watches the board folder, the config file and the token stylesheets.
 
+### The hub
+
+Every project needs a server of its own, since each has its own Vite, and one holds 85 to 150 MB. The hub (`server/hub.ts`) gives them all one address, `127.0.0.1:5300`, and runs each only while it is used. It is plain `node:http` and never loads Vite, so with nothing open it costs what Node does. `MATTER_HUB_PORT` names another port and `MATTER_HOME` another folder than `~/.matter` for what it keeps.
+
+**Under a path.** `/<id>/` is a project. Its server is started with that as Vite's `base`, and the plugin takes the base off each address itself, since it runs before Vite does. The page says its base in a `<meta>`, and the client puts it on every address in one place (`here` in `app/base.ts`). Only addresses have it. A board file never does, so a board opens the same alone and under a hub. A component may still ask for a file by its place in the app, such as `/logo.png`: the hub sends that on to the project whose page asked.
+
+**Waking and sleeping.** A request for a sleeping project starts its server (`server/project.ts`), the same command line in a process of its own, and is held until that says it is ready. Everyone who asks meanwhile waits for the same start. If it fails they all get the reason, and the next request tries again. The open streams of changes are the project's windows. With none of them and no request for five minutes (`MATTER_IDLE_MS`), its server is stopped. A page out of sight for ten minutes closes its stream, and opens it again when it is shown. A server whose hub is gone ends by itself. When a project is stopped by hand, its pages are told to wait before they ask for the stream again, and a page that only asks for Vite's socket never starts anything.
+
+**Passing on.** Requests, answers and sockets go through piece by piece, with `Host` as the browser sent it, so the same-origin rule for writes holds as it does without a hub. A request sent to any name but this machine's own is refused, as Vite does.
+
+**What is running.** Each server writes `run/<pid>.json` in Matter's folder while it is up, so one started by hand is known too. The list of projects is `projects.json` there. What the hub says of it all is typed in `shared/hub.ts`:
+
+| | |
+|---|---|
+| `GET /__hub/api/state` | The hub, each project with its boards and how it is, and the Matter servers the hub did not start. |
+| `GET /__hub/api/events` | A stream of the same, sent at the start and each time it changes. |
+| `POST /__hub/api/projects` | Add the project in a folder (`root`). |
+| `DELETE /__hub/api/projects/:id` | Forget a project. Its files stay. |
+| `POST /__hub/api/projects/:id/stop` | Put it to sleep. |
+| `POST /__hub/api/projects/:id/boards` | Make a board in it (`name`). |
+| `POST /__hub/api/stop` | Stop the hub and every server it started. |
+
+`/` serves the files in `dist/home/`, when there are any.
+
+**On demand.** `matter install` has launchd hold the port and start the hub on the first visit. launchd hands over the listening socket as the hub's input, output and error output (`inetdCompatibility`, `Wait`), so the hub listens on file descriptor 0 and prints nothing: `server/quiet.ts` puts a log in place of Node's output streams before anything asks for them. The hub closes once nothing has been open for the idle time, and launchd keeps the port.
+
 ### The API
+
+Each project's server answers these, under its base:
 
 | | |
 |---|---|

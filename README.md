@@ -33,13 +33,31 @@ pnpm install
 node bin/matter.js ../your-project
 ```
 
-It prints a link, `http://127.0.0.1:5300` by default. Open it.
-
-```
-matter [folder] [--port 5300] [--open] [--host]
-```
+It prints a link, such as `http://127.0.0.1:5300/your-project/`. Open it.
 
 To look around without a project of your own, `pnpm sample` in a clone opens the small app in `examples/sample-app`.
+
+### Running Matter
+
+One small server, the hub, serves every project at one address. The first `matter` you run is the hub, and stays in that terminal until you press `Ctrl+C`. Run `matter` on another folder and it adds that project to the hub, prints its link and is done.
+
+| | |
+|---|---|
+| `matter [folder]` | Open a project in the hub and print its link. Starts the hub if none is running. `--open` opens the link in your browser. |
+| `matter status` | What is running, where, how much memory it holds and when it will sleep. `--json` prints the same for a script. |
+| `matter stop [name or folder]` | Put one project to sleep. With no name, stop the hub and everything it started. |
+| `matter hub` | Run only the hub. |
+| `matter [folder] --port <n>` | Serve one project by itself on a port of its own, with no hub. |
+
+A project only runs while it is used. Opening its link starts it, and five minutes after its last window is closed it is stopped. A window that has been out of sight for ten minutes counts as closed, and picks up where it was when you come back to it. The projects the hub knows are listed in `~/.matter/projects.json`.
+
+On a Mac the hub can start by itself:
+
+```sh
+matter install
+```
+
+macOS then holds the address, starts the hub the first time you open a link, and the hub stops when nothing is open. `matter uninstall` undoes it. The hub started this way writes what it has to say to `~/.matter/hub.log`.
 
 ### On a phone
 
@@ -51,7 +69,7 @@ A phone cannot reach `127.0.0.1` on your computer, so start Matter with `--host`
 matter --host
 ```
 
-It then prints a second link, for other devices on the same Wi-Fi. Both links carry a key that is new each time Matter starts, and nothing is answered without it: no page, no source file, no board and no save. Anyone on that Wi-Fi who has the link can see and change the project until Matter is stopped, so keep the link to yourself. Without `--host`, Matter listens to your computer only.
+This serves one project by itself, without the hub. It then prints a second link, for other devices on the same Wi-Fi. Both links carry a key that is new each time Matter starts, and nothing is answered without it: no page, no source file, no board and no save. Anyone on that Wi-Fi who has the link can see and change the project until Matter is stopped, so keep the link to yourself. Without `--host`, Matter listens to your computer only.
 
 A board open on two devices shows on each what was saved on the other. Change it on one at a time: a save is the whole board, so of two changes made in the same moment the later one stays.
 
@@ -193,7 +211,7 @@ Drag any picture in the details onto the board. The live component at the top go
 Each component's details have a link, so you can send one or bookmark it:
 
 ```
-http://127.0.0.1:5300/?component=button
+http://127.0.0.1:5300/your-project/?component=button
 ```
 
 There is nothing to keep up to date: change the definitions file and the details change with it.
