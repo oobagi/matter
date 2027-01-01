@@ -161,9 +161,15 @@
     pointer-events: auto;
   }
 
+  /*
+   * Everything that floats over the board is a picture of its own. Safari keeps
+   * some parts of a component as pictures of their own, such as a list that
+   * scrolls, and without this it can put those over a panel they are under.
+   */
   .m-surface {
     background: var(--m-surface);
     box-shadow: var(--m-shadow);
+    will-change: opacity;
   }
 
   /* Button */
