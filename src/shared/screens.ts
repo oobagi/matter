@@ -2,7 +2,7 @@
  * Screens that are files. A screen is not built in Matter: it is a module of
  * the project, written as any other, and Matter shows what it exports. The
  * app's own screens are in the folders the config names. A draft is a screen
- * that is not in the app yet, kept in `matter/drafts/`, with the boards.
+ * that is not in the app yet, kept in `.matter/drafts/`, with the boards.
  * Each component a file exports is one screen, so a file with three has
  * three, as three states of one screen would be written.
  */

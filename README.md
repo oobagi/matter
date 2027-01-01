@@ -86,7 +86,7 @@ A board open on two devices shows on each what was saved on the other. Change it
 | **Connector** | A line that is straight, bent at right angles or curved, with a choice of what is drawn at each end. Drawn anywhere, or dragged off the dot beside a selected item. An end put on a note, a text, a shape, a picture or a component attaches to it, or to one of its sides, and follows it. Hold `Cmd` to leave it where you put it. Double click it to type a label on the line. |
 | **Component** | One of your project's own components, running. Move and resize it like anything else, change its controls, and use it when you want to. |
 
-A project can have as many boards as you like. Changes save by themselves. Boards are listed in the order you put them in: drag one to move it, and a new one goes last. The button at the end of a board's row renames it, duplicates it or deletes it, and so does a right-click on the row. A deleted board says so in a note with Undo, and its file is kept in `matter/.trash/` either way.
+A project can have as many boards as you like. Changes save by themselves. Boards are listed in the order you put them in: drag one to move it, and a new one goes last. The button at the end of a board's row renames it, duplicates it or deletes it, and so does a right-click on the row. A deleted board says so in a note with Undo, and its file is kept in `.matter/.trash/` either way.
 
 Select a note, a text, a shape, a connector or a section and a small bar appears over it with what can be changed about its look: its color, its text size, and for a shape or a connector its kind, fill, border, thickness and ends.
 
@@ -121,12 +121,12 @@ As you drag or resize, edges and centers snap to what is nearby and a line shows
 A screen is a file of your project, and Matter shows the file. Nothing about it is kept in a board.
 
 - **Your app's screens.** Name the folder they are in (`screens: "./src/screens"` in `matter.config.ts`) and every component a file in it exports is listed under **Screens**.
-- **Drafts.** A screen that is not in the app yet goes in `matter/drafts/`, beside the boards, and is listed under **Drafts**. It is a normal `.tsx` file built from your own components. When it is right, move the file into the app.
+- **Drafts.** A screen that is not in the app yet goes in `.matter/drafts/`, beside the boards, and is listed under **Drafts**. It is a normal `.tsx` file built from your own components. When it is right, move the file into the app. TypeScript passes over a folder whose name starts with a dot, so to have drafts type-checked, name it: `"include": ["src", ".matter"]` in `tsconfig.json`.
 
 Drag one onto a board and it is there live, in a frame the size of a desktop. Edit the file, by hand or with an agent, and the board follows as you save. Add a file and it is in the list. A file that exports three components is three screens, which is how three states of one screen are written:
 
 ```tsx
-// matter/drafts/Inbox.tsx
+// .matter/drafts/Inbox.tsx
 export default function Inbox() { ... }
 export function InboxEmpty() { ... }
 ```
@@ -229,7 +229,7 @@ The whole format is in [docs/components.md](docs/components.md). There is nothin
 
 ```
 your-project/
-  matter/
+  .matter/
     boards/inbox-ideas.json
     boards.json
     assets/screenshot.png

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { usualDir } from "./store.ts";
 import { readThemes, type MatterConfig, type Theme } from "../shared/config.ts";
 import { COMPONENTS_GROUP, isScreenFile, type FileKind, type FoundPart } from "../shared/screens.ts";
 import { words } from "../shared/words.ts";
@@ -182,7 +183,7 @@ async function readConfig(vite: Vite, file: string, root: string): Promise<unkno
 
 export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig> {
   const file = findConfig(root);
-  const fallback: LoadedConfig = { dir: path.join(root, "matter"), setup: [], themes: [], tokens: [], screens: [{ dir: draftsDir(path.join(root, "matter")), kind: "draft" }, ...usualComponents(root)] };
+  const fallback: LoadedConfig = { dir: usualDir(root), setup: [], themes: [], tokens: [], screens: [{ dir: draftsDir(usualDir(root)), kind: "draft" }, ...usualComponents(root)] };
   if (!file) return fallback;
 
   let raw: unknown;
@@ -198,7 +199,7 @@ export async function loadConfig(vite: Vite, root: string): Promise<LoadedConfig
   const config = raw as MatterConfig;
   const configDir = path.dirname(file);
   const address = (specifier: string) => importAddress(specifier, configDir, root);
-  const dir = path.resolve(configDir, typeof config.dir === "string" && config.dir ? config.dir : "matter");
+  const dir = typeof config.dir === "string" && config.dir ? path.resolve(configDir, config.dir) : usualDir(configDir);
   const named = (Array.isArray(config.screens) ? config.screens : [config.screens]).filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "");
   const loaded: LoadedConfig = {
     file,

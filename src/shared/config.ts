@@ -37,7 +37,7 @@ export interface MatterConfig {
   themes?: Theme[];
   /** The stylesheets that hold the project's design tokens, relative to the config file. */
   tokens?: string | string[];
-  /** The folder boards and assets are kept in, relative to the config file. Default: `matter`. */
+  /** The folder boards and assets are kept in, relative to the config file. Default: `.matter`, or `matter` in a project that already keeps its boards there. */
   dir?: string;
   /**
    * The folders the app's own screens are in, relative to the config file.

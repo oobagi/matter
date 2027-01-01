@@ -2,7 +2,7 @@
 export default {
   // The folder the app's components are in. Each one a file exports is listed, with controls read from its props.
   components: "./src/ui",
-  // The folder the app's own screens are in. Each is shown live on a board, and so is every draft in matter/drafts.
+  // The folder the app's own screens are in. Each is shown live on a board, and so is every draft in .matter/drafts.
   screens: "./src/screens",
   // What the app's entry file loads for its effect: here, the stylesheet.
   setup: ["./src/index.css"],

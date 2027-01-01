@@ -23,13 +23,13 @@ export default {
 | Field | |
 |---|---|
 | `components` | Where your components are: a folder, a file that exports definitions, or a list of both. Every component a file in the folder exports is listed. One that has a definition is listed once, as its definition. Leave it out and Matter looks in `src/components`, `components`, `src/ui` and `app/components`. |
-| `screens` | The folder your app's screens are in, or a list of them. Every component a file there exports is listed under Screens and is shown live on a board. Drafts go in `matter/drafts/` and need no setting. |
+| `screens` | The folder your app's screens are in, or a list of them. Every component a file there exports is listed under Screens and is shown live on a board. Drafts go in `.matter/drafts/` and need no setting. |
 | `export` | Which export of the definitions file to read. Leave it out and Matter uses the default export, or else every export that is a list of definitions. |
 | `setup` | Modules to load first, for their effect: your global stylesheet, a font package, anything your app's entry file imports that your components count on. |
 | `wrapper` | A file whose default export is a component that wraps every instance. Use it for providers (router, query client). See [The wrapper](#the-wrapper). |
 | `themes` | Your themes, such as light and dark, each with the class that turns it on. See [Themes](#themes). |
 | `tokens` | The stylesheet that holds your design tokens, or a list of them. See [Tokens](#tokens). |
-| `dir` | Where boards and pictures are kept. Default `matter`. |
+| `dir` | Where boards, pictures and drafts are kept. Default `.matter`. A project that already keeps its boards in `matter/` goes on using that folder until it is renamed. |
 
 Paths are relative to the config file. Package names work in `setup`.
 

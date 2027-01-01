@@ -2,6 +2,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import type { HubInfo, HubState, ProjectState, RunRecord } from "../shared/hub.ts";
+import { usualDir } from "./store.ts";
 import { boardsIn } from "./boards.ts";
 import { findHub } from "./hub-client.ts";
 import { memoryOf } from "./memory.ts";
@@ -20,7 +21,7 @@ export async function readStatus(): Promise<Status> {
   const records = readRecords();
   const memory = await memoryOf(records.map((record) => record.pid));
   const projects = await Promise.all(
-    new Registry().list().map(async ({ dir, ...project }): Promise<ProjectState> => ({ ...project, exists: realFolder(project.root) !== undefined, boards: await boardsIn(dir ?? path.join(project.root, "matter")), state: "asleep" })),
+    new Registry().list().map(async ({ dir, ...project }): Promise<ProjectState> => ({ ...project, exists: realFolder(project.root) !== undefined, boards: await boardsIn(dir ?? usualDir(project.root)), state: "asleep" })),
   );
   return { hub: null, projects, others: records.map((record) => ({ ...record, ...(memory.has(record.pid) ? { memory: memory.get(record.pid) as number } : {}) })) };
 }

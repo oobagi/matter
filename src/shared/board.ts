@@ -1,5 +1,5 @@
 /**
- * The board file format. A board is one JSON file in `matter/boards/`, written
+ * The board file format. A board is one JSON file in `.matter/boards/`, written
  * so a person or an agent can read and edit it by hand. See docs/board-format.md.
  */
 
