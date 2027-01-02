@@ -1,9 +1,9 @@
-import { Clock, Plus } from "lucide-react";
+import { Clock, Folder, Plus } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { MarkGlyph } from "../client/ui/glyphs.tsx";
-import { Button, IconButton, LayerContext, ListRow, Menu, MenuItem, PanelSection, Popover, TextField, Tile, Tiles, type IconType } from "../client/ui/index.ts";
+import { Button, cx, IconButton, LayerContext, ListRow, Menu, MenuItem, PanelSection, Popover, TextField, Tile, Tiles, type IconType } from "../client/ui/index.ts";
 import type { BoardSummary, ProjectState, ProjectStatus } from "../shared/hub.ts";
-import { addProject, boardAddress, boardText, makeBoard, stopProject, useHub } from "./hub.ts";
+import { addProject, boardAddress, boardText, iconAddress, makeBoard, otherIconAddress, stopProject, useHub } from "./hub.ts";
 import { boardMap, type BoardMap } from "./map.ts";
 
 const STATE_WORDS: Record<ProjectStatus, string> = { asleep: "Asleep", waking: "Starting", awake: "Running", failed: "Could not start" };
@@ -37,12 +37,29 @@ function StateDot({ state, size = 14 }: { state: ProjectStatus; size?: number })
     </svg>
   );
 }
-/** The same mark as the icon of a row. */
-const dot = (state: ProjectStatus): IconType =>
-  function Dot({ size = 14 }) {
-    return <StateDot state={state} size={size} />;
-  };
-const DOTS: Record<ProjectStatus, IconType> = { asleep: dot("asleep"), waking: dot("waking"), awake: dot("awake"), failed: dot("failed") };
+
+/** A project on its row: the icon it has for itself, or a folder when it has none, with what it is doing on the corner. */
+function ProjectMark({ src, state, size = 14, className }: { src: string | undefined; state: ProjectStatus; size?: number | undefined; className?: string | undefined }) {
+  return (
+    <span className={cx("m-home-mark", className)} style={{ width: size, height: size }} aria-hidden="true">
+      {src ? <img className="m-home-face" src={src} alt="" width={size} height={size} draggable={false} /> : <Folder className="m-home-face" size={size} strokeWidth={1.75} />}
+      <span className="m-home-status" data-state={state} />
+    </span>
+  );
+}
+const marks = new Map<string, IconType>();
+/** The same as the icon of a row. A row is handed a component, so there is one for each picture in each state, made once and kept. */
+function mark(src: string | undefined, state: ProjectStatus): IconType {
+  const key = `${state} ${src ?? ""}`;
+  let made = marks.get(key);
+  if (!made) {
+    made = function Mark({ size, className }) {
+      return <ProjectMark src={src} state={state} size={size} className={className} />;
+    };
+    marks.set(key, made);
+  }
+  return made;
+}
 
 /** Go to a board, or open it beside this page when the press asks for that. */
 function open(address: string, event?: MouseEvent): void {
@@ -161,7 +178,7 @@ export function Home() {
           </PanelSection>
           <PanelSection title="Projects" actions={<AddProject />}>
             {projects.map((project) => (
-              <ListRow key={project.id} icon={DOTS[project.state]} selected={shown?.id === project.id} note={megabytes(project.memory)} onClick={() => show(project.id)}>
+              <ListRow key={project.id} icon={mark(project.icon === undefined ? undefined : iconAddress(project.id, project.icon), project.state)} selected={shown?.id === project.id} note={megabytes(project.memory)} onClick={() => show(project.id)}>
                 {project.name}
               </ListRow>
             ))}
@@ -169,7 +186,7 @@ export function Home() {
           {state && state.others.length > 0 && (
             <PanelSection title="Started by hand">
               {state.others.map((other) => (
-                <ListRow key={other.pid} icon={DOTS.awake} note={`port ${other.port}`} onClick={(event) => open(other.url, event)}>
+                <ListRow key={other.pid} icon={mark(other.icon === undefined ? undefined : otherIconAddress(other.pid, other.icon), "awake")} note={`port ${other.port}`} onClick={(event) => open(other.url, event)}>
                   {other.project || folder(other.root)}
                 </ListRow>
               ))}

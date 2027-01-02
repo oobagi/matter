@@ -55,6 +55,45 @@
   .m-home-dot[data-state="failed"] {
     fill: var(--m-danger);
   }
+  /* A project on its row: its own icon, or a folder, with what it is doing on its corner. The icon is cut away around the dot, so whatever the row is filled with shows between the two. */
+  .m-home-mark {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+  }
+  .m-home-face {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+    object-fit: contain;
+    /* The dot is 6 across and its middle is 1 in from the corner. The hole is 1.5 wider than it all round. */
+    -webkit-mask-image: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 4px, #000 4.5px);
+    mask-image: radial-gradient(circle at calc(100% - 1px) calc(100% - 1px), transparent 4px, #000 4.5px);
+  }
+  .m-home-status {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--m-text-3);
+  }
+  .m-home-status[data-state="asleep"] {
+    border: 1.5px solid var(--m-text-3);
+    background: none;
+  }
+  .m-home-status[data-state="awake"] {
+    background: var(--m-strong-green);
+  }
+  .m-home-status[data-state="waking"] {
+    background: var(--m-strong-yellow);
+  }
+  .m-home-status[data-state="failed"] {
+    background: var(--m-danger);
+  }
   /* How the hub itself is doing, at the foot of the side. */
   .m-home-foot {
     flex: none;

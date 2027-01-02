@@ -13,6 +13,7 @@ import { PATHS, type BoardInfo } from "../shared/bridge.ts";
 import { DEFAULT_PORT, HUB_API, HUB_PREFIX, type HubState, type KnownProject, type ProjectState } from "../shared/hub.ts";
 import { boardsDirOf } from "./store.ts";
 import { boardsIn, boardText } from "./boards.ts";
+import { faviconOf } from "./favicon.ts";
 import { isSameOrigin, readBody, send, sendFile, STATIC_TYPES } from "./http.ts";
 import { memoryOf } from "./memory.ts";
 import { endStream, ProjectProcess } from "./project.ts";
@@ -159,7 +160,8 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
         const boards = await boardsIn(boardsDirOf(project.root, dir));
         const running = processes.get(project.id);
         const status = running?.status ?? "asleep";
-        const common = { ...project, boards, state: status };
+        const icon = faviconOf(project.root)?.tag;
+        const common = { ...project, boards, state: status, ...(icon === undefined ? {} : { icon }) };
         if (running && status === "failed") return { ...common, error: running.error ?? "" };
         if (!running || status !== "awake" || running.pid === undefined) return common;
         const held = memory.get(running.pid);
@@ -178,7 +180,10 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
     return {
       hub: { pid: process.pid, port, startedAt, memory: process.memoryUsage.rss(), version, onDemand: options.onDemand === true },
       projects,
-      others: others.map((record) => ({ ...record, ...(memory.has(record.pid) ? { memory: memory.get(record.pid) as number } : {}) })),
+      others: others.map((record) => {
+        const icon = faviconOf(record.root)?.tag;
+        return { ...record, ...(memory.has(record.pid) ? { memory: memory.get(record.pid) as number } : {}), ...(icon === undefined ? {} : { icon }) };
+      }),
     };
   };
 
@@ -242,6 +247,18 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
       return send(response, 200, { ok: true });
     }
 
+    /** The icon of the project in a folder. It is a file of the project's, so it is sent as a picture and as nothing that could run. */
+    const sendIcon = (folder: string | undefined): void => {
+      const icon = folder === undefined ? undefined : faviconOf(folder);
+      if (!icon) return send(response, 404, "It has no icon.");
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+      sendFile(request, response, icon.file, icon.type);
+    };
+    const [, other] = /^others\/(\d+)\/icon$/.exec(route) ?? [];
+    if (other !== undefined && method === "GET") return sendIcon(readRecords().find((record) => record.pid === Number(other) && record.kind !== "hub")?.root);
+
     const body = async (): Promise<Record<string, unknown>> => {
       const value = JSON.parse((await readBody(request, MAX_BODY)).toString("utf8") || "{}") as unknown;
       return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -267,6 +284,7 @@ export async function startHub(options: HubOptions = {}): Promise<Hub> {
       response.end(text);
       return;
     }
+    if (what === "icon" && method === "GET") return sendIcon(project.root);
     if (what === undefined && method === "DELETE") {
       // Forgotten first, so nothing asked meanwhile starts it again.
       const running = processes.get(id);

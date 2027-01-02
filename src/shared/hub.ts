@@ -49,6 +49,8 @@ export interface ProjectState extends Omit<KnownProject, "dir"> {
   sleepsAt?: string;
   /** Whether it has components to show. */
   components?: boolean;
+  /** It has an icon of its own, and this changes when the icon does. Missing when it has none. */
+  icon?: string;
 }
 
 /**
@@ -81,5 +83,5 @@ export interface HubState {
   hub: HubInfo;
   projects: ProjectState[];
   /** Matter servers on this machine that this hub did not start. */
-  others: (RunRecord & { memory?: number })[];
+  others: (RunRecord & { memory?: number; icon?: string })[];
 }
