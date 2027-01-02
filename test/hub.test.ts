@@ -123,6 +123,26 @@ describe("a hub", () => {
     expect((await ask(hub.port, "/__hub/api/projects/shop/boards/..%2F..%2Fpackage")).status).toBe(404);
   });
 
+  it("says which project has an icon of its own, and hands it over as a picture", async () => {
+    expect(await shop()).not.toHaveProperty("icon");
+    expect((await ask(hub.port, "/__hub/api/projects/shop/icon")).status).toBe(404);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>`;
+    await project(path.join(dir, "shop"), { "public/favicon.svg": svg });
+    const { icon } = await shop();
+    expect(icon).toEqual(expect.any(String));
+    const answer = await ask(hub.port, `/__hub/api/projects/shop/icon?v=${icon}`);
+    expect(answer).toMatchObject({ status: 200, body: svg, headers: { "content-type": "image/svg+xml", "x-content-type-options": "nosniff", "content-security-policy": expect.stringContaining("sandbox") } });
+    // A server the hub did not start is known by its process, and only a live one is answered for.
+    const run = path.join(dir, "home/run");
+    await writeFile(path.join(run, `${process.ppid}.json`), JSON.stringify({ pid: process.ppid, kind: "standalone", port: 1, root: path.join(dir, "shop"), project: "shop", startedAt: new Date().toISOString(), url: "http://127.0.0.1:1/" }));
+    expect((await state()).others[0]).toMatchObject({ pid: process.ppid, icon });
+    expect(await ask(hub.port, `/__hub/api/others/${process.ppid}/icon`)).toMatchObject({ status: 200, body: svg });
+    expect((await ask(hub.port, "/__hub/api/others/4000000/icon")).status).toBe(404);
+    await rm(path.join(run, `${process.ppid}.json`));
+    await rm(path.join(dir, "shop/public/favicon.svg"));
+    expect(await shop()).not.toHaveProperty("icon");
+  });
+
   it("makes a board in a project", async () => {
     const made = await ask(hub.port, "/__hub/api/projects/shop/boards", { method: "POST", body: `{"name":"Third one"}` });
     expect(JSON.parse(made.body)).toEqual({ id: "third-one", name: "Third one" });

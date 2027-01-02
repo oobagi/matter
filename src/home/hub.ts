@@ -46,5 +46,10 @@ export async function boardText(project: string, board: string): Promise<string>
   return answer.text();
 }
 
+/** Where the picture a project has for itself is. `tag` is what the hub said of it, so a picture that changed is asked for again. */
+export const iconAddress = (id: string, tag: string) => `${HUB_API}projects/${id}/icon?v=${encodeURIComponent(tag)}`;
+/** The same for a server the hub did not start, which is known by its process. */
+export const otherIconAddress = (pid: number, tag: string) => `${HUB_API}others/${pid}/icon?v=${encodeURIComponent(tag)}`;
+
 export const projectAddress = (id: string) => `/${id}/`;
 export const boardAddress = (id: string, board: string) => `/${id}/?board=${encodeURIComponent(board)}`;
