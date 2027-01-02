@@ -21,8 +21,9 @@ function boardRuns(state: State): boolean {
 const REST_MS = 2000;
 
 /**
- * The way back from a screen that has the window, for a hand with no Escape key: one button in the corner. It is
- * there while the pointer moves and goes once it rests, so nothing of Matter's lies over a screen in use.
+ * The way back from a screen that has the window, for a hand with no Escape key: one button in the corner, drawn
+ * only where the pointer is a finger (the stylesheet hides it from a mouse, which would find it over the screen's own
+ * corner). It is there after a touch and goes once the finger rests, so nothing of Matter's lies over a screen in use.
  */
 export function Leave() {
   const [resting, setResting] = useState(false);

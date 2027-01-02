@@ -164,6 +164,12 @@
       transition: none;
     }
   }
+  /* It is a finger's alone. A hand on a mouse has Escape, and the button would come up under the pointer, over whatever the screen has in that corner. */
+  @media not all and (pointer: coarse) {
+    .m-chrome > .m-leave {
+      display: none;
+    }
+  }
   .m-layer {
     position: fixed;
     inset: 0;
