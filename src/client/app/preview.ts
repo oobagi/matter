@@ -7,7 +7,7 @@
  * the selection as they were (the store does that, whatever ends the run).
  * On a board with no screens the whole board is run where it is.
  */
-import { linkedFrame, type FrameItem, type Item } from "../../shared/board.ts";
+import { isPage, linkedFrame, type FrameItem, type Item } from "../../shared/board.ts";
 import { clampZoom, type Camera, type Rect, type Size } from "../../shared/geometry.ts";
 import { isHeld, rootOf } from "../../shared/tree.ts";
 import { linkFor, setTool } from "./actions.ts";
@@ -86,10 +86,37 @@ export function screenToPreview(state: Pick<State, "items" | "selection"> = get(
   return (selectedScreen(items, selection, all) ?? flowStart(items, all))?.id;
 }
 
-/** Where the view is for a screen to have the window: in the middle of it, as large as the window lets it be, and never larger than it is. */
+/** Where the view is for a screen that is a drawing to have the window: all of it, in the middle, as large as the window lets it be, and never larger than it is. */
 export function previewCamera(screen: Rect, viewport: Size): Camera {
   const z = clampZoom(Math.min(1, viewport.w / Math.max(1, screen.w), viewport.h / Math.max(1, screen.h)));
   return { x: Math.round((viewport.w - screen.w * z) / 2 - screen.x * z), y: Math.round((viewport.h - screen.h * z) / 2 - screen.y * z), z };
+}
+
+/**
+ * How a page has the window. A page is the app, in a window of its own, so
+ * it is the shape of the window it is shown in and not the shape it was
+ * drawn: as wide as it is on the board, never larger, and as tall as the
+ * window, which it fills as the app fills a browser that wide. `h` is how
+ * tall it is drawn for that. Nothing of it is kept.
+ */
+export function pageFit(screen: Rect, viewport: Size): { camera: Camera; h: number } {
+  const z = clampZoom(Math.min(1, viewport.w / Math.max(1, screen.w)));
+  // An edge that is at the window's is there exactly, so no line of the board shows beside it. Only a page with room beside it is put on a whole pixel.
+  const x = (viewport.w - screen.w * z) / 2 - screen.x * z;
+  return { camera: { x: z < 1 ? x : Math.round(x), y: 0 - screen.y * z, z }, h: Math.ceil(viewport.h / z) };
+}
+
+/** Where the view is for this screen to have the window. */
+function cameraFor(screen: FrameItem, viewport: Size): Camera {
+  const box = boundsOf(screen, measure);
+  return isPage(screen) ? pageFit(box, viewport).camera : previewCamera(box, viewport);
+}
+
+/** How tall the screen that has the window is drawn, when that is not how tall it is on the board. */
+export function previewHeight(state: Pick<State, "tool" | "preview" | "items" | "viewport">, id: string): number | undefined {
+  if (state.tool !== "interact" || state.preview?.screen !== id) return undefined;
+  const screen = state.items.find((item) => item.id === id);
+  return isPage(screen) ? pageFit(boundsOf(screen, measure), state.viewport).h : undefined;
 }
 
 /** True while one screen has the whole window. The board is not moved or zoomed then, and nothing of Matter's is over it but the way back. */
@@ -122,17 +149,17 @@ function moveTo(to: Camera): void {
 
 function fit(id: string): void {
   const screen = get().items.find((item) => item.id === id);
-  if (screen?.type === "frame") moveTo(previewCamera(boundsOf(screen, measure), get().viewport));
+  if (screen?.type === "frame") moveTo(cameraFor(screen, get().viewport));
 }
 
-/** The window changed size: the screen that has it is fitted in it again, at once. */
+/** The window changed size: the screen that has it is fitted in it again, at once. A page is as tall as the window by then (`previewHeight`). */
 export function refit(): void {
   const state = get();
   if (!immersed(state)) return;
   const screen = state.items.find((item) => item.id === state.preview?.screen);
   if (screen?.type !== "frame") return;
   cancelAnimationFrame(moving);
-  const camera = previewCamera(boundsOf(screen, measure), state.viewport);
+  const camera = cameraFor(screen, state.viewport);
   if (camera.z !== state.camera.z) zoomUnderWay();
   set({ camera });
 }
