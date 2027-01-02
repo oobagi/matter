@@ -95,15 +95,21 @@ export function previewCamera(screen: Rect, viewport: Size): Camera {
 /**
  * How a page has the window. A page is the app, in a window of its own, so
  * it is the shape of the window it is shown in and not the shape it was
- * drawn: as wide as it is on the board, never larger, and as tall as the
- * window, which it fills as the app fills a browser that wide. `h` is how
- * tall it is drawn for that. Nothing of it is kept.
+ * drawn, and `w` and `h` are how large it is drawn for that. Nothing of
+ * them is kept. It is always as tall as the window. In a window narrower
+ * than it, it keeps its width and is made smaller until it fits. In a wider
+ * one, a page drawn for a window, which is wider than it is tall, is as
+ * wide as the window, as the app is in a browser that size. One drawn for a
+ * phone or a tablet held upright stays as wide as the device, in the
+ * middle. Nothing is ever made larger than it is.
  */
-export function pageFit(screen: Rect, viewport: Size): { camera: Camera; h: number } {
+export function pageFit(screen: Rect, viewport: Size): { camera: Camera; w: number; h: number } {
+  // Written as a difference, so a page at 0 gives 0 and not -0.
+  if (screen.w >= screen.h && viewport.w > screen.w) return { camera: { x: 0 - screen.x, y: 0 - screen.y, z: 1 }, w: viewport.w, h: viewport.h };
   const z = clampZoom(Math.min(1, viewport.w / Math.max(1, screen.w)));
   // An edge that is at the window's is there exactly, so no line of the board shows beside it. Only a page with room beside it is put on a whole pixel.
   const x = (viewport.w - screen.w * z) / 2 - screen.x * z;
-  return { camera: { x: z < 1 ? x : Math.round(x), y: 0 - screen.y * z, z }, h: Math.ceil(viewport.h / z) };
+  return { camera: { x: z < 1 ? x : Math.round(x), y: 0 - screen.y * z, z }, w: screen.w, h: Math.ceil(viewport.h / z) };
 }
 
 /** Where the view is for this screen to have the window. */
@@ -112,11 +118,13 @@ function cameraFor(screen: FrameItem, viewport: Size): Camera {
   return isPage(screen) ? pageFit(box, viewport).camera : previewCamera(box, viewport);
 }
 
-/** How tall the screen that has the window is drawn, when that is not how tall it is on the board. */
-export function previewHeight(state: Pick<State, "tool" | "preview" | "items" | "viewport">, id: string): number | undefined {
+/** How large the screen that has the window is drawn, when that is not how large it is on the board. */
+export function previewSize(state: Pick<State, "tool" | "preview" | "items" | "viewport">, id: string): Size | undefined {
   if (state.tool !== "interact" || state.preview?.screen !== id) return undefined;
   const screen = state.items.find((item) => item.id === id);
-  return isPage(screen) ? pageFit(boundsOf(screen, measure), state.viewport).h : undefined;
+  if (!isPage(screen)) return undefined;
+  const { w, h } = pageFit(boundsOf(screen, measure), state.viewport);
+  return { w, h };
 }
 
 /** True while one screen has the whole window. The board is not moved or zoomed then, and nothing of Matter's is over it but the way back. */
@@ -152,7 +160,7 @@ function fit(id: string): void {
   if (screen?.type === "frame") moveTo(cameraFor(screen, get().viewport));
 }
 
-/** The window changed size: the screen that has it is fitted in it again, at once. A page is as tall as the window by then (`previewHeight`). */
+/** The window changed size: the screen that has it is fitted in it again, at once. A page is the shape of the window by then (`previewSize`). */
 export function refit(): void {
   const state = get();
   if (!immersed(state)) return;

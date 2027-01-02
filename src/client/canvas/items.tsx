@@ -10,7 +10,7 @@ import { endRoom, heightFor, shapePath, sideRoom } from "../../shared/shapes.ts"
 import type { TreeNode } from "../../shared/tree.ts";
 import { chooseImage, patchItems, stopEditing } from "../app/actions.ts";
 import { writeBack } from "../app/play.ts";
-import { previewHeight, startPreview } from "../app/preview.ts";
+import { previewSize, startPreview } from "../app/preview.ts";
 import { imageUrl } from "../app/api.ts";
 import { change } from "../app/board.ts";
 import { NO_THEME } from "../app/page-theme.ts";
@@ -430,8 +430,9 @@ function PageView({ item, selected, editing, previewed, host, theme, held }: Vie
   // In Preview the screen that is shown is run in a frame of its own, where the window its components see is the screen (see `ScreenFrame`).
   // On a board with no screen picked, which is run as a whole, that is every screen in view.
   const inView = useStore((state) => state.tool === "interact" && (state.preview?.screen == null ? inWindow(state, item) : state.preview.screen === item.id));
-  // While it has the window it is as tall as the window, as the app is in a browser. On the board it is as tall as it was drawn.
-  const tall = useStore((state) => previewHeight(state, item.id));
+  // While it has the window it is the shape of the window, as the app is in a browser. On the board it is the size it was drawn. Two numbers, since the store compares what is read by identity.
+  const wide = useStore((state) => previewSize(state, item.id)?.w);
+  const tall = useStore((state) => previewSize(state, item.id)?.h);
   const [framed, setFramed] = useState(false);
   const [frame, setFrame] = useState<FrameState>("waiting");
   // A screen has its frame from when it is first in view until Interact is left, so what was done in it is kept while the board is moved about.
@@ -466,7 +467,7 @@ function PageView({ item, selected, editing, previewed, host, theme, held }: Vie
   }, [instance, drawn]);
   const problem = useHeldProblem(held) ?? (held ? runtimeError : undefined);
   return (
-    <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: item.w, height: tall ?? item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
+    <div ref={ref} className="m-item m-frame" data-page="true" data-item={item.id} data-selected={selected} data-previewed={previewed || undefined} style={place(item, { width: wide ?? item.w, height: tall ?? item.h, ...(page ? ({ "--m-page": page } as CSSProperties) : {}) })}>
       <div className="m-live" data-part="live">
         <slot name={slot} />
         {framed && <ScreenFrame title={item.title} props={props} onDrawn={onDrawn} />}
