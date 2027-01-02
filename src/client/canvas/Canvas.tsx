@@ -9,7 +9,7 @@ import { boxFinder, footprint, lockedIn, paintOrder, unseenIn } from "../app/ite
 import { keptTrees } from "../app/nesting.ts";
 import { attachParts, redrawn } from "../app/parts.ts";
 import { withPlayed } from "../app/play.ts";
-import { previewed } from "../app/preview.ts";
+import { previewed, refit } from "../app/preview.ts";
 import { measure, set, useStore } from "../app/store.ts";
 import { boardTheme, themeFinder } from "../app/themes.ts";
 import { drawDotGrid } from "./dot-grid.ts";
@@ -223,7 +223,11 @@ export function Canvas({ host }: { host: HTMLElement }) {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const observer = new ResizeObserver(() => set({ viewport: { w: canvas.clientWidth, h: canvas.clientHeight } }));
+    const observer = new ResizeObserver(() => {
+      set({ viewport: { w: canvas.clientWidth, h: canvas.clientHeight } });
+      // A screen that has the window keeps it, whatever size the window becomes.
+      refit();
+    });
     observer.observe(canvas);
     set({ viewport: { w: canvas.clientWidth, h: canvas.clientHeight } });
     const detach = attachGestures(canvas);

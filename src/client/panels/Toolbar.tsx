@@ -1,16 +1,57 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Hand, Image, Monitor, MousePointer2, Play, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Hand, Image, Monitor, MousePointer2, Plus, Redo2, SquareDashed, StickyNote, Type, Undo2, X } from "lucide-react";
 import type { Theme } from "../../shared/config.ts";
 import { setDraw, setTool, zoomStep, zoomTo } from "../app/actions.ts";
 import { redo, setBoardTheme, undo, zoomToFit } from "../app/board.ts";
 import { newScreen } from "../app/layout.ts";
-import { endPreview, previewName, startPreview } from "../app/preview.ts";
+import { endPreview, immersed, onStir, STIRS } from "../app/preview.ts";
 import { SHORTCUT_COLUMNS, shortcutsIn } from "../app/shortcut-list.ts";
 import { isNarrow, panelReach } from "../app/sidebar.ts";
-import { get, set, useStore, type Tool } from "../app/store.ts";
+import { get, set, useStore, type State, type Tool } from "../app/store.ts";
 import { currentBoardTheme } from "../app/themes.ts";
 import { Button, IconButton, Kbd, Menu, MenuItem, Popover, SegmentedControl, Separator, type IconType } from "../ui/index.ts";
 import { LINE_ICONS, LINE_OPTIONS, SHAPE_ICONS, SHAPE_OPTIONS } from "./kinds.ts";
+
+/** True while a board with no screens is run where it is. The bars stay, as the ways back and to zoom. */
+function boardRuns(state: State): boolean {
+  return state.tool === "interact" && !immersed(state);
+}
+
+/** How long the way back stays once the pointer is still. */
+const REST_MS = 2000;
+
+/**
+ * The way back from a screen that has the window, for a hand with no Escape key: one button in the corner, drawn
+ * only where the pointer is a finger (the stylesheet hides it from a mouse, which would find it over the screen's own
+ * corner). It is there after a touch and goes once the finger rests, so nothing of Matter's lies over a screen in use.
+ */
+export function Leave() {
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const rest = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setResting(true), REST_MS);
+    };
+    const stirred = () => {
+      setResting(false);
+      rest();
+    };
+    rest();
+    const stop = onStir(stirred);
+    for (const type of STIRS) window.addEventListener(type, stirred, true);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+      for (const type of STIRS) window.removeEventListener(type, stirred, true);
+    };
+  }, []);
+  return (
+    <div className="m-ui m-surface m-toolbar m-leave" data-resting={resting || undefined} role="toolbar" aria-label="Preview">
+      <IconButton size="large" icon={X} label="Back to editing" shortcut="esc" tooltipSide="bottom" onClick={endPreview} />
+    </div>
+  );
+}
 
 interface ToolEntry {
   tool: Tool;
@@ -111,19 +152,18 @@ function Add({ tool, keys }: { tool: Tool; keys: boolean }) {
  * The tools, in the middle of the bottom of the canvas, every one an icon: how the board is picked and moved, the
  * places things go, and what is put on the board around them. Screen makes one at a press. On a phone one finger
  * already moves the board, so Hand is not here, and what is put down whole is behind Add. It is behind Add too in a
- * window with no room for every tool beside the view bar (`folded`). In Preview the bar is only the way back, with the
- * name of the screen that is shown.
+ * window with no room for every tool beside the view bar (`folded`). While a board with no screens is run where it
+ * is, the bar is only the way back. A screen in Preview has the window, and the bars are away as they were (`Leave`).
  */
 function Tools({ folded }: { folded: boolean }) {
   const tool = useStore((state) => state.tool);
   const draw = useStore((state) => state.draw);
-  const previewing = useStore(previewName);
+  const running = useStore(boardRuns);
   const narrow = useStore(isNarrow);
 
-  if (tool === "interact") {
+  if (running) {
     return (
       <div className="m-ui m-surface m-toolbar" data-bar="tools" role="toolbar" aria-label="Preview">
-        {previewing !== undefined && <span className="m-toolbar-name">{previewing}</span>}
         <Button variant="primary" size="large" onClick={endPreview}>
           Back to editing
           <Kbd shortcut="esc" />
@@ -206,12 +246,12 @@ function ViewMenu({ bar, narrow }: { bar: RefObject<HTMLElement | null>; narrow:
   );
 }
 
-/** Back and forward, how the board is looked at, and Preview: in the bottom right corner, and on a phone at the top right. In Preview only the percent is left. */
+/** Back and forward, and how the board is looked at: in the bottom right corner, and on a phone at the top right. While the board is run only the percent is left. */
 export function View() {
   const bar = useRef<HTMLDivElement>(null);
   const canUndo = useStore((state) => state.canUndo);
   const canRedo = useStore((state) => state.canRedo);
-  const previewing = useStore((state) => state.tool === "interact");
+  const previewing = useStore(boardRuns);
   const narrow = useStore(isNarrow);
   return (
     <div
@@ -233,12 +273,6 @@ export function View() {
         </>
       )}
       <ViewMenu bar={bar} narrow={narrow} />
-      {!previewing && (
-        <>
-          <Separator direction="vertical" />
-          <IconButton size="large" icon={Play} label="Preview" shortcut="p" onClick={() => startPreview()} />
-        </>
-      )}
       <Help bar={bar} />
     </div>
   );
@@ -258,7 +292,7 @@ export function Dock({ onFit }: { onFit: (fit: DockFit) => void }) {
   const dock = useRef<HTMLDivElement>(null);
   const reach = useStore(panelReach);
   const narrow = useStore(isNarrow);
-  const previewing = useStore((state) => state.tool === "interact");
+  const previewing = useStore(boardRuns);
   const [tight, setTight] = useState(false);
   // A phone's bar is short already, whatever was found before the window became one.
   const folded = tight && !narrow;

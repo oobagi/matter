@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fitCamera } from "../src/shared/geometry.ts";
-import { previewCamera } from "../src/client/app/preview.ts";
+import { pageFit } from "../src/client/app/preview.ts";
 import { isNarrowWidth, isSmallScreen, NARROW, NARROW_DOCK, NARROW_PADDING, NARROW_PANEL_SHARE, NARROW_PANEL_TOP, NARROW_TOP, narrowFreeArea } from "../src/shared/narrow.ts";
 
 describe("a narrow window", () => {
@@ -42,12 +42,11 @@ describe("a narrow window", () => {
     expect(bottom).toBeLessThanOrEqual(844 - NARROW_DOCK);
   });
 
-  it("shows a whole screen in Preview above the bar", () => {
+  it("gives a phone's screen the whole of a phone in Preview", () => {
     const screen = { x: 100, y: 200, w: 390, h: 844 };
-    const camera = previewCamera(screen, { w: 390, h: 844 });
-    expect((screen.y + screen.h) * camera.z + camera.y).toBeLessThanOrEqual(844 - 76 + 1);
-    expect(screen.y * camera.z + camera.y).toBeGreaterThanOrEqual(15);
-    expect(camera.z).toBeCloseTo((844 - 16 - 76) / 844, 5);
+    expect(pageFit(screen, { w: 390, h: 844 })).toEqual({ camera: { x: -100, y: -200, z: 1 }, w: 390, h: 844 });
+    // With the browser's own bars taking some of the phone, it is as tall as what is left, and still fills it.
+    expect(pageFit(screen, { w: 390, h: 664 })).toEqual({ camera: { x: -100, y: -200, z: 1 }, w: 390, h: 664 });
   });
 
   it("has the same numbers in the stylesheet", () => {

@@ -11,6 +11,7 @@ import { attachShortcuts } from "./app/shortcuts.ts";
 import { get, set, takeToastUndo, toast, useStore } from "./app/store.ts";
 import { currentBoardTheme } from "./app/themes.ts";
 import { loadTokens } from "./app/tokens.ts";
+import { immersed } from "./app/preview.ts";
 import { Canvas } from "./canvas/Canvas.tsx";
 import { Placing } from "./canvas/Placing.tsx";
 import { Details } from "./panels/Details.tsx";
@@ -19,7 +20,7 @@ import { LeftPanel } from "./panels/LeftPanel.tsx";
 import { Menus } from "./panels/Menus.tsx";
 import { Offer } from "./panels/Offer.tsx";
 import { SelectionBar } from "./panels/SelectionBar.tsx";
-import { Dock, type DockFit } from "./panels/Toolbar.tsx";
+import { Dock, Leave, type DockFit } from "./panels/Toolbar.tsx";
 import { TopLine } from "./panels/TopLine.tsx";
 import { Button, LayerContext } from "./ui/index.ts";
 
@@ -88,7 +89,7 @@ export function App({ host }: { host: HTMLElement }) {
   const [dock, setDock] = useState<DockFit>("wide");
   const bare = useStore((state) => state.bare);
   const narrow = useStore(isNarrow);
-  const previewing = useStore((state) => state.tool === "interact");
+  const previewing = useStore((state) => (state.tool !== "interact" ? undefined : immersed(state) ? "screen" : "board"));
   const boardName = useStore((state) => state.name);
   const componentName = useStore((state) => (state.details === null ? undefined : state.runtime.definitions.find((definition) => definition.id === state.details)?.name));
 
@@ -125,13 +126,14 @@ export function App({ host }: { host: HTMLElement }) {
     <LayerContext value={layer}>
       <Canvas host={host} />
       {/* Put away, it is all still there, only unseen and out of reach, so it comes back exactly as it was. */}
-      <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} data-preview={previewing || undefined} inert={bare}>
+      <div className="m-ui m-chrome" data-dock={dock} data-bare={bare || undefined} data-preview={previewing} inert={bare}>
         {/* First, so the panels lie over them. */}
         <SelectionBar />
         <Offer />
         <LeftPanel host={host} />
         {narrow && <TopLine />}
         <Dock onFit={setDock} />
+        {previewing === "screen" && <Leave />}
         <Details host={host} />
         <Toast />
       </div>

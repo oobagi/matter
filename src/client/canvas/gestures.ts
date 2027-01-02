@@ -24,6 +24,7 @@ import { heldIds, ITEM_ATTRIBUTE } from "../../shared/bridge.ts";
 import { addArrow, addImages, chooseImage, createAt, emptyImage, isPutTool, linkFor, select, setTool, startEditing, startWording, stopEditing } from "../app/actions.ts";
 import { openMenu } from "../app/menu.ts";
 import { LINKED, takeLinked } from "../app/play.ts";
+import { immersed } from "../app/preview.ts";
 import { beginGesture, change, endGesture, rememberCamera } from "../app/board.ts";
 import { closeDetails } from "../app/details.ts";
 import { arrowRoute, ATTACHES, boundsOf, boundsOfAll, boxFinder, dropAt, everyBox, hasPlace, itemAt, lockedIn, moveBy, resizeItems, resizeStart, takenIn, unlocked, unseenIn, withCarried, type Measure, type PutType } from "../app/items.ts";
@@ -301,6 +302,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
         if (used.id !== undefined) usedInRun(used.id);
         return;
       }
+      // A screen that has the window stays where it is.
+      if (immersed(state)) return;
       set({ overlay: { ...NO_OVERLAY, panning: true } });
       return begin(event, { kind: "pan", start: point, cameraX: state.camera.x, cameraY: state.camera.y });
     }
@@ -472,6 +475,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
     if (event.pointerType !== "touch") return press(event, event.composedPath(), false);
     fingers.set(event.pointerId, screenPoint(event));
     if (fingers.size === 1) return press(event, event.composedPath(), true);
+    // Two fingers on a screen that has the window are the screen's own.
+    if (immersed(get())) return;
     // A second finger gives up whatever the first was doing, and the two move the view together.
     if (gesture && gesture.kind !== "pinch") {
       giveUp();
@@ -1098,6 +1103,11 @@ export function attachGestures(canvas: HTMLElement): () => void {
   };
 
   const onWheel = (event: WheelEvent) => {
+    // A screen that has the window stays where it is: the wheel scrolls what scrolls in it and nothing else, and a pinch is kept from zooming the page.
+    if (immersed(get())) {
+      if (event.ctrlKey || event.metaKey || !scrollsInside(event)) event.preventDefault();
+      return;
+    }
     const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PIXELS_PER_LINE : 1;
     // A pinch on a trackpad arrives as a wheel with the control key down.
     if (event.ctrlKey || event.metaKey) {
@@ -1125,7 +1135,8 @@ export function attachGestures(canvas: HTMLElement): () => void {
   const onPinch = (event: Event) => {
     event.preventDefault();
     const pinch = event as Event & { scale?: number; clientX: number; clientY: number };
-    if (event.type === "gesturestart") pinchedFrom = get().camera.z;
+    if (immersed(get())) pinchedFrom = undefined;
+    else if (event.type === "gesturestart") pinchedFrom = get().camera.z;
     else if (event.type === "gestureend") pinchedFrom = undefined;
     else if (pinchedFrom !== undefined && typeof pinch.scale === "number") {
       const at = screenPoint(pinch);
