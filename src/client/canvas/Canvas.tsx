@@ -16,6 +16,7 @@ import { drawDotGrid } from "./dot-grid.ts";
 import { attachGestures } from "./gestures.ts";
 import { ItemView, shapeLook, ShapeOutline } from "./items.tsx";
 import { ArrowView, DraftArrow, Overlay } from "./overlay.tsx";
+import { hasComponents, nextLevel, SAFARI } from "./sharp.ts";
 import { WordEditor } from "./WordEditor.tsx";
 import { tellZoom, zoomReadersChanged } from "./zoom.ts";
 
@@ -46,12 +47,25 @@ function Grid() {
 /**
  * Where the board is looked at from, put on the world as it changes. It is a thing of its own so that a step of a
  * pan or a zoom draws this and nothing else: the board itself, with everything on it, is not gone over again.
+ *
+ * In Safari a board with components on it is laid out larger past 100%, and scaled by that much less, so it stays
+ * sharp (`sharp.ts`). The level is part of the same write as the scale, so the two are never a frame apart.
  */
 function View({ world }: { world: RefObject<HTMLDivElement | null> }) {
   const camera = useStore((state) => state.camera);
+  const enlarges = useStore((state) => SAFARI && hasComponents(state.items));
+  const zooming = useStore((state) => SAFARI && state.zooming);
+  const [level, setLevel] = useState(1);
+  const next = enlarges ? nextLevel(level, camera.z, !zooming) : 1;
+  if (next !== level) setLevel(next);
   useLayoutEffect(() => {
-    world.current?.style.setProperty("transform", `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`);
-  }, [camera, world]);
+    const element = world.current;
+    if (!element) return;
+    if (level === 1) element.style.removeProperty("zoom");
+    else element.style.setProperty("zoom", String(level));
+    // Under `zoom` the element's own lengths are that much larger too, so where it is moved to is divided as the scale is.
+    element.style.setProperty("transform", `translate(${camera.x / level}px, ${camera.y / level}px) scale(${camera.z / level})`);
+  }, [camera, level, world]);
   // The zoom is not put on the board for everything to inherit: what is drawn by it is told, in the same turn as the board is scaled.
   useLayoutEffect(() => tellZoom(camera.z, world.current), [camera.z, world]);
   return null;
@@ -65,7 +79,7 @@ const NO_THEMES: readonly Theme[] = [];
  * paints the board: on a board of 1,366 things a step was up to 56 ms with it and up to 18 without. So Safari, and
  * every browser on an iPhone, which is Safari inside, is left to paint the board as it always does.
  */
-const KEEPS_PICTURE = !(/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent));
+const KEEPS_PICTURE = !SAFARI;
 
 /**
  * What the tool that is picked would put down with a click, where it would
